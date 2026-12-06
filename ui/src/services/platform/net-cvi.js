@@ -159,6 +159,25 @@ export function describeTransport() {
 }
 
 /*
+ * 后端可用性 (供 UI 提示"原生后端未就绪, 已降级")。
+ *
+ * 【两平台接口必须一致】CI 构建 32 位包时用本文件覆盖 services/net.js,
+ * 因此这里必须导出与 RK 版完全相同的接口集合 —— 少一个导出,
+ * rollup 会在打包时报 "xxx is not exported by src/services/net.js",
+ * 该平台的包直接构建失败。改动 RK 版 net.js 的导出时记得同步本文件。
+ */
+export function backendStatus() {
+  var hasFw = !!httpModule()
+  return {
+    state: hasFw ? 'firmware' : 'none',
+    reason: hasFw ? '' : '该机型固件未提供 $falcon.jsapi.http',
+    nativeReady: false,
+    firmwareReady: hasFw,
+    usable: hasFw,
+  }
+}
+
+/*
  * 当前连接的 WiFi 名称。固件 env 是最可靠的来源 (env.custom.wifiSsid);
  * 部分固件另有 wifi 模块, 逐个试常见取法, 取不到返回空 (上层按"网络名未知"处理)。
  */

@@ -100,6 +100,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install -C ./ui
 
+      # 版本号单一来源: ui/package.json。
+      # tag 构建时用标签版本覆盖, 普通构建沿用仓库里的版本 —— 不必手改任何版本文件。
+      - name: Resolve version
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            node scripts/set-version.mjs --from-tag
+          else
+            node scripts/set-version.mjs
+          fi
+          node -p "'[version] ' + require('./ui/package.json').version"
+
       # 原生库必须现场从 native/panet + native/sdk 源码编译，仓库不提交 .so。
       # 工具链由 cfg.json 的 URL 下载并解包，仅当前 job 可见。
       - name: Build native library from source
@@ -147,6 +159,8 @@ jobs:
           VER=$(node -p "require('./ui/package.json').version")
           VN=${VER//./_}
           mkdir -p out
+          # 中间产物按平台命名; release 阶段会合并成系列包并【删除】这些中间产物,
+          # 避免同一次构建出现"平台包 + 系列包"两份相同内容的 .amr。
           cp -f "ui/${APPID}.${VN}.amr" "out/${APPID}.${VN}-${{ matrix.artifact }}.amr"
           sha256sum out/*.amr
 
@@ -226,8 +240,15 @@ jobs:
       - name: Expand series assets
         run: python3 scripts/expand-series.py
 
-      - name: List release assets
-        run: ls -la out/ out/series/
+      # 合并完成后删掉平台中间产物: 系列包就是平台包的副本, 留着会让
+      # "同一次构建出了 6 个包(3 平台 + 3 系列)"的观感, 也容易误上传重复文件。
+      - name: Drop platform intermediate artifacts
+        run: |
+          set -euo pipefail
+          rm -f out/*.amr
+          echo "对外发布资产(按系列):"
+          ls -la out/series/
+          echo "包数: $(ls -1 out/series/*.amr | wc -l)"
 
       - name: Create or update Release
         env:
