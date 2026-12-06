@@ -19,3 +19,6 @@ __pycache__/
 
 # 日志
 *.log
+
+# 从笔上拉取的 QuickJS 库缓存
+.cache/

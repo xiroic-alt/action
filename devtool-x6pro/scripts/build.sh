@@ -49,15 +49,18 @@ adb_ shell id | grep -q 'uid=0' || { echo "  ADB 未认证（需要 root）"; ex
 
 # ---------------------------------------------------------------- 1. 编译插件
 echo "[1/4] 交叉编译原生插件 libjsapi_sshctl.so"
-mkdir -p "$BUILD" "$DIST"
-if [ ! -f "$BUILD/libquickjs.so" ]; then
+mkdir -p "$BUILD" "$DIST" "$ROOT/.cache"
+# libquickjs.so 放在 .cache/ 而不是 build/：pack_amr.py 会把 src 目录下所有文件
+# 都打进包里，而这个库是宿主自带的，打进去只会白占 600KB。
+QJS_LIB="$ROOT/.cache/libquickjs.so"
+if [ ! -f "$QJS_LIB" ]; then
   echo "      从笔上拉取 libquickjs.so（版本必须与宿主一致）"
-  adb_ pull /usr/lib/libquickjs.so "$BUILD/libquickjs.so" >/dev/null
+  adb_ pull /usr/lib/libquickjs.so "$QJS_LIB" >/dev/null
 fi
 export ZIG_GLOBAL_CACHE_DIR="${TMPDIR:-/tmp}/zig-cache-global"
 export ZIG_LOCAL_CACHE_DIR="${TMPDIR:-/tmp}/zig-cache-local"
 "$ZIG" cc -target aarch64-linux-gnu.2.29 -shared -fPIC -O2 -fvisibility=hidden \
-  -I "$ROOT/native/quickjs" "$ROOT/native/sshctl.c" "$BUILD/libquickjs.so" \
+  -I "$ROOT/native/quickjs" "$ROOT/native/sshctl.c" "$QJS_LIB" \
   -o "$BUILD/libjsapi_sshctl.so" -lpthread
 echo "      ✓ $(du -h "$BUILD/libjsapi_sshctl.so" | cut -f1)"
 
