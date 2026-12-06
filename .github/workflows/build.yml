@@ -65,7 +65,7 @@ jobs:
           set -euo pipefail
           WANT="${TARGET:-all}"
           # 只把短名与开关放进矩阵：工具链地址等长字段按 key 在构建时再读，避免作业名过长
-          SELECT='to_entries | map({key: .key, name: .value.name, artifact: .value.artifact, native: .value.native})'
+          SELECT='to_entries | map({key: .key, name: .value.name, artifact: .value.artifact, native: .value.native, runner: (.value.runner // "ubuntu-22.04")})'
           if [ "$WANT" = "all" ]; then
             MATRIX=$(jq -c "$SELECT" .github/devices/cfg.json)
           else
@@ -79,7 +79,8 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: [setup, test]
-    runs-on: ubuntu-22.04
+    # 某些工具链的宿主二进制需要更新的 glibc, 由 cfg.json 的 runner 字段指定
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:

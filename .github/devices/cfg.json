@@ -36,7 +36,9 @@
     "abi_glibcxx": "3.4.25",
     "asset": "X5-series",
     "tier": "32位 glibc (Linaro)",
-    "devices": "X5 / X6"
+    "devices": "X5 / X6",
+    "runner": "ubuntu-24.04",
+    "runner_note": "Linaro 工具链的宿主二进制需要 glibc 2.36+, ubuntu-22.04 只有 2.35"
   },
   "a6p": {
     "name": "A6 armv7 uClibc",
