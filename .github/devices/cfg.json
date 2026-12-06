@@ -8,23 +8,55 @@
     "toolchain_gxx": "bin/aarch64-buildroot-linux-gnu-g++",
     "abi_glibc": "2.29",
     "abi_glibcxx": "3.4.25",
-    "asset": "X-series"
+    "asset": "X-series",
+    "tier": "64位 glibc",
+    "devices": "G3 / K3 / P5 / X3S / X5 Pro / X6 Pro / X7 / X7P / space one / space X / 二代 / 三代 / Y05 / apollo pro"
+  },
+  "s6p": {
+    "name": "S armv7 glibc",
+    "native": true,
+    "artifact": "s6p",
+    "toolchain_url": "https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2",
+    "toolchain_dir": "armv7-eabihf--glibc--stable-2018.11-1",
+    "toolchain_gxx": "bin/arm-buildroot-linux-gnueabihf-g++",
+    "abi_glibc": "2.28",
+    "abi_glibcxx": "3.4.25",
+    "asset": "S-series",
+    "tier": "32位 glibc (buildroot)",
+    "devices": "S6 / S6P / S7 / Y18"
+  },
+  "x5": {
+    "name": "X5 armv7 glibc",
+    "native": true,
+    "artifact": "x5",
+    "toolchain_url": "https://github.com/penosext/Cloudpan/releases/download/toolchains/arm-unknown-linux-gnueabihf.tar.xz",
+    "toolchain_dir": "arm-unknown-linux-gnueabihf",
+    "toolchain_gxx": "bin/arm-unknown-linux-gnueabihf-g++",
+    "abi_glibc": "2.28",
+    "abi_glibcxx": "3.4.25",
+    "asset": "X5-series",
+    "tier": "32位 glibc (Linaro)",
+    "devices": "X5 / X6"
   },
   "a6p": {
-    "name": "A6 armv7",
+    "name": "A6 armv7 uClibc",
     "native": true,
     "artifact": "a6p",
-    "toolchain_url": "https://toolchains.bootlin.com/downloads/releases/toolchains/armv7-eabihf/tarballs/armv7-eabihf--uclibc--stable-2020.08-1.tar.bz2",
-    "toolchain_dir": "armv7-eabihf--uclibc--stable-2020.08-1",
+    "toolchain_url": "https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--uclibc--bleeding-edge-2018.11-1.tar.bz2",
+    "toolchain_dir": "armv7-eabihf--uclibc--bleeding-edge-2018.11-1",
     "toolchain_gxx": "bin/arm-buildroot-linux-uclibcgnueabihf-g++",
     "abi_glibc": "none",
     "abi_glibcxx": "3.4.28",
-    "asset": "A-series"
+    "asset": "A-series",
+    "tier": "uClibc",
+    "devices": "A6 / A6P / A7 / A7P / E6 / E6P / Y15 / Y15P"
   },
   "cvi": {
     "name": "CVI JSAPI",
     "native": false,
     "artifact": "cvi",
-    "asset": "S-X5-series"
+    "asset": "firmware-jsapi",
+    "tier": "纯固件 JSAPI",
+    "devices": "固件自带 $falcon.jsapi.http 的机型 (无自带原生库时使用)"
   }
 }

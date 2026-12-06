@@ -29,9 +29,15 @@ groups = {}
 for item in series:
     groups.setdefault(item["platform"], []).append(item["name"])
 
+# cvi 是【纯固件 JSAPI】平台, 不对应任何具体系列(它是没有自带原生库的机型的兜底)。
+# 它仍然会被构建, 但不进对外发布的系列资产 —— 避免同一个包既叫系列名又叫平台名。
+FIRMWARE_ONLY = "cvi"
+
 missing = []
 made = []
 for platform, names in groups.items():
+    if platform in FIRMWARE_ONLY:
+        continue
     if platform not in cfg:
         missing.append(platform + ": cfg.json 中没有该平台")
         continue
@@ -44,7 +50,13 @@ for platform, names in groups.items():
     label = cfg[platform]["asset"]
     dst = dst_dir / (safe(label) + ".amr")
     dst.write_bytes(src.read_bytes())
-    made.append({"asset": dst.name, "series": names, "platform": platform})
+    made.append({
+        "asset": dst.name,
+        "series": names,
+        "platform": platform,
+        "tier": cfg[platform].get("tier", ""),
+        "devices": cfg[platform].get("devices", ""),
+    })
 
 if missing:
     print("系列包生成失败:")
@@ -54,7 +66,8 @@ if missing:
 
 print("按平台合并后 " + str(len(made)) + " 个包:")
 for item in made:
-    print("  " + item["asset"] + "  <- " + item["platform"] + " (" + ", ".join(item["series"]) + ")")
+    print("  " + item["asset"] + "  <- " + item["platform"] +
+          " [" + item.get("tier", "") + "] (" + ", ".join(item["series"]) + ")")
 
 report = out / "series-index.json"
 report.write_text(json.dumps(made, ensure_ascii=False, indent=2))

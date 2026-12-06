@@ -1,20 +1,29 @@
 {
+  "_comment": "系列 -> 平台 映射。平台按「架构 x libc」分档, 同档机型共用一个包。档位划分依据 bs_haasui 开发文档的《多机型适配》: 位宽看固件用户态而非 SoC; 同为 32 位 glibc 时 buildroot 与 Linaro 两档不可混用; uClibc 只有 RV1106 用。新增机型只改本文件与 cfg.json, 并把 workflow 手动触发的下拉选项补上。",
   "series": [
     {
       "name": "S系列",
-      "platform": "cvi"
+      "platform": "s6p",
+      "tier": "32位 glibc (buildroot)",
+      "devices": "S6 / S6P / S7 / Y18"
     },
     {
       "name": "X系列",
-      "platform": "rk"
+      "platform": "rk",
+      "tier": "64位 glibc",
+      "devices": "G3 / K3 / P5 / X3S / X5 Pro / X6 Pro / X7 / X7P / space one / space X / 二代 / 三代 / Y05 / apollo pro"
     },
     {
       "name": "X5系列",
-      "platform": "cvi"
+      "platform": "x5",
+      "tier": "32位 glibc (Linaro)",
+      "devices": "X5 / X6"
     },
     {
       "name": "A系列",
-      "platform": "a6p"
+      "platform": "a6p",
+      "tier": "uClibc",
+      "devices": "A6 / A6P / A7 / A7P / E6 / E6P / Y15 / Y15P"
     }
   ]
 }

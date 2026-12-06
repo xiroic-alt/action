@@ -91,6 +91,8 @@ export async function systemInfo() {
         ['sku', 'sku'], ['productCode', 'productCode'], ['dtModel', 'dtModel'],
         ['boardName', 'boardModel'], ['firmwareVersion', 'firmwareVersion'],
         ['screenWidth', 'screenWidth'], ['screenHeight', 'screenHeight'],
+        /* device-tree compatible: SoC 兜底(rockchip,rk3562-orange-v10 -> RK3562) */
+        ['dtCompatible', 'boardCompatible'], ['soc', 'soc'],
       ]
       for (var i = 0; i < pairs.length; i++) {
         var v = di[pairs[i][0]]

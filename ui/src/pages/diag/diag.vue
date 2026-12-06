@@ -82,6 +82,7 @@ import { checkCompat, compatLine } from '../../services/compat.js'
 import { APP_VERSION } from '../../services/version.js'
 import { log } from '../../services/logger.js'
 import { viewportMixin } from '../../services/viewport.js'
+import { enrichDeviceIdentity } from '../../services/device-identity.js'
 
 export default {
   name: 'diag',
@@ -97,6 +98,7 @@ export default {
       runtime: [],
       selfRows: [],
       compatRows: [],
+      identity: {},
       lines: [],
       verdictText: '正在探测…',
       verdictSub: '',
@@ -156,6 +158,8 @@ export default {
         var s = rep.system || {}
         /* 真实系统信息(原生读 /Version、sys_config sku、/etc/hostname、device-tree) */
         var rr = rep.real || {}
+        /* 机型识别: product -> board -> 原始值, 不猜 */
+        self.identity = await enrichDeviceIdentity(rr)
         self.realRows = [
           { k: 'SKU', v: rr.sku || '-' },
           { k: '主机名', v: rr.hostname || '-' },
@@ -170,6 +174,17 @@ export default {
           { k: '板型', v: rr.boardModel || '-' },
           { k: 'SoC', v: rr.cpuHardware || rr.boardCompatible || '-' },
         ]
+        /*
+         * 机型识别 (依据 bs_haasui《多机型适配》的运行期识别):
+         *   解析优先级 product -> board -> 原始值, 认不出来时显示原始值, 【不猜】——
+         *   猜错的机型名会让人按错误的界面基准调布局。
+         */
+        var ident = self.identity || {}
+        self.realRows.push({
+          k: '机型',
+          v: ident.model ? ident.model + (ident.source === 'product' ? '' : ident.source === 'board' ? ' (板级)' : ' (原始值)') : '-',
+        })
+        self.realRows.push({ k: '机型来源', v: ident.source || '-' })
         /* 框架层信息(不是系统版本, 单独一组) */
         self.systemRows = [
           { k: '框架平台', v: s.runtimePlatform || s.platform || '-' },

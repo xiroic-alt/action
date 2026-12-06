@@ -13,7 +13,7 @@ on:
       device:
         description: '构建目标（cfg.json 的键，或 all）'
         type: choice
-        options: [all, rk, a6p, cvi]
+        options: [all, rk, s6p, x5, a6p, cvi]
         default: all
       release:
         description: '构建后创建 Release 并上传 AMR'
@@ -128,8 +128,9 @@ jobs:
           export ABI_GLIBCXX=$(cfg abi_glibcxx)
           echo "工具链: $TOOLCHAIN_URL"
           mkdir -p /tmp/toolchain ui/libs
-          curl -fsSL "$TOOLCHAIN_URL" -o /tmp/toolchain.tar.bz2
-          tar -xf /tmp/toolchain.tar.bz2 -C /tmp/toolchain
+          # 工具链可能是 .tar.bz2 或 .tar.xz, tar -xf 按魔数自动识别
+          curl -fsSL "$TOOLCHAIN_URL" -o /tmp/toolchain.tar
+          tar -xf /tmp/toolchain.tar -C /tmp/toolchain
           CXX="/tmp/toolchain/$TOOLCHAIN_DIR/$TOOLCHAIN_GXX"
           if [ ! -x "$CXX" ]; then
             echo "toolchain compiler not found: $CXX"

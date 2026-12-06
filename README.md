@@ -170,11 +170,20 @@ $falcon.navTo('falcon://8001865309000001/index', { action: 'diag' })
 两个硬件平台的**页面 / UI / 适配器代码完全一致**，差异全部收在
 `ui/src/services/platform/` 平台实现层；CI 分别构建并区分命名。
 
-| 平台 | 覆盖机型 | 状态 | 产物 |
-| --- | --- | --- | --- |
-| **RK aarch64** | X 系列（X6PRO 已实测；X3S / P5 为 ABI 对齐） | X6PRO ✅ 已实测；X3S / P5 待真机复测 | `X-series.amr` |
-| **ARMv7 / uClibc** | A 系列（A6 Pro 为 Pear_RV1106 / 560×170） | 已可复现构建，待真机复测 | `A-series.amr` |
-| **固件原生 JSAPI** | S 系列 + X5 系列 | CVI ✅ 已实测 | `S-X5-series.amr` |
+按「**架构 × libc × 设备库版本**」分档（位宽看固件用户态而非 SoC；同为 32 位 glibc 时
+buildroot 与 Linaro 两档**不可混用**；uClibc 只有 RV1106 用），一个档位一个包。
+
+| 档位 | 工具链 | 覆盖机型 | 状态 | 产物 |
+| --- | --- | --- | --- | --- |
+| **64 位 glibc** | `aarch64--glibc--stable-2018.11-1` | X 系列（G3 / K3 / P5 / X3S / X5 Pro / X6 Pro / X7 / X7P / space one / space X / 二代 / 三代 / Y05 / apollo pro） | X6PRO ✅ 已实测；X3S / P5 待真机复测 | `X-series.amr` |
+| **32 位 glibc (buildroot)** | `armv7-eabihf--glibc--stable-2018.11-1` | S 系列（S6 / S6P / S7 / Y18） | CI 可构建，待真机复测 | `S-series.amr` |
+| **32 位 glibc (Linaro)** | `arm-unknown-linux-gnueabihf` | X5 系列（X5 / X6） | CI 可构建，待真机复测 | `X5-series.amr` |
+| **uClibc** | `armv7-eabihf--uclibc--bleeding-edge-2018.11-1` | A 系列（A6 / A6P / A7 / A7P / E6 / E6P / Y15 / Y15P） | 已可复现构建，待真机复测 | `A-series.amr` |
+| **纯固件 JSAPI** | 无（不编 `.so`） | 固件自带 `$falcon.jsapi.http` 且无自带原生库的机型 | CVI ✅ 已实测 | `firmware-jsapi.amr` |
+
+档位与机型的对应写在 `.github/devices/cfg.json`（含工具链与 ABI 上限）与
+`.github/devices/series.json`（系列 → 平台）；新增机型改这两处，再把 workflow 手动触发的
+下拉选项补上（该下拉**写死在 workflow 里**，读不到配置文件）。
 
 | 能力 | RK 版 | CVI 版 |
 | --- | --- | --- |
@@ -184,7 +193,19 @@ $falcon.navTo('falcon://8001865309000001/index', { action: 'diag' })
 | 状态写盘 | `$dataDir/status.json` | 无文件模块，跳过 |
 | WiFi 名称（按网隔离） | 原生 `panet.wifiSsid()` | `$falcon.env.custom.wifiSsid`（实测可读） |
 
-> A6 Pro 是 32 位 ARM / uClibc，不能安装携带 aarch64 `panet` 的 X 系列包：CI 用 Bootlin `armv7-eabihf` uClibc 工具链从同一份 `native/panet` 源码编译，产物并入 `A-series.amr`。该包已通过 ELF32 / ARM / GLIBCXX≤3.4.28 与导出符号检查，但尚未在 A6 Pro 真机验证。平台中间产物（`-rk` / `-a6p` / `-cvi`）只在 CI 内部使用，不对外发布。
+> A6 Pro 是 32 位 ARM / uClibc，不能安装携带 aarch64 `panet` 的 X 系列包：CI 用 uClibc 工具链
+> 从同一份 `native/panet` 源码编译，产物并入 `A-series.amr`。32 位 glibc 的 buildroot 与
+> Linaro 两档同理各编各的。该包已通过 ELF32 / ARM / GLIBCXX 与导出符号检查，但尚未在
+> A6 Pro 真机验证。平台中间产物（`-rk` / `-s6p` / `-x5` / `-a6p` / `-cvi`）只在 CI 内部使用，
+> 不对外发布 —— 对外只有上表的系列包。
+
+**原生库缺失时的降级**：自研原生库 `panet` 现在是**运行时动态加载**的，不是打包期的静态
+`import`。静态 import 会在模块链接期解析，`.so` 缺失（装错包 / 固件不兼容 / 覆盖安装未重新
+解包 `libs`）时会让所有页面共用的 chunk 整体加载失败 —— 结果是整个应用黑屏，连提示都来不及
+显示。改为动态加载后，加载不到就自动回退固件 `$falcon.jsapi.http`，**界面照常显示**并在
+状态卡提示「原生后端未就绪，已降级到固件通道」。这一点已在 RK 真机上用「删掉 `.so` 的包」
+实测通过：有 `.so` 时走原生通道并显示「原生库就绪」，无 `.so` 时走固件通道、界面完整且提示
+明确。
 
 **界面自适应**：布局视口固定为 960 设计宽度，由运行时按屏幕等比缩放；尺寸工具仍读取固件与容器实测尺寸，容器用百分比与弹性布局并允许换行 ——
 横条屏（如 960×266）与竖屏全面屏（如 4.4 英寸 1210×568）都不会显示不全。
