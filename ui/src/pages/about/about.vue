@@ -12,6 +12,7 @@
       <div class="titlerow">
         <text class="appname">WiFi 网络认证</text>
         <div class="verbadge"><text class="verbadge-text">v{{ version }}</text></div>
+        <div class="about-testbadge" v-if="isPrerelease"><text class="about-testbadge-text">测试版</text></div>
       </div>
       <text class="about-row">appid: {{ appid }}</text>
 
@@ -84,6 +85,8 @@ export default {
     return {
       version: APP_VERSION,
       appid: APP_ID,
+      /* 测试版判定: 四段版本号(x.y.z.w) => prerelease, 与 CI 的发布判定一致 */
+      isPrerelease: String(APP_VERSION).split('.').length > 3,
       /* 二维码弹层: '' 关闭, 'qq' 用户群, 'gh' 仓库 */
       qrKind: '',
 
@@ -186,6 +189,17 @@ export default {
   justify-content: center;
 }
 .verbadge-text { font-size: 15px; color: #6ec1ff; }
+.about-testbadge {
+  margin-left: 8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: #2a2213;
+  align-items: center;
+  justify-content: center;
+}
+.about-testbadge-text { font-size: 15px; color: #ffb020; font-weight: bold; }
 .about-section {
   font-size: 18px;
   color: #6ec1ff;

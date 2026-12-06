@@ -277,16 +277,24 @@ jobs:
         run: |
           set -euo pipefail
           ls -la out/
+          # 测试版判定: 四段版本号(x.y.z.w)或带连字符后缀(x.y.z-beta) => prerelease,
+          # 不标记 latest —— 正式版始终是三段版本号, latest 永远指向正式版。
+          VER="${TAG#v}"
+          PRERELEASE=""
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$VER" == *-* ]]; then
+            PRERELEASE="--prerelease"
+            echo "判定为测试版(prerelease): $VER"
+          fi
           if [[ "${{ steps.need.outputs.exists }}" == "true" ]]; then
             gh release upload "$TAG" out/series/*.amr --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md $PRERELEASE
           else
             gh release create "$TAG" out/series/*.amr \
               --repo "$GITHUB_REPOSITORY" \
               --title "$TAG" \
-              --notes-file release-notes.md \
-              --latest
+              --notes-file release-notes.md $PRERELEASE
           fi
-          # 无论创建还是更新，最后都显式置为已发布，避免停在 Draft
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          # 无论创建还是更新，最后都显式置为已发布，避免停在 Draft;
+          # 测试版不标 latest, 正式版才标。
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false $PRERELEASE
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY"

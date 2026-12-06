@@ -25,7 +25,8 @@ const pkgPath = path.join(root, 'ui', 'package.json')
 const versionPath = path.join(root, 'ui', 'src', 'services', 'version.js')
 const changelogPath = path.join(root, 'CHANGELOG.md')
 
-const SEMVER = /^\d+\.\d+\.\d+$/
+/* 允许 3 段(x.y.z, 正式版)与 4 段(x.y.z.w, 测试版) */
+const SEMVER = /^\d+\.\d+\.\d+(\.\d+)?$/
 
 function readPkg() {
   return JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
