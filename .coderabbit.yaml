@@ -154,17 +154,20 @@ reviews:
            原生库缺失(装错包/固件不兼容/覆盖安装未重解包 libs)时会导致整包黑屏。
            原生能力必须走 `platform/panet-native.js` 的运行时动态加载, 加载不到就降级固件 JSAPI。
 
-        3. 【不要把 px 字号改成 vw/vh】本项目用 `setViewPort(960)` + 运行时等比缩放
-           (见 `services/viewport.js`), 布局视口固定 960 设计宽, 由运行时按屏幕缩放。
-           px 字号在这套机制下是【有意为之】且已验证, 与 vw/vh 机制等价。
-           同理 `flex: 1` 简写在实测中生效(真机上 body 区域正常撑开), 不要建议拆成
+        3. 【不要把 px 字号改成 vw/vh】开发文档 css-screen.md 的"方法1(推荐)"就是
+           「px 布局 + setViewPort(指定宽度)」, 而本项目正是 setViewPort(960) +
+           运行时等比缩放(见 `services/viewport.js`)。px 字号是文档推荐路径, 不是违规。
+           同理 `flex: 1` 是文档支持的正确写法(flex.md: 「flex {number} 支持,
+           flex-shrink/flex-basis 暂不支持, flex 简写不支持」), 不要建议拆成
            flex-grow/shrink/basis 三连, 也不要用 flex-basis: 0px 之类的写法。
 
         4. 【不要建议 `<style lang="less" scoped>` 与 `@import "base.less"`】
            本项目用纯 CSS, 没有 less 依赖, 加上会构建失败。
 
-        5. 【不要建议 `$falcon.navBack`】部分固件没有这个 API, 返回只能用系统默认行为。
-           本项目只用 `navTo` 前进, 不涉及返回 API。
+        5. 【不要建议改用 `$falcon.navBack` / `closePageByName`】本项目返回一律用
+           `this.$page.finish()`(文档 jump.md/pages.md 推荐)。文档明确
+           closePageByName/closeApp/closePageById「系统级应用才可有权限执行」,
+           普通应用改用它反而会失败。返回相关改动请沿用 $page.finish()。
 
         6. 【日志与凭据】日志里不得出现明文密码、Cookie 值、完整的用户 PWD 或明文用户名
            (现状: 适配器曾打印 `user=孙颖` 这类明文用户名, 应掩码)。
@@ -176,6 +179,19 @@ reviews:
         8. 【网络层分级降级】网络走 panet -> 固件 http 两级, 存储走 panet 文件 -> 固件 KV 两级,
            日志走 panet 文件 -> 内存 两级。任何一级降级都不能抛到用户界面上 ——
            后端不可用时界面要照常显示并给出明确提示, 而不是黑屏或白屏。
+
+        9. 【跨页类名会互相覆盖 —— 新增类名必须带页面前缀】
+           小程序打包路径不走 vue-loader 的 scoped 后处理, 产物里样式表的键就是纯类名,
+           `<style scoped>` 在这里【不产生隔离】。各页面的 .dot/.btntext/.section/.row/.body 等
+           同名类取值还各不相同(如 .dot 在主页是 9px, 在管理页是 7px), 页面栈里共存时会互相覆盖。
+           新增类名请带页面前缀(如 .idx-xxx / .mgmt-xxx / .diag-xxx), 不要用通用短名。
+
+        10. 【生命周期方法必须写在 methods 里】
+           Vue 2 只认 methods 下的生命周期钩子。写在 export default 顶层的 onShow/onHide/onUnload
+           不会被挂成实例方法(框架不会调用), 该页的刷新逻辑(如 refreshViewport)将永远不执行。
+           另: base-page.js 的 onLoad 只保存了 this.options, 若页面把初始化放在
+           methods.onLoad(query) 里读参数, 需要确认框架是否把参数透传给了组件 ——
+           base-page 侧没有转发 this.$root.onLoad(options), 这一点改动时要一并考虑。
 
     # ---------------------------------------------------------------
     # 原生插件

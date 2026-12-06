@@ -1,30 +1,30 @@
 <template>
-  <div class="page">
+  <div class="idx-page">
     <!-- 顶栏 -->
-    <div class="bar">
+    <div class="idx-bar">
       <div class="brand">
         <div class="logo"><text class="logotext">Wi</text></div>
         <text class="brandname">WiFi 网络认证</text>
       </div>
-      <div class="baractions">
-        <div class="btn btnghost" @click="openDiag"><text class="btntext">检测</text></div>
-        <div class="btn btnghost" v-if="feedbackEnabled" @click="openFeedback"><text class="btntext">反馈</text></div>
-        <div class="btn btnghost" @click="openAbout"><text class="btntext">关于</text></div>
-        <div class="btn btnprimary" @click="runCheck(null, true)">
-          <text class="btntext">{{ checking ? '检测中…' : '重新检测' }}</text>
+      <div class="idx-baractions">
+        <div class="idx-btn idx-btnghost" @click="openDiag"><text class="idx-btntext">检测</text></div>
+        <div class="idx-btn idx-btnghost" v-if="feedbackEnabled" @click="openFeedback"><text class="idx-btntext">反馈</text></div>
+        <div class="idx-btn idx-btnghost" @click="openAbout"><text class="idx-btntext">关于</text></div>
+        <div class="idx-btn idx-btnprimary" @click="runCheck(null, true)">
+          <text class="idx-btntext">{{ checking ? '检测中…' : '重新检测' }}</text>
         </div>
       </div>
     </div>
 
-    <scroller class="body">
+    <scroller class="idx-body">
 
     <!-- 状态卡: 结论 + 依据 -->
-    <div class="status" :class="'status' + stateClass">
-      <div class="statusleft">
-        <div class="dot" :class="'dot' + stateClass"></div>
+    <div class="idx-status" :class="'idx-status' + stateClass">
+      <div class="idx-statusleft">
+        <div class="idx-dot" :class="'idx-dot' + stateClass"></div>
         <text class="statetext">{{ stateText }}</text>
       </div>
-      <div class="statusright">
+      <div class="idx-statusright">
         <text class="metaline" v-if="probeName">连通性 {{ probeName }}</text>
         <text class="metaline" v-if="serverShow">服务器 {{ serverShow }}</text>
         <text class="metaline warnline" v-if="backendWarn">后端 {{ backendWarn }}</text>
@@ -49,22 +49,22 @@
           <text class="fieldvalue placeholder" v-if="!password">点此输入密码</text>
         </div>
         <div class="switch" @click="toggleRemember">
-          <div class="switchbox" :class="remember ? 'switchboxon' : ''"></div>
+          <div class="idx-switchbox" :class="remember ? 'idx-switchboxon' : ''"></div>
           <text class="switchtext">{{ remember ? '记住密码' : '不记住密码' }}</text>
         </div>
       </div>
       <div class="actions">
-        <div class="btn btnprimary" v-if="showForm && !logging" @click="doLogin">
-          <text class="btntext">登 录</text>
+        <div class="idx-btn idx-btnprimary" v-if="showForm && !logging" @click="doLogin">
+          <text class="idx-btntext">登 录</text>
         </div>
-        <div class="btn btnghost" v-if="showForm && logging">
-          <text class="btntext">登录中…</text>
+        <div class="idx-btn idx-btnghost" v-if="showForm && logging">
+          <text class="idx-btntext">登录中…</text>
         </div>
-        <div class="btn btnghost" v-if="canLogout && canManage" @click="openManagement">
-          <text class="btntext">设备管理</text>
+        <div class="idx-btn idx-btnghost" v-if="canLogout && canManage" @click="openManagement">
+          <text class="idx-btntext">设备管理</text>
         </div>
-        <div class="btn btndanger" v-if="canLogout" @click="doLogout">
-          <text class="btntext">下 线</text>
+        <div class="idx-btn idx-btndanger" v-if="canLogout" @click="doLogout">
+          <text class="idx-btntext">下 线</text>
         </div>
       </div>
     </div>
@@ -74,7 +74,7 @@
       <text class="panellabel">认证类型</text>
       <div class="chips">
         <div class="chip" v-for="a in adapters" :key="a.id" @click="pickAdapter(a)">
-          <text class="chiptext" :class="activeAdapterId === a.id ? 'chiptexton' : ''">{{ a.name }}</text>
+          <text class="idx-chiptext" :class="activeAdapterId === a.id ? 'idx-chiptexton' : ''">{{ a.name }}</text>
         </div>
       </div>
     </div>
@@ -87,13 +87,13 @@
         <text class="fieldvalue placeholder" v-if="!manualServer">点此输入认证服务器 IP[:端口]</text>
       </div>
       <div class="actions">
-        <div class="btn btnprimary" @click="applyManualServer"><text class="btntext">确 定</text></div>
+        <div class="idx-btn idx-btnprimary" @click="applyManualServer"><text class="idx-btntext">确 定</text></div>
       </div>
       <div class="savedaccounts" v-if="savedAccounts.length">
         <text class="panellabel">复用已存凭据（不替换上方服务器）</text>
         <div class="chips">
           <div class="chip" v-for="a in savedAccounts" :key="a.ssid" @click="pickSavedAccount(a)">
-            <text class="chiptext" :class="selectedSavedSsid === a.ssid ? 'chiptexton' : ''">{{ a.ssid || '未知网络' }} · {{ a.username || '无账号' }}{{ a.hasPassword ? ' · 已存密码' : ' · 仅账号' }}</text>
+            <text class="idx-chiptext" :class="selectedSavedSsid === a.ssid ? 'idx-chiptexton' : ''">{{ a.ssid || '未知网络' }} · {{ a.username || '无账号' }}{{ a.hasPassword ? ' · 已存密码' : ' · 仅账号' }}</text>
           </div>
         </div>
       </div>
@@ -102,9 +102,9 @@
     </scroller>
 
     <!-- 底部状态条 -->
-    <div class="foot">
-      <div class="dot dotmsgsm" :class="'dot' + msgClass"></div>
-      <text class="foottext" :class="'foottext' + msgClass">{{ msg || '就绪' }}</text>
+    <div class="idx-foot">
+      <div class="idx-dot idx-dotmsgsm" :class="'idx-dot' + msgClass"></div>
+      <text class="idx-foottext" :class="'idx-foottext' + msgClass">{{ msg || '就绪' }}</text>
     </div>
   </div>
 </template>
@@ -1236,9 +1236,9 @@ export default {
 /* 设计语言: 背景 #0b0c0e / 面板 #14161a / 分隔 #24272e / 主色 #4c9aff
  * 成功 #35c46b / 警示 #ffb020 / 危险 #e5484d / 文字 #f2f4f8 / 次要 #9aa4b2 / 弱 #6b7480
  * 顶栏 44 · 圆角 8 · 间距 8/12/16 · 宽度全部百分比 + flex-wrap(横条屏与竖屏通用) */
-.page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
-.body { flex: 1; width: 100%; }
-.bar {
+.idx-page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
+.idx-body { flex: 1; width: 100%; }
+.idx-bar {
   width: 100%; min-height: 44px; background-color: #14161a;
   flex-direction: row; align-items: center; justify-content: space-between;
   padding-left: 14px; padding-right: 10px; flex-wrap: wrap;
@@ -1250,39 +1250,39 @@ export default {
 }
 .logotext { font-size: 15px; color: #ffffff; font-weight: bold; }
 .brandname { font-size: 20px; color: #f2f4f8; font-weight: bold; }
-.baractions { flex-direction: row; align-items: center; flex-wrap: wrap; }
-.btn {
+.idx-baractions { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.idx-btn {
   height: 32px; padding-left: 16px; padding-right: 16px; border-radius: 16px;
   align-items: center; justify-content: center; margin-left: 8px;
 }
-.btnghost { background-color: #24272e; }
-.btnprimary { background-color: #4c9aff; }
-.btndanger { background-color: #b3261e; }
-.btntext { font-size: 14px; color: #ffffff; }
-.status {
+.idx-btnghost { background-color: #24272e; }
+.idx-btnprimary { background-color: #4c9aff; }
+.idx-btndanger { background-color: #b3261e; }
+.idx-btntext { font-size: 14px; color: #ffffff; }
+.idx-status {
   width: 100%; flex-direction: row; padding: 10px 14px; flex-wrap: wrap;
   background-color: #101215; border-bottom-width: 1px; border-bottom-color: #24272e;
   border-left-width: 3px; border-left-color: #24272e;
 }
-.statusfree { border-left-color: #35c46b; }
-.statusok { border-left-color: #35c46b; }
-.statusportal { border-left-color: #4c9aff; }
-.statusoffline { border-left-color: #e5484d; }
-.statusbusy { border-left-color: #ffb020; }
-.statusmanual { border-left-color: #ffb020; }
-.statusleft { flex-direction: row; align-items: center; margin-right: 20px; }
-.statusright { flex: 1; flex-direction: row; align-items: center; flex-wrap: wrap; }
-.dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; background-color: #6b7480; }
-.dotmsgsm { width: 7px; height: 7px; border-radius: 4px; }
-.dotfree { background-color: #35c46b; }
-.dotok { background-color: #35c46b; }
-.dotportal { background-color: #4c9aff; }
-.dotoffline { background-color: #e5484d; }
-.dotbusy { background-color: #ffb020; }
-.dotmanual { background-color: #ffb020; }
-.dotinfo { background-color: #4c9aff; }
-.dotwarn { background-color: #ffb020; }
-.doterror { background-color: #e5484d; }
+.idx-statusfree { border-left-color: #35c46b; }
+.idx-statusok { border-left-color: #35c46b; }
+.idx-statusportal { border-left-color: #4c9aff; }
+.idx-statusoffline { border-left-color: #e5484d; }
+.idx-statusbusy { border-left-color: #ffb020; }
+.idx-statusmanual { border-left-color: #ffb020; }
+.idx-statusleft { flex-direction: row; align-items: center; margin-right: 20px; }
+.idx-statusright { flex: 1; flex-direction: row; align-items: center; flex-wrap: wrap; }
+.idx-dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; background-color: #6b7480; }
+.idx-dotmsgsm { width: 7px; height: 7px; border-radius: 4px; }
+.idx-dotfree { background-color: #35c46b; }
+.idx-dotok { background-color: #35c46b; }
+.idx-dotportal { background-color: #4c9aff; }
+.idx-dotoffline { background-color: #e5484d; }
+.idx-dotbusy { background-color: #ffb020; }
+.idx-dotmanual { background-color: #ffb020; }
+.idx-dotinfo { background-color: #4c9aff; }
+.idx-dotwarn { background-color: #ffb020; }
+.idx-doterror { background-color: #e5484d; }
 .statetext { font-size: 19px; color: #f2f4f8; font-weight: bold; }
 .metaline { font-size: 13px; color: #9aa4b2; margin-right: 16px; line-height: 18px; }
 .warnline { color: #ffb020; }
@@ -1307,10 +1307,10 @@ export default {
 .fieldvalue { font-size: 14px; color: #f2f4f8; flex: 1; }
 .placeholder { color: #5c6470; }
 .switch { flex-direction: row; align-items: center; margin-right: 10px; }
-.switchbox {
+.idx-switchbox {
   width: 30px; height: 17px; border-radius: 9px; background-color: #2c3138; margin-right: 7px;
 }
-.switchboxon { background-color: #35c46b; }
+.idx-switchboxon { background-color: #35c46b; }
 .switchtext { font-size: 13px; color: #9aa4b2; }
 .actions { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .chips { flex-direction: row; flex-wrap: wrap; flex: 1; }
@@ -1319,15 +1319,15 @@ export default {
   background-color: #14161a; border-width: 1px; border-color: #24272e;
   align-items: center; justify-content: center; margin-right: 8px; margin-bottom: 4px;
 }
-.chiptext { font-size: 13px; color: #9aa4b2; }
-.chiptexton { color: #4c9aff; font-weight: bold; }
-.foot {
+.idx-chiptext { font-size: 13px; color: #9aa4b2; }
+.idx-chiptexton { color: #4c9aff; font-weight: bold; }
+.idx-foot {
   width: 100%; min-height: 30px; flex-direction: row; align-items: center;
   padding-left: 14px; padding-right: 14px; background-color: #101215;
   border-top-width: 1px; border-top-color: #24272e;
 }
-.foottext { font-size: 13px; color: #9aa4b2; flex: 1; }
-.foottextwarn { color: #ffb020; }
-.foottexterror { color: #ff8a8d; }
+.idx-foottext { font-size: 13px; color: #9aa4b2; flex: 1; }
+.idx-foottextwarn { color: #ffb020; }
+.idx-foottexterror { color: #ff8a8d; }
 </style>
 

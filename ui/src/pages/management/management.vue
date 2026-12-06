@@ -1,16 +1,16 @@
 <template>
-  <div class="page">
-    <div class="bar">
-      <text class="bartitle">设备管理</text>
-      <div class="baractions">
-        <div class="btn btnghost" @click="reload">
-          <text class="btntext">{{ loading ? '刷新中…' : '刷新' }}</text>
+  <div class="mgmt-page">
+    <div class="mgmt-bar">
+      <text class="mgmt-bartitle">设备管理</text>
+      <div class="mgmt-baractions">
+        <div class="mgmt-btn mgmt-btnghost" @click="reload">
+          <text class="mgmt-btntext">{{ loading ? '刷新中…' : '刷新' }}</text>
         </div>
-        <div class="btn btnghost" @click="confirmOffAll">
-          <text class="btntext">全部下线</text>
+        <div class="mgmt-btn mgmt-btnghost" @click="confirmOffAll">
+          <text class="mgmt-btntext">全部下线</text>
         </div>
-        <div class="btn btnghost" @click="goBack">
-          <text class="btntext">返回</text>
+        <div class="mgmt-btn mgmt-btnghost" @click="goBack">
+          <text class="mgmt-btntext">返回</text>
         </div>
       </div>
     </div>
@@ -39,11 +39,11 @@
           </div>
           <text class="itemmeta">IP {{ d.ipstr }} · MAC {{ d.clntmac || '—' }}{{ d.birth ? ' · ' + d.birth : '' }}</text>
         </div>
-        <div class="btn btndanger btnsm" v-if="offing !== d.ipstr" @click="confirmOffOne(d)">
-          <text class="btntext">下线</text>
+        <div class="mgmt-btn mgmt-btndanger btnsm" v-if="offing !== d.ipstr" @click="confirmOffOne(d)">
+          <text class="mgmt-btntext">下线</text>
         </div>
-        <div class="btn btnghost btnsm" v-if="offing === d.ipstr">
-          <text class="btntext">下线中…</text>
+        <div class="mgmt-btn mgmt-btnghost btnsm" v-if="offing === d.ipstr">
+          <text class="mgmt-btntext">下线中…</text>
         </div>
       </div>
       <text class="empty" v-if="!loading && !devices.length">{{ emptyText }}</text>
@@ -51,9 +51,9 @@
       <div style="height: 8px;"></div>
     </scroller>
 
-    <div class="foot">
-      <div class="dot" :class="'dot' + msgClass"></div>
-      <text class="foottext" :class="'foottext' + msgClass">{{ msg || '就绪' }}</text>
+    <div class="mgmt-foot">
+      <div class="mgmt-dot" :class="'mgmt-dot' + msgClass"></div>
+      <text class="mgmt-foottext" :class="'mgmt-foottext' + msgClass">{{ msg || '就绪' }}</text>
     </div>
 
     <div class="mask" v-if="ask.show">
@@ -61,8 +61,8 @@
         <text class="dlgtitle">确认操作</text>
         <text class="dlgtext">{{ ask.text }}</text>
         <div class="dlgbtns">
-          <div class="btn btnghost" @click="ask.show = false"><text class="btntext">取消</text></div>
-          <div class="btn btndanger" @click="ask.confirm()"><text class="btntext">确定</text></div>
+          <div class="mgmt-btn mgmt-btnghost" @click="ask.show = false"><text class="mgmt-btntext">取消</text></div>
+          <div class="mgmt-btn mgmt-btndanger" @click="ask.confirm()"><text class="mgmt-btntext">确定</text></div>
         </div>
       </div>
     </div>
@@ -429,22 +429,22 @@ export default {
 <style>
 /* 设计语言与其它页一致: 背景 #0b0c0e / 卡片 #14161a / 主色 #4c9aff / 危险 #e5484d
  * 宽度全部百分比 + flex-wrap, 横条屏与竖屏都完整显示 */
-.page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
-.bar {
+.mgmt-page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
+.mgmt-bar {
   width: 100%; min-height: 44px; background-color: #14161a;
   flex-direction: row; align-items: center; justify-content: space-between;
   padding-left: 16px; padding-right: 12px; flex-wrap: wrap;
 }
-.bartitle { font-size: 22px; color: #f2f4f8; font-weight: bold; }
-.baractions { flex-direction: row; align-items: center; flex-wrap: wrap; }
-.btn {
+.mgmt-bartitle { font-size: 22px; color: #f2f4f8; font-weight: bold; }
+.mgmt-baractions { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.mgmt-btn {
   height: 32px; padding-left: 14px; padding-right: 14px; border-radius: 16px;
   align-items: center; justify-content: center; margin-left: 8px;
 }
-.btnghost { background-color: #24272e; }
-.btndanger { background-color: #b3261e; }
+.mgmt-btnghost { background-color: #24272e; }
+.mgmt-btndanger { background-color: #b3261e; }
 .btnsm { height: 30px; padding-left: 12px; padding-right: 12px; border-radius: 15px; margin-left: 8px; }
-.btntext { font-size: 14px; color: #f2f4f8; }
+.mgmt-btntext { font-size: 14px; color: #f2f4f8; }
 .summary {
   width: 100%; flex-direction: row; padding: 8px 16px; flex-wrap: wrap;
   background-color: #101215; border-bottom-width: 1px; border-bottom-color: #24272e;
@@ -470,18 +470,18 @@ export default {
 }
 .tagtext { font-size: 12px; color: #4c9aff; }
 .empty { font-size: 14px; color: #6b7480; padding-top: 12px; }
-.foot {
+.mgmt-foot {
   width: 100%; min-height: 34px; flex-direction: row; align-items: center;
   padding-left: 16px; padding-right: 16px; background-color: #101215;
   border-top-width: 1px; border-top-color: #24272e;
 }
-.dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 8px; background-color: #6b7480; }
-.dotinfo { background-color: #4c9aff; }
-.dotwarn { background-color: #ffb020; }
-.doterror { background-color: #e5484d; }
-.foottext { font-size: 13px; color: #9aa4b2; flex: 1; }
-.foottextwarn { color: #ffb020; }
-.foottexterror { color: #ff8a8d; }
+.mgmt-dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 8px; background-color: #6b7480; }
+.mgmt-dotinfo { background-color: #4c9aff; }
+.mgmt-dotwarn { background-color: #ffb020; }
+.mgmt-doterror { background-color: #e5484d; }
+.mgmt-foottext { font-size: 13px; color: #9aa4b2; flex: 1; }
+.mgmt-foottextwarn { color: #ffb020; }
+.mgmt-foottexterror { color: #ff8a8d; }
 .mask {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
   background-color: rgba(0, 0, 0, 0.62); align-items: center; justify-content: center;
