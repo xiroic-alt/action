@@ -134,6 +134,90 @@ await test('全局注入 Panet 时可直接就绪 (无需动态 import)', async 
   assert.match(r.stdout, /ok/)
 })
 
+/* ---- 传输层: 回退策略 (用 stub 替换原生/固件两条通道) ---- */
+
+/*
+ * net.js 顶层就 import 了 logger.js 与 net-core.js, 这里直接测它的回退决策:
+ * 通过注入 stub 的 globalThis.$falcon.jsapi.http 与 globalThis.Panet 来驱动。
+ * 注意: net.js 是 ESM, 一次进程内模块状态共享, 所以用子进程隔离每个用例。
+ */
+const NET_URL = new URL('../ui/src/services/net.js', import.meta.url).href
+
+async function runNet(script) {
+  const { spawnSync } = await import('node:child_process')
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    timeout: 30000,
+  })
+  return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' }
+}
+
+await test('原生库缺失时走固件通道, 请求能发出', async () => {
+  const r = await runNet(`
+    let called = null
+    globalThis.$falcon = { jsapi: { http: { request: async (o) => { called = o; return { result: 'ok-body' } } } } }
+    const { request } = await import('${NET_URL}')
+    const res = await request({ url: 'http://example.test/', method: 'GET', timeout: 5 })
+    if (!called) { console.error('固件通道未被调用'); process.exit(1) }
+    if (res.statusCode !== 200) { console.error('status=' + res.statusCode); process.exit(1) }
+    console.log('ok')
+  `)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /ok/)
+})
+
+await test('POST 失败【不重放】: 原生抛错时不得再打固件通道', async () => {
+  const r = await runNet(`
+    let fwCalls = 0
+    globalThis.$falcon = { jsapi: { http: { request: async () => { fwCalls++; return { result: 'x' } } } } }
+    globalThis.Panet = function () {
+      this.request = async () => { throw new Error('native boom') }
+    }
+    const { request } = await import('${NET_URL}')
+    const res = await request({ url: 'http://example.test/', method: 'POST', timeout: 5, body: 'userPwd=secret' })
+    /* net-core 的契约: 失败返回 { ok:false, error }, 不抛异常 */
+    if (res.ok !== false) { console.error('期望 ok=false, 实际=' + JSON.stringify(res)); process.exit(1) }
+    if (!res.error || res.error.indexOf('native boom') < 0) { console.error('error=' + res.error); process.exit(1) }
+    /* 关键: 带副作用的 POST 不得被重放到固件通道 */
+    if (fwCalls !== 0) { console.error('固件被重放 ' + fwCalls + ' 次'); process.exit(1) }
+    console.log('ok')
+  `)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /ok/)
+})
+
+await test('GET 失败可回退固件通道 (幂等方法允许重试)', async () => {
+  const r = await runNet(`
+    let fwCalls = 0
+    globalThis.$falcon = { jsapi: { http: { request: async () => { fwCalls++; return { result: 'fallback-body' } } } } }
+    globalThis.Panet = function () {
+      this.request = async () => { throw new Error('native boom') }
+    }
+    const { request } = await import('${NET_URL}')
+    const res = await request({ url: 'http://example.test/', method: 'GET', timeout: 5 })
+    if (fwCalls !== 1) { console.error('固件调用次数=' + fwCalls); process.exit(1) }
+    if (!res.text || res.text.indexOf('fallback-body') < 0) { console.error('body=' + JSON.stringify(res.text)); process.exit(1) }
+    console.log('ok')
+  `)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /ok/)
+})
+
+await test('固件返回中文时 body 不乱码 (UTF-8 还原)', async () => {
+  const r = await runNet(`
+    globalThis.$falcon = { jsapi: { http: { request: async () => ({ result: '<html>密码错误</html>' }) } } }
+    const { request } = await import('${NET_URL}')
+    const res = await request({ url: 'http://example.test/', method: 'GET', timeout: 5 })
+    if (!res.text || res.text.indexOf('密码错误') < 0) {
+      console.error('乱码: ' + JSON.stringify(res.text))
+      process.exit(1)
+    }
+    console.log('ok')
+  `)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /ok/)
+})
+
 /* ---- 汇总 ---- */
 
 console.log('')
