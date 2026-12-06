@@ -7,10 +7,10 @@
         <text class="brandname">WiFi 网络认证</text>
       </div>
       <div class="baractions">
-        <div class="btn ghost" @click="openDiag"><text class="btntext">检测</text></div>
-        <div class="btn ghost" v-if="feedbackEnabled" @click="openFeedback"><text class="btntext">反馈</text></div>
-        <div class="btn ghost" @click="openAbout"><text class="btntext">关于</text></div>
-        <div class="btn primary" @click="runCheck(null, true)">
+        <div class="btn btnghost" @click="openDiag"><text class="btntext">检测</text></div>
+        <div class="btn btnghost" v-if="feedbackEnabled" @click="openFeedback"><text class="btntext">反馈</text></div>
+        <div class="btn btnghost" @click="openAbout"><text class="btntext">关于</text></div>
+        <div class="btn btnprimary" @click="runCheck(null, true)">
           <text class="btntext">{{ checking ? '检测中…' : '重新检测' }}</text>
         </div>
       </div>
@@ -19,9 +19,9 @@
     <scroller class="body">
 
     <!-- 状态卡: 结论 + 依据 -->
-    <div class="status" :class="stateClass">
+    <div class="status" :class="'status' + stateClass">
       <div class="statusleft">
-        <div class="dot" :class="stateClass"></div>
+        <div class="dot" :class="'dot' + stateClass"></div>
         <text class="statetext">{{ stateText }}</text>
       </div>
       <div class="statusright">
@@ -49,21 +49,21 @@
           <text class="fieldvalue placeholder" v-if="!password">点此输入密码</text>
         </div>
         <div class="switch" @click="toggleRemember">
-          <div class="switchbox" :class="{ on: remember }"></div>
+          <div class="switchbox" :class="remember ? 'switchboxon' : ''"></div>
           <text class="switchtext">{{ remember ? '记住密码' : '不记住密码' }}</text>
         </div>
       </div>
       <div class="actions">
-        <div class="btn primary" v-if="showForm && !logging" @click="doLogin">
+        <div class="btn btnprimary" v-if="showForm && !logging" @click="doLogin">
           <text class="btntext">登 录</text>
         </div>
-        <div class="btn ghost" v-if="showForm && logging">
+        <div class="btn btnghost" v-if="showForm && logging">
           <text class="btntext">登录中…</text>
         </div>
-        <div class="btn ghost" v-if="canLogout && canManage" @click="openManagement">
+        <div class="btn btnghost" v-if="canLogout && canManage" @click="openManagement">
           <text class="btntext">设备管理</text>
         </div>
-        <div class="btn danger" v-if="canLogout" @click="doLogout">
+        <div class="btn btndanger" v-if="canLogout" @click="doLogout">
           <text class="btntext">下 线</text>
         </div>
       </div>
@@ -74,7 +74,7 @@
       <text class="panellabel">认证类型</text>
       <div class="chips">
         <div class="chip" v-for="a in adapters" :key="a.id" @click="pickAdapter(a)">
-          <text class="chiptext" :class="{ on: activeAdapterId === a.id }">{{ a.name }}</text>
+          <text class="chiptext" :class="activeAdapterId === a.id ? 'chiptexton' : ''">{{ a.name }}</text>
         </div>
       </div>
     </div>
@@ -87,13 +87,13 @@
         <text class="fieldvalue placeholder" v-if="!manualServer">点此输入认证服务器 IP[:端口]</text>
       </div>
       <div class="actions">
-        <div class="btn primary" @click="applyManualServer"><text class="btntext">确 定</text></div>
+        <div class="btn btnprimary" @click="applyManualServer"><text class="btntext">确 定</text></div>
       </div>
       <div class="savedaccounts" v-if="savedAccounts.length">
         <text class="panellabel">复用已存凭据（不替换上方服务器）</text>
         <div class="chips">
           <div class="chip" v-for="a in savedAccounts" :key="a.ssid" @click="pickSavedAccount(a)">
-            <text class="chiptext" :class="{ on: selectedSavedSsid === a.ssid }">{{ a.ssid || '未知网络' }} · {{ a.username || '无账号' }}{{ a.hasPassword ? ' · 已存密码' : ' · 仅账号' }}</text>
+            <text class="chiptext" :class="selectedSavedSsid === a.ssid ? 'chiptexton' : ''">{{ a.ssid || '未知网络' }} · {{ a.username || '无账号' }}{{ a.hasPassword ? ' · 已存密码' : ' · 仅账号' }}</text>
           </div>
         </div>
       </div>
@@ -103,8 +103,8 @@
 
     <!-- 底部状态条 -->
     <div class="foot">
-      <div class="dot sm" :class="msgClass"></div>
-      <text class="foottext" :class="msgClass">{{ msg || '就绪' }}</text>
+      <div class="dot dotmsgsm" :class="'dot' + msgClass"></div>
+      <text class="foottext" :class="'foottext' + msgClass">{{ msg || '就绪' }}</text>
     </div>
   </div>
 </template>
@@ -1255,34 +1255,34 @@ export default {
   height: 32px; padding-left: 16px; padding-right: 16px; border-radius: 16px;
   align-items: center; justify-content: center; margin-left: 8px;
 }
-.btn.ghost { background-color: #24272e; }
-.btn.primary { background-color: #4c9aff; }
-.btn.danger { background-color: #b3261e; }
+.btnghost { background-color: #24272e; }
+.btnprimary { background-color: #4c9aff; }
+.btndanger { background-color: #b3261e; }
 .btntext { font-size: 14px; color: #ffffff; }
 .status {
   width: 100%; flex-direction: row; padding: 10px 14px; flex-wrap: wrap;
   background-color: #101215; border-bottom-width: 1px; border-bottom-color: #24272e;
   border-left-width: 3px; border-left-color: #24272e;
 }
-.status.free { border-left-color: #35c46b; }
-.status.ok { border-left-color: #35c46b; }
-.status.portal { border-left-color: #4c9aff; }
-.status.offline { border-left-color: #e5484d; }
-.status.busy { border-left-color: #ffb020; }
-.status.manual { border-left-color: #ffb020; }
+.statusfree { border-left-color: #35c46b; }
+.statusok { border-left-color: #35c46b; }
+.statusportal { border-left-color: #4c9aff; }
+.statusoffline { border-left-color: #e5484d; }
+.statusbusy { border-left-color: #ffb020; }
+.statusmanual { border-left-color: #ffb020; }
 .statusleft { flex-direction: row; align-items: center; margin-right: 20px; }
 .statusright { flex: 1; flex-direction: row; align-items: center; flex-wrap: wrap; }
 .dot { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; background-color: #6b7480; }
-.dot.sm { width: 7px; height: 7px; border-radius: 4px; }
-.dot.free { background-color: #35c46b; }
-.dot.ok { background-color: #35c46b; }
-.dot.portal { background-color: #4c9aff; }
-.dot.offline { background-color: #e5484d; }
-.dot.busy { background-color: #ffb020; }
-.dot.manual { background-color: #ffb020; }
-.dot.info { background-color: #4c9aff; }
-.dot.warn { background-color: #ffb020; }
-.dot.error { background-color: #e5484d; }
+.dotmsgsm { width: 7px; height: 7px; border-radius: 4px; }
+.dotfree { background-color: #35c46b; }
+.dotok { background-color: #35c46b; }
+.dotportal { background-color: #4c9aff; }
+.dotoffline { background-color: #e5484d; }
+.dotbusy { background-color: #ffb020; }
+.dotmanual { background-color: #ffb020; }
+.dotinfo { background-color: #4c9aff; }
+.dotwarn { background-color: #ffb020; }
+.doterror { background-color: #e5484d; }
 .statetext { font-size: 19px; color: #f2f4f8; font-weight: bold; }
 .metaline { font-size: 13px; color: #9aa4b2; margin-right: 16px; line-height: 18px; }
 .warnline { color: #ffb020; }
@@ -1310,7 +1310,7 @@ export default {
 .switchbox {
   width: 30px; height: 17px; border-radius: 9px; background-color: #2c3138; margin-right: 7px;
 }
-.switchbox.on { background-color: #35c46b; }
+.switchboxon { background-color: #35c46b; }
 .switchtext { font-size: 13px; color: #9aa4b2; }
 .actions { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .chips { flex-direction: row; flex-wrap: wrap; flex: 1; }
@@ -1320,14 +1320,14 @@ export default {
   align-items: center; justify-content: center; margin-right: 8px; margin-bottom: 4px;
 }
 .chiptext { font-size: 13px; color: #9aa4b2; }
-.chiptext.on { color: #4c9aff; font-weight: bold; }
+.chiptexton { color: #4c9aff; font-weight: bold; }
 .foot {
   width: 100%; min-height: 30px; flex-direction: row; align-items: center;
   padding-left: 14px; padding-right: 14px; background-color: #101215;
   border-top-width: 1px; border-top-color: #24272e;
 }
 .foottext { font-size: 13px; color: #9aa4b2; flex: 1; }
-.foottext.warn { color: #ffb020; }
-.foottext.error { color: #ff8a8d; }
+.foottextwarn { color: #ffb020; }
+.foottexterror { color: #ff8a8d; }
 </style>
 
