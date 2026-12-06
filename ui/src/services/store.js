@@ -1,17 +1,24 @@
 /*
- * 账号存储 (RK / panet 文件版)。
+ * 账号存储 (RK / panet 文件版, 原生库不可用时回退固件 KV)。
  * 逻辑全在 store-core.js, 本文件只提供"文件读写"这一层平台差异。
+ *
+ * 【UI 与后端分离】本文件不静态 import 'panet':
+ *   静态 import 在模块链接期解析, 原生库缺失时会让所有页面共用的 chunk
+ *   整体加载失败 => 整个应用黑屏。改为运行时动态加载 (platform/panet-native.js),
+ *   加载不到就退回固件键值存储, 界面照常显示并给出提示。
  */
-import { Panet } from 'panet'
 import { createStore } from './store-core.js'
+import { getPanet } from './platform/panet-native.js'
+import { kvGet, kvSet, kvRemove, ACCOUNT_KEY, subKey } from './platform/fw-store.js'
 
-var _panet = null
 var _storePath = null
 var _memText = ''
 
-function client() {
-  if (!_panet) _panet = typeof Panet === 'function' ? new Panet() : Panet
-  return _panet
+/* 取原生文件客户端; 不可用返回 null (调用方转用固件 KV) */
+async function client() {
+  var c = await getPanet()
+  if (!c || typeof c.readFile !== 'function') return null
+  return c
 }
 
 function dataDir() {
@@ -37,45 +44,71 @@ function storePath() {
 var api = createStore({
   read: async function () {
     var p = storePath()
-    if (!p) return _memText
-    try {
-      return await client().readFile(p)
-    } catch (e) {
-      return ''
+    var c = await client()
+    if (c && p) {
+      try {
+        return await c.readFile(p)
+      } catch (e) {}
     }
+    /* 原生文件不可用: 退回固件 KV (键名与 32 位平台版一致, 数据可跨平台续用) */
+    var r = await kvGet(ACCOUNT_KEY)
+    if (r.ok) return typeof r.value === 'string' ? r.value : JSON.stringify(r.value)
+    return _memText
   },
   readKey: async function (name) {
     var d = dataDir()
-    if (!d) return ''
-    try {
-      return await client().readFile(d + '/' + name + '.json')
-    } catch (e) {
-      return ''
+    var c = await client()
+    if (c && d) {
+      try {
+        return await c.readFile(d + '/' + name + '.json')
+      } catch (e) {}
     }
+    var r = await kvGet(subKey(name))
+    if (!r.ok || r.value == null) return ''
+    return typeof r.value === 'string' ? r.value : JSON.stringify(r.value)
   },
   writeKey: async function (name, text) {
     var d = dataDir()
-    if (!d) return false
-    try {
-      await client().writeFile(d + '/' + name + '.json', text)
-      return true
-    } catch (e) {
-      return false
+    var c = await client()
+    if (c && d) {
+      try {
+        await c.writeFile(d + '/' + name + '.json', text)
+        return true
+      } catch (e) {}
     }
+    return await kvSet(subKey(name), text)
   },
 
   write: async function (text) {
     var p = storePath()
-    if (!p) {
-      _memText = text // 无 $dataDir 时退化为内存 (本次运行有效)
+    var c = await client()
+    var fileOk = false
+    if (c && p) {
+      try {
+        await c.writeFile(p, text)
+        fileOk = true
+      } catch (e) {}
+    }
+    if (fileOk) {
+      /* 原生文件写成功: 顺带把固件 KV 也同步一份, 避免将来文件被删后
+         KV 里还留着更旧的旧数据(比如旧密码)而被读回来 */
+      try { await kvSet(ACCOUNT_KEY, text) } catch (e) {}
       return true
     }
-    try {
-      await client().writeFile(p, text)
-      return true
-    } catch (e) {
-      return false
+    /*
+     * 原生文件写不成功: 不能只写 KV 就返回成功。
+     * 原生文件里【还留着旧内容】(清理场景下是旧密码), 而读取顺序是
+     * "先原生文件、后退固件 KV" —— 只写 KV 的话, 这次运行里内存视图显示已清除,
+     * 重启后却会从还在的原生文件里把旧密码读回来。
+     * 所以这里必须把原生文件一并删掉, 让两条路径都读不到旧数据。
+     */
+    _memText = text
+    var kvOk = false
+    try { kvOk = await kvSet(ACCOUNT_KEY, text) } catch (e) {}
+    if (kvOk && c && p) {
+      try { await c.removeFile(p) } catch (e) {}
     }
+    return kvOk
   },
 })
 
@@ -109,12 +142,25 @@ export async function removeDataFile(name) {
   if (!d) return false
   var f = String(name || '').replace(/^\/+/, '')
   if (!f) return false
-  try {
-    await client().removeFile(d + '/' + f)
-    return true
-  } catch (e) {
-    return false
+  var c = await client()
+  if (c) {
+    /*
+     * 原生文件模块可用时, 删除失败【不能】回退去删固件 KV 并报告成功:
+     * 这份数据在文件里, 删 KV 对它无效, 文件会留在磁盘上, 而清理页会据此
+     * 告诉用户"已删除"。原生 panet 只把"文件不存在"当成功, 其余 unlink 错误一律拒绝,
+     * 这里沿用同一语义: 失败就如实报告失败。
+     */
+    try {
+      await c.removeFile(d + '/' + f)
+      /* 文件已删, 顺带清掉可能残留的同名 KV 项 */
+      try { await kvRemove(subKey(f.replace(/\.json$/, ''))) } catch (e) {}
+      return true
+    } catch (e) {
+      return false
+    }
   }
+  /* 原生模块不可用: 数据只在固件 KV 里, 删 KV 即可 */
+  return await kvRemove(subKey(f.replace(/\.json$/, '')))
 }
 
 /* 清除全部网络槽位的账号(设置里"空间清理"入口用) */
@@ -141,11 +187,20 @@ export async function migrateLegacy() {
   var skipped = []
   var d = dataDir()
   if (!d) return { moved: moved, skipped: skipped }
+  /* 原生文件不可用时无法迁移旧文件 —— 明确说明, 不误报也不误删 */
+  var c = await client()
+  if (!c) {
+    return {
+      moved: moved,
+      skipped: skipped,
+      reason: '原生文件模块不可用, 跳过旧文件迁移(账号走固件 KV, 键与结构未变)',
+    }
+  }
   /* 一次性标记用 data 目录下的标记文件, 不走 state 层 —— 迁移发生在启动早期,
    * 与兼容性检测的状态读并发, 共用 state 会互相干扰 */
   var mark = d + '/.legacy_migrated'
   try {
-    var done = await client().readFile(mark)
+    var done = await c.readFile(mark)
     if (done) return { moved: moved, skipped: skipped, reason: '已迁移过' }
   } catch (e0) {}
   var pairs = [
@@ -158,19 +213,19 @@ export async function migrateLegacy() {
     var dst = pairs[i][1]
     var label = pairs[i][2]
     try {
-      var content = await client().readFile(src)
+      var content = await c.readFile(src)
       if (!content) continue
       var exists = ''
-      try { exists = await client().readFile(dst) } catch (e1) { exists = '' }
+      try { exists = await c.readFile(dst) } catch (e1) { exists = '' }
       if (exists) { skipped.push(label) }
       else {
-        await client().writeFile(dst, content)
+        await c.writeFile(dst, content)
         moved.push(label)
       }
-      try { await client().removeFile(src) } catch (e3) {}
+      try { await c.removeFile(src) } catch (e3) {}
     } catch (e2) {}
   }
-  try { await client().writeFile(mark, '1') } catch (e4) {}
+  try { await c.writeFile(mark, '1') } catch (e4) {}
   return { moved: moved, skipped: skipped }
 }
 

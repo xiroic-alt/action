@@ -1,21 +1,21 @@
 <template>
-  <div class="page">
-    <div class="bar">
-      <text class="bartitle">功能检测</text>
-      <div class="baractions">
-        <div class="btn ghost" @click="refresh"><text class="btntext">{{ busy ? '探测中…' : '重新探测' }}</text></div>
-        <div class="btn ghost" @click="goBack"><text class="btntext">返回</text></div>
+  <div class="diag-page">
+    <div class="diag-bar">
+      <text class="diag-bartitle">功能检测</text>
+      <div class="diag-baractions">
+        <div class="diag-btn diag-btnghost" @click="refresh"><text class="diag-btntext">{{ busy ? '探测中…' : '重新探测' }}</text></div>
+        <div class="diag-btn diag-btnghost" @click="goBack"><text class="diag-btntext">返回</text></div>
       </div>
     </div>
 
-    <scroller class="body">
+    <scroller class="diag-body">
       <!-- 结论条: 一眼看到能不能用 -->
-      <div class="verdict" :class="verdictClass">
+      <div class="diag-verdict" :class="'diag-verdict' + verdictClass">
         <text class="verdicttext">{{ verdictText }}</text>
         <text class="verdictsub" v-if="verdictSub">{{ verdictSub }}</text>
       </div>
 
-      <text class="section">真实系统信息</text>
+      <text class="diag-section">真实系统信息</text>
       <div class="card">
         <div class="kv" v-for="(row, i) in realRows" :key="'r' + i">
           <text class="k">{{ row.k }}</text>
@@ -23,7 +23,7 @@
         </div>
       </div>
 
-      <text class="section">框架与屏幕（非系统版本）</text>
+      <text class="diag-section">框架与屏幕（非系统版本）</text>
       <div class="card">
         <div class="kv" v-for="(row, i) in systemRows" :key="'s' + i">
           <text class="k">{{ row.k }}</text>
@@ -31,7 +31,7 @@
         </div>
       </div>
 
-      <text class="section">固件注册的 API（{{ moduleCount }} 个）</text>
+      <text class="diag-section">固件注册的 API（{{ moduleCount }} 个）</text>
       <div class="card">
         <div class="apipill" v-for="(m, i) in probed" :key="'p' + i">
           <text class="apiname">{{ m.name }}</text>
@@ -40,7 +40,7 @@
         <text class="hint" v-if="!probed.length">该固件未暴露可枚举的 JSAPI 模块</text>
       </div>
 
-      <text class="section">运行时对象</text>
+      <text class="diag-section">运行时对象</text>
       <div class="card">
         <div class="kv" v-for="(r, i) in runtime" :key="'r' + i">
           <text class="k">{{ r.name }}</text>
@@ -48,7 +48,7 @@
         </div>
       </div>
 
-      <text class="section">能力自检</text>
+      <text class="diag-section">能力自检</text>
       <div class="card">
         <div class="kv" v-for="(s, i) in selfRows" :key="'x' + i">
           <text class="k">{{ s.k }}</text>
@@ -56,7 +56,7 @@
         </div>
       </div>
 
-      <text class="section">兼容性判定</text>
+      <text class="diag-section">兼容性判定</text>
       <div class="card">
         <div class="kv" v-for="(s, i) in compatRows" :key="'c' + i">
           <text class="k">{{ s.k }}</text>
@@ -64,7 +64,7 @@
         </div>
       </div>
 
-      <text class="section">完整报告</text>
+      <text class="diag-section">完整报告</text>
       <div class="card">
         <text class="mono" v-for="(line, i) in lines" :key="'l' + i">{{ line }}</text>
         <text class="hint">探测时间 {{ tsText }}</text>
@@ -82,6 +82,7 @@ import { checkCompat, compatLine } from '../../services/compat.js'
 import { APP_VERSION } from '../../services/version.js'
 import { log } from '../../services/logger.js'
 import { viewportMixin } from '../../services/viewport.js'
+import { enrichDeviceIdentity } from '../../services/device-identity.js'
 
 export default {
   name: 'diag',
@@ -97,6 +98,7 @@ export default {
       runtime: [],
       selfRows: [],
       compatRows: [],
+      identity: {},
       lines: [],
       verdictText: '正在探测…',
       verdictSub: '',
@@ -156,6 +158,8 @@ export default {
         var s = rep.system || {}
         /* 真实系统信息(原生读 /Version、sys_config sku、/etc/hostname、device-tree) */
         var rr = rep.real || {}
+        /* 机型识别: product -> board -> 原始值, 不猜 */
+        self.identity = await enrichDeviceIdentity(rr)
         self.realRows = [
           { k: 'SKU', v: rr.sku || '-' },
           { k: '主机名', v: rr.hostname || '-' },
@@ -170,6 +174,17 @@ export default {
           { k: '板型', v: rr.boardModel || '-' },
           { k: 'SoC', v: rr.cpuHardware || rr.boardCompatible || '-' },
         ]
+        /*
+         * 机型识别 (依据 bs_haasui《多机型适配》的运行期识别):
+         *   解析优先级 product -> board -> 原始值, 认不出来时显示原始值, 【不猜】——
+         *   猜错的机型名会让人按错误的界面基准调布局。
+         */
+        var ident = self.identity || {}
+        self.realRows.push({
+          k: '机型',
+          v: ident.model ? ident.model + (ident.source === 'product' ? '' : ident.source === 'board' ? ' (板级)' : ' (原始值)') : '-',
+        })
+        self.realRows.push({ k: '机型来源', v: ident.source || '-' })
         /* 框架层信息(不是系统版本, 单独一组) */
         self.systemRows = [
           { k: '框架平台', v: s.runtimePlatform || s.platform || '-' },
@@ -232,29 +247,29 @@ export default {
 <style>
 /* 设计语言: 背景 #0b0c0e / 卡片 #14161a / 分隔 #24272e / 主色 #4c9aff
  * 成功 #35c46b / 警示 #ffb020 / 危险 #e5484d · 宽度全部百分比 + wrap */
-.page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
-.bar {
+.diag-page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
+.diag-bar {
   width: 100%; min-height: 44px; background-color: #14161a;
   flex-direction: row; align-items: center; justify-content: space-between;
   padding-left: 16px; padding-right: 12px; flex-wrap: wrap;
 }
-.bartitle { font-size: 22px; color: #f2f4f8; font-weight: bold; }
-.baractions { flex-direction: row; align-items: center; flex-wrap: wrap; }
-.btn {
+.diag-bartitle { font-size: 22px; color: #f2f4f8; font-weight: bold; }
+.diag-baractions { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.diag-btn {
   height: 32px; padding-left: 14px; padding-right: 14px; border-radius: 16px;
   align-items: center; justify-content: center; margin-left: 8px;
 }
-.btn.ghost { background-color: #24272e; }
-.btntext { font-size: 15px; color: #f2f4f8; }
-.body { flex: 1; padding-left: 14px; padding-right: 14px; padding-top: 8px; }
-.verdict { border-radius: 8px; padding: 9px 12px; margin-bottom: 6px; border-left-width: 3px; flex-direction: column; }
-.verdict.ok { background-color: #10231a; border-left-color: #35c46b; }
-.verdict.warn { background-color: #2a2213; border-left-color: #ffb020; }
-.verdict.bad { background-color: #2a1518; border-left-color: #e5484d; }
-.verdict.busy { background-color: #14161a; border-left-color: #4c9aff; }
+.diag-btnghost { background-color: #24272e; }
+.diag-btntext { font-size: 15px; color: #f2f4f8; }
+.diag-body { flex: 1; padding-left: 14px; padding-right: 14px; padding-top: 8px; }
+.diag-verdict { border-radius: 8px; padding: 9px 12px; margin-bottom: 6px; border-left-width: 3px; flex-direction: column; }
+.diag-verdictok { background-color: #10231a; border-left-color: #35c46b; }
+.diag-verdictwarn { background-color: #2a2213; border-left-color: #ffb020; }
+.diag-verdictbad { background-color: #2a1518; border-left-color: #e5484d; }
+.diag-verdictbusy { background-color: #14161a; border-left-color: #4c9aff; }
 .verdicttext { font-size: 16px; color: #f2f4f8; font-weight: bold; }
 .verdictsub { font-size: 13px; color: #b8b2a8; margin-top: 2px; }
-.section { font-size: 14px; color: #4c9aff; font-weight: bold; margin-top: 8px; margin-bottom: 4px; }
+.diag-section { font-size: 14px; color: #4c9aff; font-weight: bold; margin-top: 8px; margin-bottom: 4px; }
 .card { background-color: #14161a; border-radius: 8px; padding: 8px 10px; flex-direction: column; }
 .kv { flex-direction: row; margin-bottom: 2px; flex-wrap: wrap; }
 .k { width: 84px; font-size: 13px; color: #6b7480; }

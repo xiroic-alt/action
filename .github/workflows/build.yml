@@ -4,22 +4,56 @@ on:
   push:
     branches: [main, master]
     tags: ['v*']
+  # PR 也要构建：改动必须能在合入前就被 CI 证明可编译、可打包（不发布 Release）
+  pull_request:
+    branches: [main, master]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       device:
         description: '构建目标（cfg.json 的键，或 all）'
         type: choice
-        options: [all, rk, a6p, cvi]
+        options: [all, rk, s6p, x5, a6p, cvi]
         default: all
       release:
         description: '构建后创建 Release 并上传 AMR'
         type: boolean
         default: true
 
+# 顶层只给只读: PR 触发的 test/build job 会 checkout 并执行 PR 里的代码
+# (构建脚本、测试用例), 不能让它们继承 contents:write。
+# 写权限只授予 release job, 且该 job 被 PR 事件显式排除。
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # 离线测试: 不依赖原生库/真机, 每个套件独立进程。
+  # 必须放在 build 之前 —— 逻辑错了就没必要再交叉编译原生库。
+  test:
+    name: Offline tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Run offline test suites
+        run: |
+          set -euo pipefail
+          if [ ! -d test ]; then
+            echo "没有 test/ 目录, 跳过"
+            exit 0
+          fi
+          for f in test/*.test.mjs; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            node "$f"
+            echo "::endgroup::"
+          done
+
   # 读 .github/devices/cfg.json 生成矩阵：新增机型只改 cfg 与上面 options 一行
   setup:
     runs-on: ubuntu-22.04
@@ -34,7 +68,7 @@ jobs:
           set -euo pipefail
           WANT="${TARGET:-all}"
           # 只把短名与开关放进矩阵：工具链地址等长字段按 key 在构建时再读，避免作业名过长
-          SELECT='to_entries | map({key: .key, name: .value.name, artifact: .value.artifact, native: .value.native})'
+          SELECT='to_entries | map({key: .key, name: .value.name, artifact: .value.artifact, native: .value.native, runner: (.value.runner // "ubuntu-22.04")})'
           if [ "$WANT" = "all" ]; then
             MATRIX=$(jq -c "$SELECT" .github/devices/cfg.json)
           else
@@ -47,8 +81,11 @@ jobs:
   # 每个机型一个独立 job：工具链按 URL 下载，失败可单独重跑
   build:
     name: ${{ matrix.name }}
-    needs: setup
-    runs-on: ubuntu-22.04
+    needs: [setup, test]
+    # 某些工具链的宿主二进制需要更新的 glibc, 由 cfg.json 的 runner 字段指定
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +106,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install -C ./ui
 
+      # 版本号单一来源: ui/package.json。
+      # tag 构建时用标签版本覆盖, 普通构建沿用仓库里的版本 —— 不必手改任何版本文件。
+      - name: Resolve version
+        id: ver
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            node scripts/set-version.mjs --from-tag
+          else
+            node scripts/set-version.mjs
+          fi
+          V=$(node -p "require('./ui/package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "[version] $V"
+
       # 原生库必须现场从 native/panet + native/sdk 源码编译，仓库不提交 .so。
       # 工具链由 cfg.json 的 URL 下载并解包，仅当前 job 可见。
       - name: Build native library from source
@@ -85,8 +137,9 @@ jobs:
           export ABI_GLIBCXX=$(cfg abi_glibcxx)
           echo "工具链: $TOOLCHAIN_URL"
           mkdir -p /tmp/toolchain ui/libs
-          curl -fsSL "$TOOLCHAIN_URL" -o /tmp/toolchain.tar.bz2
-          tar -xf /tmp/toolchain.tar.bz2 -C /tmp/toolchain
+          # 工具链可能是 .tar.bz2 或 .tar.xz, tar -xf 按魔数自动识别
+          curl -fsSL "$TOOLCHAIN_URL" -o /tmp/toolchain.tar
+          tar -xf /tmp/toolchain.tar -C /tmp/toolchain
           CXX="/tmp/toolchain/$TOOLCHAIN_DIR/$TOOLCHAIN_GXX"
           if [ ! -x "$CXX" ]; then
             echo "toolchain compiler not found: $CXX"
@@ -116,6 +169,8 @@ jobs:
           VER=$(node -p "require('./ui/package.json').version")
           VN=${VER//./_}
           mkdir -p out
+          # 中间产物按平台命名; release 阶段会合并成系列包并【删除】这些中间产物,
+          # 避免同一次构建出现"平台包 + 系列包"两份相同内容的 .amr。
           cp -f "ui/${APPID}.${VN}.amr" "out/${APPID}.${VN}-${{ matrix.artifact }}.amr"
           sha256sum out/*.amr
 
@@ -128,10 +183,16 @@ jobs:
           retention-days: 7
 
   # ---- Release: 标签推送，或手动运行且勾选 release ----
+  # PR 触发的构建【不发布】: PR 只用来证明"能编译、能打包、测试通过"。
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release == true || inputs.release == 'true'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/tags/v') || inputs.release == true || inputs.release == 'true')
     runs-on: ubuntu-22.04
+    # 全仓库唯一持写权限的 job
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -188,12 +249,26 @@ jobs:
           } > release-notes.md
           cat release-notes.md
 
-      # 应用市场按系列分发（S/X/X5/A），不按单一机型分发；映射见 devices/series.json
+      # 应用市场按系列分发（S/X/X5/A），不按单一机型分发；映射见 devices/series.json。
+      # 版本号必须用 build job 打包时的那份: tag 构建时产物文件名里是 tag 版本,
+      # 而这里的全新 checkout 读到的 package.json 可能还是旧版本, 不传就会找不到产物。
       - name: Expand series assets
-        run: python3 scripts/expand-series.py
+        env:
+          WIFI_LOGIN_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "展开版本: ${WIFI_LOGIN_VERSION:-<未传, 用仓库版本>}"
+          python3 scripts/expand-series.py
 
-      - name: List release assets
-        run: ls -la out/ out/series/
+      # 合并完成后删掉平台中间产物: 系列包就是平台包的副本, 留着会让
+      # "同一次构建出了 6 个包(3 平台 + 3 系列)"的观感, 也容易误上传重复文件。
+      - name: Drop platform intermediate artifacts
+        run: |
+          set -euo pipefail
+          rm -f out/*.amr
+          echo "对外发布资产(按系列):"
+          ls -la out/series/
+          echo "包数: $(ls -1 out/series/*.amr | wc -l)"
 
       - name: Create or update Release
         env:

@@ -7,7 +7,7 @@
  * 失败项与降级项都会写进日志与检测页, 便于按机型定位。
  */
 import { readState, writeState } from './store.js'
-import { request, describeTransport } from './net.js'
+import { request, describeTransport, backendStatus } from './net.js'
 
 var _cache = null
 
@@ -43,19 +43,33 @@ export async function checkCompat(opts) {
   if (!hasPage) out.degraded.push('页面基类缺失(已用兜底)')
 
   /*
-   * 3) 传输通道: 原生扩展以 ES 模块注册(import { Panet } from "panet"), 不会挂到
-   * globalThis 或 $falcon.jsapi 上 —— 所以不能用"全局有没有 panet"判断，只能看平台层
-   * 自报的实际传输通道；通道为空才说明该固件连网络能力都没探到。
+   * 3) 传输通道: 原生扩展以 ES 模块注册, 由 platform 层在【运行时动态加载】
+   *    (静态 import 会让原生库缺失时整个应用黑屏)。因此这里问平台层要状态:
+   *      nativeReady  = 自研原生库已就绪
+   *      firmwareReady= 固件 $falcon.jsapi.http 可用 (回退通道)
+   *    两条都没有才是真的没有网络能力。
    */
   var chan = ''
+  var be = null
   try {
     chan = describeTransport() || ''
   } catch (e3) {
     chan = ''
   }
+  try {
+    be = backendStatus()
+  } catch (e3b) {
+    be = null
+  }
   out.details.native = chan || 'none'
-  if (!chan) out.degraded.push('未探测到任何传输通道')
-  else if (chan.indexOf('panet') < 0) out.degraded.push('原生扩展未加载(已用固件 JSAPI)')
+  out.details.backend = be
+    ? (be.nativeReady ? '原生库就绪' : (be.firmwareReady ? '已降级到固件通道' : '无可用通道'))
+    : '未知'
+  if (!chan) {
+    out.degraded.push('未探测到任何传输通道')
+  } else if (be && !be.nativeReady) {
+    out.degraded.push('原生后端未就绪(已用固件 JSAPI)')
+  }
 
   /* 4) 网络: 不通多半是没连上 WiFi, 不是不兼容 */
   if (o.skipNet !== true) {

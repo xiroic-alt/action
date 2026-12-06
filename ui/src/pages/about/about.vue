@@ -13,25 +13,25 @@
         <text class="appname">WiFi 网络认证</text>
         <div class="verbadge"><text class="verbadge-text">v{{ version }}</text></div>
       </div>
-      <text class="row">appid: {{ appid }}</text>
+      <text class="about-row">appid: {{ appid }}</text>
 
-      <text class="section">简介</text>
-      <text class="row">· WiFi 认证上网框架 + 模块化认证适配器（自动识别认证页类型）</text>
-      <text class="row">· 连通性测试 / 账号密码登录 / 在线设备管理</text>
-      <text class="row">· 内置 Panabit 与 H3C iMC 适配器，更多认证系统见 ADAPTER.md</text>
+      <text class="about-section">简介</text>
+      <text class="about-row">· WiFi 认证上网框架 + 模块化认证适配器（自动识别认证页类型）</text>
+      <text class="about-row">· 连通性测试 / 账号密码登录 / 在线设备管理</text>
+      <text class="about-row">· 内置 Panabit 与 H3C iMC 适配器，更多认证系统见 ADAPTER.md</text>
 
-      <text class="section">项目状态</text>
-      <text class="row">· 由于学业压力，本项目自 1.1.6 起暂停开发，不再承诺持续维护或持续适配新固件</text>
-      <text class="row">· 现有源码按现状保留，欢迎 Fork 后自行编译并发起更新</text>
-      <text class="row">· 仓库会酌情受理部分 PR，不保证全部接受或固定回复时间</text>
-      <text class="row">· 若项目对你有帮助，欢迎 Star 仓库</text>
-      <text class="row">· 反馈页已停止受理问题反馈</text>
+      <text class="about-section">项目状态</text>
+      <text class="about-row">· 由于学业压力，本项目自 1.1.6 起暂停开发，不再承诺持续维护或持续适配新固件</text>
+      <text class="about-row">· 现有源码按现状保留，欢迎 Fork 后自行编译并发起更新</text>
+      <text class="about-row">· 仓库会酌情受理部分 PR，不保证全部接受或固定回复时间</text>
+      <text class="about-row">· 若项目对你有帮助，欢迎 Star 仓库</text>
+      <text class="about-row">· 反馈页已停止受理问题反馈</text>
 
-      <text class="section">开源</text>
-      <text class="row coderow" @click="openQr('gh')">https://github.com/xiroic-x/wifi-login</text>
-      <text class="row">· 许可：框架 GPLv3 / 适配器与平台层 MIT（分层许可）</text>
+      <text class="about-section">开源</text>
+      <text class="about-row about-coderow" @click="openQr('gh')">https://github.com/xiroic-x/wifi-login</text>
+      <text class="about-row">· 许可：框架 GPLv3 / 适配器与平台层 MIT（分层许可）</text>
 
-      <text class="section">用户群</text>
+      <text class="about-section">用户群</text>
       <div class="qqrow" @click="openQr('qq')">
         <div class="qqbadge"><text class="qqbadge-text">QQ</text></div>
         <div class="qqtexts">
@@ -41,12 +41,12 @@
         <div class="qraction"><text class="qraction-text">二维码</text></div>
       </div>
 
-      <text class="section">作者</text>
-      <text class="row">· Xiro · 来自 vibe coding 制作</text>
+      <text class="about-section">作者</text>
+      <text class="about-row">· Xiro · 来自 vibe coding 制作</text>
 
-      <text class="section">设备兼容性</text>
-      <text class="row">· 已实测机型见 README 的「支持机型与产物」</text>
-      <text class="row">· 反馈页已停止受理问题反馈；如需继续维护，请 Fork 仓库并发起更新或 PR</text>
+      <text class="about-section">设备兼容性</text>
+      <text class="about-row">· 已实测机型见 README 的「支持机型与产物」</text>
+      <text class="about-row">· 反馈页已停止受理问题反馈；如需继续维护，请 Fork 仓库并发起更新或 PR</text>
     </scroller>
 
     <div class="statusbar">
@@ -186,15 +186,15 @@ export default {
   justify-content: center;
 }
 .verbadge-text { font-size: 15px; color: #6ec1ff; }
-.section {
+.about-section {
   font-size: 18px;
   color: #6ec1ff;
   font-weight: bold;
   margin-top: 10px;
   margin-bottom: 4px;
 }
-.row { font-size: 16px; color: #d8d8d8; margin-bottom: 3px; }
-.coderow { color: #6ec1ff; }
+.about-row { font-size: 16px; color: #d8d8d8; margin-bottom: 3px; }
+.about-coderow { color: #6ec1ff; }
 .qqrow {
   flex-direction: row;
   align-items: center;

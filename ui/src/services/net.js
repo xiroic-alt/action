@@ -1,23 +1,25 @@
 /*
- * 网络适配层 (RK / 自研 panet 原生库)。
+ * 网络适配层 (RK / 自研 panet 原生库, 不可用时回退固件 JSAPI)。
  * 归一化与超时兜底全在 net-core.js, 本文件只做: 调用原生库 + 解 base64 响应体。
- * 固件不提供系统 http 模块, 网络能力由 libjsapi_panet.so 提供:
+ * 固件不提供系统 http 模块, 网络能力主要由 libjsapi_panet.so 提供:
  *   request(url, method, timeoutSec, body, headerText)
  *     -> Promise<{statusCode, headers:["Name: value"...], body:base64}>
  * body / headerText 可选: H3C iMC 等门户登录必须 POST 表单并带 Referer/Cookie 头。
  * 旧版 .so 会忽略第 4/5 个参数 (只发 query 串), 适配器需保证参数在 query 中也有副本。
+ *
+ * 【UI 与后端分离】本文件不静态 import 'panet':
+ *   静态 import 会在模块链接期解析, 原生库缺失时让所有页面共用的 chunk 整体
+ *   加载失败 => 整个应用黑屏。改为运行时动态加载 (platform/panet-native.js),
+ *   加载不到就回退固件 $falcon.jsapi.http, 界面照常显示并给出提示。
  */
-import { Panet } from 'panet'
 import { createRequest, describeErr, envSsid } from './net-core.js'
+import { getPanet, backendState } from './platform/panet-native.js'
+import { fwRequest, httpModule } from './platform/fw-http.js'
 import { log } from './logger.js'
 var _toldTransport = false
 
-var _panet = null
-
 function client() {
-  if (_panet) return _panet
-  _panet = typeof Panet === 'function' ? new Panet() : Panet
-  return _panet
+  return null
 }
 
 /* base64 -> bytes; 预建 128 项查表, 大响应体下比 indexOf 快 */
@@ -62,66 +64,200 @@ function b64ToBytes(b64) {
 /*
  * 真实系统信息(原生读取 /etc/os-release、/proc/version、device-tree、/proc/cpuinfo)。
  * 页面要显示的"系统版本 / 设备型号"只能是这里的值: $falcon.env 里的是小程序框架版本。
+ * 原生库不可用时回退到固件 env / deviceIdentity —— 宁可少字段, 也不能让整页取不到数据。
  * 返回对象; 原生方法缺失或失败时返回 null, 由上层自行降级展示。
  */
 export async function systemInfo() {
+  var c = await getPanet()
+  if (c && typeof c.systemInfo === 'function') {
+    try {
+      var raw = await c.systemInfo()
+      if (raw) {
+        if (typeof raw === 'string') return JSON.parse(raw)
+        return raw
+      }
+    } catch (e) {
+      try { log('系统', 'systemInfo 失败 ' + (e && e.message ? e.message : e)) } catch (e2) {}
+    }
+  }
+  /* 回退: 固件上报的设备身份。env 里是框架版本, 这里只取型号/SKU 一类事实字段。 */
   try {
-    var c = client()
-    if (!c || typeof c.systemInfo !== 'function') return null
-    var raw = await c.systemInfo()
-    if (!raw) return null
-    if (typeof raw === 'string') return JSON.parse(raw)
-    return raw
-  } catch (e) {
-    try { log('系统', 'systemInfo 失败 ' + (e && e.message ? e.message : e)) } catch (e2) {}
+    var env = globalThis.$falcon && globalThis.$falcon.env
+    var out = {}
+    var custom = (env && env.custom) || {}
+    var di = custom.deviceIdentity || null
+    if (di && typeof di === 'object') {
+      var pairs = [
+        ['sku', 'sku'], ['productCode', 'productCode'], ['dtModel', 'dtModel'],
+        ['boardName', 'boardModel'], ['firmwareVersion', 'firmwareVersion'],
+        ['screenWidth', 'screenWidth'], ['screenHeight', 'screenHeight'],
+        /* device-tree compatible: SoC 兜底(rockchip,rk3562-orange-v10 -> RK3562) */
+        ['dtCompatible', 'boardCompatible'], ['soc', 'soc'],
+      ]
+      for (var i = 0; i < pairs.length; i++) {
+        var v = di[pairs[i][0]]
+        if (v != null && v !== '') out[pairs[i][1]] = v
+      }
+    }
+    if (custom.currentScreenWidth) out.screenWidth = custom.currentScreenWidth
+    if (custom.currentScreenHeight) out.screenHeight = custom.currentScreenHeight
+    if (custom.wifiSsid) out.wifiSsid = custom.wifiSsid
+    /* 明确标注这是降级来源, 免得把框架版本当成系统版本显示 */
+    out.degraded = true
+    return Object.keys(out).length ? out : null
+  } catch (e3) {
     return null
   }
 }
 
+/* 当前生效的传输通道名 (空串 = 两条通道都不可用)。
+ * 供日志与兼容性检测使用: 原生扩展以 ES 模块注册, 不在 globalThis 上,
+ * 只能由平台层自报 —— CVI 平台层同样导出本函数(报告固件 JSAPI 通道)。 */
 export function describeTransport() {
-  return client() ? 'panet (自研原生库)' : ''
+  var st = backendState()
+  if (st.nativeReady) return 'panet (自研原生库)'
+  if (httpModule()) return 'falcon.jsapi.http (固件原生 JSAPI)'
+  return ''
 }
+
+/* 后端可用性 (供 UI 提示"原生后端未就绪, 已降级") */
+export function backendStatus() {
+  var st = backendState()
+  var hasFw = !!httpModule()
+  return {
+    state: st.state,
+    reason: st.reason,
+    nativeReady: st.nativeReady,
+    firmwareReady: hasFw,
+    usable: st.nativeReady || hasFw,
+  }
+}
+
+/* 幂等方法判定: GET/HEAD 可安全重试; POST/PUT 等有副作用, 失败不重放 */
+function isIdempotent(method) {
+  var m = String(method || 'GET').toUpperCase()
+  return m === 'GET' || m === 'HEAD' || m === 'OPTIONS'
+}
+
 var request = createRequest(async function (ctx) {
   /* 只解前若干字节的 base64: 响应体可能很大, 全解会在 JS 主线程做 O(n) 运算 */
   var cap = ctx.maxBytes > 0 ? Math.ceil((ctx.maxBytes * 4) / 3) + 8 : 0
-  if (!_toldTransport) {
-    _toldTransport = true
-    try {
-      if (typeof log === 'function') log('网络', '传输通道=panet (自研原生库)')
-    } catch (e) {}
-  }
-  /* 自定义请求头序列化为 "Name: value\r\n" 文本; 原生层负责过滤非法行 */
-  var headerText = ''
-  if (ctx.headers) {
-    for (var k in ctx.headers) {
-      if (!Object.prototype.hasOwnProperty.call(ctx.headers, k)) continue
-      var v = ctx.headers[k]
-      if (v == null) continue
-      headerText += k + ': ' + String(v).replace(/[\r\n]+/g, ' ') + '\r\n'
-    }
-  }
   var body = ctx.body == null ? '' : String(ctx.body)
-  var res = null
-  try {
-    res = await client().request(ctx.url, ctx.method, ctx.timeout, body, headerText)
-  } catch (e) {
-    /* 原生层抛错必须留痕: 否则上层只看到 statusCode undefined, 无法定位 */
+  /*
+   * 截止时间: net-core 用 raceTimeout 给调用方兜底, 但那只结算【调用方的结果】,
+   * 不会中止 transport 内部后续动作。若后端选择(动态加载原生库)耗时较长,
+   * 调用方先收到"失败", 而 transport 随后仍会把登录 POST 真的发出去 ——
+   * 调用方以为失败了, 服务器却收到了凭据(可能重复认证甚至触发账号锁定)。
+   * 因此在【每次派发之前】都检查一次截止时间, 超时就不再发请求。
+   */
+  var deadline = Date.now() + (Number(ctx.timeout) || 8) * 1000
+  function expired() {
+    return Date.now() > deadline
+  }
+  var c = await getPanet()
+  if (expired()) throw new Error('请求超时（等待后端就绪已超过时限，未发出请求）')
+  if (c && typeof c.request === 'function') {
+    if (!_toldTransport) {
+      _toldTransport = true
+      try { log('网络', '传输通道=panet (自研原生库)') } catch (e0) {}
+    }
+    /* 自定义请求头序列化为 "Name: value\r\n" 文本; 原生层负责过滤非法行 */
+    var headerText = ''
+    if (ctx.headers) {
+      for (var k in ctx.headers) {
+        if (!Object.prototype.hasOwnProperty.call(ctx.headers, k)) continue
+        var v = ctx.headers[k]
+        if (v == null) continue
+        headerText += k + ': ' + String(v).replace(/[\r\n]+/g, ' ') + '\r\n'
+      }
+    }
+    var res = null
     try {
-      if (typeof log === 'function') {
+      res = await c.request(ctx.url, ctx.method, ctx.timeout, body, headerText)
+    } catch (e) {
+      /* 原生层抛错必须留痕: 否则上层只看到 statusCode undefined, 无法定位 */
+      try {
         log('网络', '原生请求失败 ' + ctx.method + ' ' + ctx.url +
           ' -> ' + (e && e.message ? e.message : String(e)) +
           ' body=' + body.length + 'B')
-      }
-    } catch (e2) {}
-    throw e
+      } catch (e2) {}
+      /*
+       * 原生失败后的回退【只对幂等方法】做:
+       * 登录等 POST 带副作用 —— 服务器可能已经处理过(只是响应丢了),
+       * 重放会造成重复认证甚至触发账号锁定。因此 POST 不重放, 直接把错误抛给上层。
+       */
+      if (!isIdempotent(ctx.method)) throw e
+      /* 切换传输通道前再查一次: 到这一步已经超时的话不能再发一次 */
+      if (expired()) throw e
+      var fb = await fwRequest(ctx)
+      return normalizeRaw(fb)
+    }
+    return {
+      statusCode: res && res.statusCode,
+      headers: res && res.headers,
+      body: b64ToBytes(res && typeof res.body === 'string' ? (cap > 0 ? res.body.slice(0, cap) : res.body) : ''),
+      url: res && res.url,
+    }
   }
-  return {
-    statusCode: res && res.statusCode,
-    headers: res && res.headers,
-    body: b64ToBytes(res && typeof res.body === 'string' ? (cap > 0 ? res.body.slice(0, cap) : res.body) : ''),
-    url: res && res.url,
+  /* 原生库不可用: 直接走固件通道, 保证界面有真实网络能力而不是一片空白 */
+  if (!_toldTransport) {
+    _toldTransport = true
+    try { log('网络', '传输通道=falcon.jsapi.http (原生库不可用, 已降级)') } catch (e0) {}
   }
+  if (expired()) throw new Error('请求超时（等待后端就绪已超过时限，未发出请求）')
+  return normalizeRaw(await fwRequest(ctx))
 }, 8)
+
+/* 固件通道返回的 body 可能是字符串/Uint8Array/Array, 统一成 Uint8Array */
+function normalizeRaw(raw) {
+  var b = raw && raw.body
+  var body
+  if (b == null) body = new Uint8Array(0)
+  else if (b instanceof Uint8Array) body = b
+  else if (typeof b === 'string') {
+    /* 固件返回的是【已按 UTF-8 解码的文本】, 直接按 latin1 取字节会让中文乱码。
+     * 这里自己把 JS 字符串编回 UTF-8 字节。 */
+    body = utf8Encode(b)
+  } else if (b && b.length != null) body = new Uint8Array(b)
+  else body = new Uint8Array(0)
+  return {
+    statusCode: raw && raw.statusCode,
+    headers: (raw && raw.headers) || (raw && raw.headerLines) || [],
+    body: body,
+    url: raw && raw.url,
+  }
+}
+
+/* JS 字符串 -> UTF-8 字节 (手写实现, 不依赖 TextEncoder: 部分固件没有它) */
+function utf8Encode(s) {
+  var out = []
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i)
+    if (c < 0x80) {
+      out.push(c)
+    } else if (c < 0x800) {
+      out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f))
+    } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      /* 代理对 -> 4 字节 */
+      var c2 = s.charCodeAt(i + 1)
+      if (c2 >= 0xdc00 && c2 <= 0xdfff) {
+        var cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00)
+        out.push(
+          0xf0 | (cp >> 18),
+          0x80 | ((cp >> 12) & 0x3f),
+          0x80 | ((cp >> 6) & 0x3f),
+          0x80 | (cp & 0x3f)
+        )
+        i++
+        continue
+      }
+      out.push(0xef, 0xbf, 0xbd) /* 落单代理 -> U+FFFD */
+    } else {
+      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
+    }
+  }
+  return new Uint8Array(out)
+}
 
 export { request, describeErr }
 
@@ -130,14 +266,14 @@ export async function wifiSsid() {
   /* 固件 env 里就有当前网络名(实测真机 env.custom.wifiSsid), 最先用 */
   var fromEnv = envSsid()
   if (fromEnv) return fromEnv
-  try {
-    var c = client()
-    if (typeof c.wifiSsid !== 'function') return ''
-    var s = await c.wifiSsid()
-    return typeof s === 'string' ? s : ''
-  } catch (e) {
-    return ''
+  var c = await getPanet()
+  if (c && typeof c.wifiSsid === 'function') {
+    try {
+      var s = await c.wifiSsid()
+      return typeof s === 'string' ? s : ''
+    } catch (e) {}
   }
+  return ''
 }
 
 /* 检测结果机器可读落盘。
@@ -151,7 +287,19 @@ export async function writeStatusFile(content) {
     dir = ''
   }
   if (!dir) return false
-  await client().writeFile(dir + '/status.json', content)
+  var c = await getPanet()
+  if (!c || typeof c.writeFile !== 'function') {
+    /* 没有文件模块就退回固件 KV: 至少把状态存下来, 不丢数据 */
+    try {
+      var st = globalThis.$falcon && globalThis.$falcon.jsapi && globalThis.$falcon.jsapi.storage
+      if (st && typeof st.setItem === 'function') {
+        await st.setItem('wifi_status', content)
+        return true
+      }
+    } catch (e2) {}
+    return false
+  }
+  await c.writeFile(dir + '/status.json', content)
   return true
 }
 

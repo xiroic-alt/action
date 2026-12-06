@@ -1,24 +1,24 @@
 <template>
-  <div class="page">
-    <div class="bar">
-      <text class="bartitle">{{ isUpdate ? '更新完成' : '迁移已完成' }}</text>
+  <div class="mig-page">
+    <div class="mig-bar">
+      <text class="mig-bartitle">{{ isUpdate ? '更新完成' : '迁移已完成' }}</text>
     </div>
 
-    <scroller class="body">
+    <scroller class="mig-body">
       <div class="okcard">
         <text class="oktitle">{{ headline }}</text>
         <text class="oksub">{{ subtitle }}</text>
       </div>
 
-      <text class="section" v-if="rows.length">处理明细</text>
-      <text class="li" v-for="(r, i) in rows" :key="'r' + i">{{ r }}</text>
+      <text class="mig-section" v-if="rows.length">处理明细</text>
+      <text class="mig-li" v-for="(r, i) in rows" :key="'r' + i">{{ r }}</text>
 
       <text class="tip">数据现在都在应用自己的数据目录里，可在「设置 → 空间清理」中一次性清除；
         账号与密码保持原样，不需要重新登录。</text>
     </scroller>
 
-    <div class="foot">
-      <div class="btn primary" @click="done"><text class="btntext">知道了</text></div>
+    <div class="mig-foot">
+      <div class="mig-btn mig-btnprimary" @click="done"><text class="mig-btntext">知道了</text></div>
     </div>
   </div>
 </template>
@@ -70,30 +70,30 @@ export default {
 </script>
 
 <style>
-.page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
-.bar {
+.mig-page { width: 100%; height: 100%; background-color: #0b0c0e; flex-direction: column; }
+.mig-bar {
   width: 100%; min-height: 44px; background-color: #14161a;
   flex-direction: row; align-items: center; padding-left: 16px;
 }
-.bartitle { font-size: 22px; color: #f2f4f8; font-weight: bold; }
-.body { flex: 1; padding-left: 16px; padding-right: 16px; padding-top: 10px; }
+.mig-bartitle { font-size: 22px; color: #f2f4f8; font-weight: bold; }
+.mig-body { flex: 1; padding-left: 16px; padding-right: 16px; padding-top: 10px; }
 .okcard {
   background-color: #10231a; border-radius: 8px; padding: 10px 12px;
   border-left-width: 3px; border-left-color: #35c46b; margin-bottom: 10px;
 }
 .oktitle { font-size: 18px; color: #57d98a; font-weight: bold; }
 .oksub { font-size: 13px; color: #8fc3a4; margin-top: 3px; }
-.section { font-size: 15px; color: #4c9aff; font-weight: bold; margin-top: 6px; margin-bottom: 4px; }
-.li { font-size: 14px; color: #d7dce4; margin-bottom: 3px; }
+.mig-section { font-size: 15px; color: #4c9aff; font-weight: bold; margin-top: 6px; margin-bottom: 4px; }
+.mig-li { font-size: 14px; color: #d7dce4; margin-bottom: 3px; }
 .tip { font-size: 13px; color: #6b7480; margin-top: 10px; }
-.foot {
+.mig-foot {
   width: 100%; height: 52px; flex-direction: row; align-items: center;
   justify-content: flex-end; padding-right: 16px;
 }
-.btn {
+.mig-btn {
   height: 32px; padding-left: 18px; padding-right: 18px; border-radius: 16px;
   align-items: center; justify-content: center;
 }
-.btn.primary { background-color: #4c9aff; }
-.btntext { font-size: 15px; color: #ffffff; }
+.mig-btnprimary { background-color: #4c9aff; }
+.mig-btntext { font-size: 15px; color: #ffffff; }
 </style>

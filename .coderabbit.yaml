@@ -1,0 +1,304 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit 配置 —— 免费 AI 代码审查 (公开仓库免费)。
+# 文档: https://docs.coderabbit.ai/reference/configuration
+#
+# 本文件的核心不是"要不要审查", 而是【审查时必须知道什么】:
+#   一是平台硬约束 (Falcon/Weex 运行时, 很多"更规范"的改法会构建失败或真机黑屏);
+#   二是本项目已经踩过的真实缺陷模式 (来自 #9 H3C 适配器的审查结论), 让同类问题
+#      在合入前就被指出来, 而不是等真机复现。
+language: "zh-CN"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  poem: false
+
+  auto_review:
+    enabled: true
+    # 每次推送都增量复审; 连续审查多轮后自动暂停, 需要时用 @coderabbitai review 手动触发
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 5
+    drafts: true
+    labels:
+      - "!wip"
+
+  # 排除不该审查的文件: 二进制产物、锁文件、截图、SDK 头文件。
+  path_filters:
+    - "!screenshots/**"
+    - "!ui/pnpm-lock.yaml"
+    - "!ui/libs/**"
+    - "!native/sdk/**"
+    - "!**/*.min.js"
+    - "!**/*.amr"
+    - "!**/*.so"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.gif"
+
+  path_instructions:
+    # ---------------------------------------------------------------
+    # 认证适配器: 这里出过最多真实缺陷, 规则最细
+    # ---------------------------------------------------------------
+    - path: "ui/src/services/portal-adapters/**"
+      instructions: |
+        本目录实现第三方 WiFi 认证门户的协议。#9 的审查在这一目录找出 1 个阻断级与
+        8 个重要缺陷, 下面每一条都对应一个【已实测复现】的失败模式, 请逐条核对:
+
+        1. 【固件响应的判序 —— 必须先判 error 再取 result】
+           固件 $falcon.jsapi.http 在 204/失败时返回 { error: 3, result: { errorMessage:
+           '... resCode:204' } }。若先判 `r.result != null` 就走进对象分支,
+           statusCode/body 全 undefined -> 取默认 200、空体 -> 返回 {statusCode:200, body:''}。
+           而 detect.js 里只有 code===204 才算「无需登入」的硬证据, 200+空体是【门户拦截】证据 ——
+           结果回退通道不但没救回场景, 反而把「网络正常」降级成「需要认证」。
+           正确做法: 直接复用 `platform/fw-http.js` 的 `toRaw()`, 它已按正确顺序处理。
+
+        2. 【回退不得重放有副作用的请求】
+           原生请求失败后用固件通道重发同一个请求时, 登录 POST 的 body 里是 userPwd。
+           服务器可能已经处理过该登录(只是响应体丢了), 重放会造成重复认证甚至触发账号锁定。
+           只有 GET/HEAD/OPTIONS 允许回退; POST 等必须直接返回失败。
+
+        3. 【固件返回的文本必须按 UTF-8 处理】
+           固件返回的是【已按 UTF-8 解码的文本】, 而 net-core 的 bytesOf 是 latin1
+           (charCodeAt & 0xff)。直接把字符串交给 net-core 会让中文门户页/错误页全部乱码。
+           必须先编成 UTF-8 字节(net.js 里的 utf8Encode, 不依赖 TextEncoder: 部分固件没有它)。
+
+        4. 【每个响应的 Set-Cookie 都要合并进会话】
+           中间步骤(如取验证码 gvi)也可能下发会话 Cookie。若只取 body 不合并 Cookie,
+           验证码与会话的绑定会丢失 -> 登录必然失败。门户页抓取已合并, 请检查新增步骤是否也合并了。
+
+        5. 【不要用贪婪的 {...} 从任意文本里提取 JSON】
+           HTML 错误页里可能内嵌 `var x={"errorNumber":"-1","msg":"boom"}`。
+           贪婪匹配会把它当成响应 JSON, 跳过 HTML 错误页提取, 用户看到的是错误码而不是
+           错误页里的中文提示; 而且因为 errorNumber!=='1' 还会触发重试 -> 登录 POST 发两次。
+           要先判断整体是否像 JSON(首尾字符/不含 '<'), 或优先走 HTML 错误页处理。
+
+        6. 【登录重试必须刷新一次性凭据】
+           验证码 coded 是一次性的。重试若不重新取验证码, 必然仍然失败。
+           且重试范围要限定为「网络失败/会话失效」; 明确的业务错误码与 HTML 错误页不重试。
+
+        7. 【服务器地址不可由远端页面指定】
+           门户页 HTML 由服务器控制, 页面里任意 <a href="https://外部地址/..."> 都会让
+           适配器把请求发到外部主机(SSRF 面)。解析出的 templatePage 路径必须校验
+           host 与 serverBase 相同, 否则忽略该候选。
+
+        8. 【loadConf 的返回语义要对】
+           门户页 200 但 body 为空时, 不能返回 ready(=可以登录了), 应返回 manual
+           (=服务器地址可能不对, 请用户手动输入)。否则用户会在错误服务器上反复看到
+           登录表单并把账号泄露出去。
+
+        9. 【base64 进 query/form 必须 URL 编码】
+           base64 里的 '+' 不编码时, 服务端按 form 解码会得到空格 -> 密码被破坏
+           (实测 YT9iPmN+ZA== -> YT9iPmN ZA==)。若保留 raw 模式, 必须对敏感字段
+           强制 encodeURIComponent。
+
+        10. 【心跳节流的方向】
+           想「按服务器要求周期的 60% 发送」应写成 `now - lastAt >= cyc * 0.6`;
+           写成 `<` 是「跳过发送」, 方向相反 —— 会让心跳频率低于服务器要求而被踢线。
+
+        11. 【字段缺失不等于字段为 0】
+           heartBeatCyc 解析失败不能当成 0(=服务端明确免心跳), 否则解析失败时静默永不保活,
+           会被踢下线。要区分 undefined(未知 -> 照常心跳)与 0(明确免心跳)。
+
+        12. 【注意总的超时预算】
+           门户页最多 2 个变体 + 1 个 templatePage 请求(各 8s), probe 再叠加,
+           registry 里两家适配器串行 -> 最坏约 48s, 设备上界面会长时间停在「正在检测」。
+           新增网络调用时请评估总预算, 并让超时可被用户中断。
+
+        13. 【协议细节要同步进文档】
+           新增的协议流程(验证码、登录页发现、Cookie 编码、特殊请求头)必须写进
+           `docs/h3c-imc-portal.md` 并标注取证来源 —— ADAPTER.md 明确要求协议取证入库,
+           否则下一个维护者无法复核。
+
+        14. 【不要建议给认证服务器加证书校验或固定 TLS 版本】
+           校园网/企业网里的认证设备往往是明文 HTTP、自签名证书、chunked 响应,
+           加校验会让登录直接失败。同理不要建议删除 query/body 双写兜底 ——
+           那是为兼容旧版 .so 的必要措施。
+
+    # ---------------------------------------------------------------
+    # 平台层: 覆盖式构建 + 原生模块缺失
+    # ---------------------------------------------------------------
+    - path: "ui/src/services/platform/**"
+      instructions: |
+        1. 【两平台导出集合必须完全一致】
+           CI 构建 32 位包时用本目录的文件【覆盖】 services/net.js / store.js / logger.js。
+           少一个导出会让该平台构建直接失败(rollup: "xxx is not exported by src/services/net.js")。
+           改动任一平台的导出时, 请提醒同步另一平台, 并在 PR 里说明改的是哪一侧。
+
+        2. 【固件 http 的形态归一化只在这里做一次】
+           固件返回 result 字符串 / result 对象 / error+resCode 等多种形态,
+           归一化成 net-core 的 raw 形态。判序必须先 error 后 result(见适配器规则第 1 条)。
+
+        3. 【不要引入静态原生 import】
+           静态 import 在模块链接期解析, 原生库缺失时会让承载它的 chunk 整体加载失败,
+           而这些是所有页面共用的 chunk -> 整包黑屏。原生能力走 panet-native.js 的运行时动态加载。
+
+    # ---------------------------------------------------------------
+    # 运行时与页面
+    # ---------------------------------------------------------------
+    - path: "ui/src/**"
+      instructions: |
+        本项目跑在有道词典笔的 Falcon/Weex 小程序运行时上, 下面几条都是【真机实测过】
+        的硬约束, 违反会构建失败或黑屏, 请不要建议改回"通用写法":
+
+        1. 【CSS 选择器】Weex 只支持单类名选择器。`.a.b`(交集) 与 `.a .b`(后代) 都不支持。
+           构建器会打印 "ERROR: Selector ... is not supported", 但【构建仍然成功】,
+           于是样式在真机上静默失效(已实测: 主页状态点本该是绿色却渲染成默认灰)。
+           发现复合选择器请直接指出, 修法是拆成单类名(如 `.dot.free` -> `.dotfree`),
+           并同步修改模板里的 class, 不要建议改成后代选择器或加 `scoped`。
+
+        2. 【禁止静态 import 原生模块】不要引入 `import { X } from 'some-native-module'`。
+           原生库缺失(装错包/固件不兼容/覆盖安装未重解包 libs)时会导致整包黑屏。
+           原生能力必须走 `platform/panet-native.js` 的运行时动态加载, 加载不到就降级固件 JSAPI。
+
+        3. 【不要把 px 字号改成 vw/vh】开发文档 css-screen.md 的"方法1(推荐)"就是
+           「px 布局 + setViewPort(指定宽度)」, 而本项目正是 setViewPort(960) +
+           运行时等比缩放(见 `services/viewport.js`)。px 字号是文档推荐路径, 不是违规。
+           同理 `flex: 1` 是文档支持的正确写法(flex.md: 「flex {number} 支持,
+           flex-shrink/flex-basis 暂不支持, flex 简写不支持」), 不要建议拆成
+           flex-grow/shrink/basis 三连, 也不要用 flex-basis: 0px 之类的写法。
+
+        4. 【不要建议 `<style lang="less" scoped>` 与 `@import "base.less"`】
+           本项目用纯 CSS, 没有 less 依赖, 加上会构建失败。
+
+        5. 【不要建议改用 `$falcon.navBack` / `closePageByName`】本项目返回一律用
+           `this.$page.finish()`(文档 jump.md/pages.md 推荐)。文档明确
+           closePageByName/closeApp/closePageById「系统级应用才可有权限执行」,
+           普通应用改用它反而会失败。返回相关改动请沿用 $page.finish()。
+
+        6. 【日志与凭据】日志里不得出现明文密码、Cookie 值、完整的用户 PWD 或明文用户名
+           (现状: 适配器曾打印 `user=孙颖` 这类明文用户名, 应掩码)。
+           发现新增的明文凭据打印请按阻断级指出。
+
+        7. 【密码不要放 URL query】base64 密码放在 query 里会进服务器 access log。
+           新版 .so 支持 POST body, 应优先放 body, 失败再降级为 query/body 双写。
+
+        8. 【网络层分级降级】网络走 panet -> 固件 http 两级, 存储走 panet 文件 -> 固件 KV 两级,
+           日志走 panet 文件 -> 内存 两级。任何一级降级都不能抛到用户界面上 ——
+           后端不可用时界面要照常显示并给出明确提示, 而不是黑屏或白屏。
+
+        9. 【双写存储必须有一条权威记录】
+           写入时若原生文件成功就【同步写一份到固件 KV】(防止将来文件被删后 KV 里的
+           更旧数据被读回来); 若原生文件写失败, 不能只写 KV 就报成功 —— 原生文件里还留着
+           旧内容(可能是旧密码), 读取顺序是"先文件后退 KV", 重启后旧密码会回来。
+           必须把原生文件一并删掉再返回。清理/删除同理: 文件删除失败【不能】回退删 KV
+           并报告"已删除", 那份数据在文件里, 删 KV 对它无效, 会误导清理页的结果。
+
+        10. 【超时要挡住"发出请求", 不只结算调用方的结果】
+           net-core 的 raceTimeout 只保证调用方按时拿到失败结论, 不会中止 transport 内部
+           动作。后端选择(动态加载原生库)耗时较长时, 若只在 race 层判超时, 登录 POST 仍可能
+           在调用方被告知失败之后才真正发出去。deadline 检查必须放在【每次派发之前】:
+           后端选择完成后、原生失败切换固件通道前、直接走固件通道前, 三处都要查。
+
+        9. 【跨页类名会互相覆盖 —— 新增类名必须带页面前缀】
+           小程序打包路径不走 vue-loader 的 scoped 后处理, 产物里样式表的键就是纯类名,
+           `<style scoped>` 在这里【不产生隔离】。各页面的 .dot/.btntext/.section/.row/.body 等
+           同名类取值还各不相同(如 .dot 在主页是 9px, 在管理页是 7px), 页面栈里共存时会互相覆盖。
+           新增类名请带页面前缀(如 .idx-xxx / .mgmt-xxx / .diag-xxx), 不要用通用短名。
+
+        10. 【生命周期方法必须写在 methods 里】
+           Vue 2 只认 methods 下的生命周期钩子。写在 export default 顶层的 onShow/onHide/onUnload
+           不会被挂成实例方法(框架不会调用), 该页的刷新逻辑(如 refreshViewport)将永远不执行。
+           另: base-page.js 的 onLoad 只保存了 this.options, 若页面把初始化放在
+           methods.onLoad(query) 里读参数, 需要确认框架是否把参数透传给了组件 ——
+           base-page 侧没有转发 this.$root.onLoad(options), 这一点改动时要一并考虑。
+
+    # ---------------------------------------------------------------
+    # 原生插件
+    # ---------------------------------------------------------------
+    - path: "native/**"
+      instructions: |
+        C++ 原生插件编成 `libjsapi_<name>.so` 随 .amr 打包, 由运行时 dlopen。要求:
+          - 只导出 `custom_init_jsapis`; 不要用 popen/fork(框架多线程下会死锁导致黑屏);
+          - 不要跨线程调 JS; 网络用阻塞 IO 但必须能被超时打断。
+        【chunked 解析的越界风险】长度检查请写成 `chunkLen > body.size() - pos`,
+        不要写 `pos + chunkLen > body.size()` —— 32 位 size_t 上 `pos + len` 可能整数溢出,
+        随后 `body.substr(pos, chunkLen)` 在 pos > size() 时会抛未捕获的 std::out_of_range。
+        另外 chunked 的分帧要同时兼容 CRLF 与裸 \n(有些门户只发裸 \n)。
+
+    # ---------------------------------------------------------------
+    # 构建与发版
+    # ---------------------------------------------------------------
+    - path: "scripts/**"
+      instructions: |
+        `expand-series.py` 把平台中间产物合并成对外的系列包, 一个平台只对应一个系列
+        (避免同包重复发布)。版本号通过环境变量 WIFI_LOGIN_VERSION 从 build job 显式传入,
+        取不到才退回读 ui/package.json —— 这是因为 tag 构建时产物文件名用的是 tag 版本,
+        而 release job 的全新 checkout 读到的 package.json 可能还是旧版本。
+        `set-version.mjs` 是版本号的单一入口: `ui/package.json` 是唯一来源,
+        `version.js` 由 `configure.mjs` 打包前自动同步。不要建议把版本号改成多处手写。
+
+    - path: ".github/**"
+      instructions: |
+        工作流要点: `pull_request` 触发构建(证明改动可编译可打包), PR 阶段【不发布 Release】;
+        离线测试 job 必须在 build 之前; 版本号由 tag 决定时用 `scripts/set-version.mjs --from-tag`,
+        且必须经 build job 的 outputs 传给 release job(不要让两个 job 各自读文件)。
+        【权限分级】顶层 permissions 只给 contents: read —— PR 触发的 job 会执行 PR 里的
+        代码(构建脚本/测试), 不能继承写权限; contents: write 只授予 release job,
+        且该 job 用 if 显式排除 PR 事件。新增 job 时默认无写权限, 需要写权限要单独声明并说明理由。
+        新增机型只改 `.github/devices/cfg.json` 与 `series.json`, 并把 workflow 手动触发的
+        下拉选项补上(该下拉写死在 workflow 里, 读不到配置文件)。
+
+  tools:
+    actionlint:
+      enabled: true
+    eslint:
+      enabled: false
+
+  pre_merge_checks:
+    custom_checks:
+      - name: "原生模块不得静态导入"
+        mode: "warning"
+        instructions: |
+          检查本次改动是否新增了对原生模块的静态 import(模块名不以相对路径开头、
+          且对应 libs/ 下的 .so)。若有, 必须改成 platform/panet-native.js 的运行时动态加载,
+          否则原生库缺失时会导致整包黑屏。这是本项目最严重的失败模式。
+
+      - name: "Weex 单类名选择器"
+        mode: "warning"
+        instructions: |
+          检查本次改动的 .vue 文件里是否新增了复合选择器(`.a.b` 或 `.a .b`)。
+          Weex 只支持单类名, 复合选择器在真机上静默失效而构建仍然成功。
+          发现后请拆成单类名并同步修改模板里的 class。
+
+      - name: "网络回退不得重放有副作用的请求"
+        mode: "warning"
+        instructions: |
+          检查新增/修改的回退逻辑: 当原生通道失败而改用固件通道时, 是否会重发 POST
+          (尤其带 userPwd 的登录请求)? 服务器可能已处理过该登录, 重放会造成重复认证或
+          账号锁定。只有 GET/HEAD/OPTIONS 允许回退。
+
+      - name: "版本号单一来源"
+        mode: "warning"
+        instructions: |
+          版本号只能改 `ui/package.json` 一处, `ui/src/services/version.js` 由
+          `ui/scripts/configure.mjs` 在打包前自动同步。若本次改动手工修改了
+          `version.js` 里的版本号字面量, 请指出并改回自动生成方式。
+
+      - name: "改动 C++ 必须有 CI 编译验证"
+        mode: "warning"
+        instructions: |
+          本次改动是否触及 native/ 下的 C++ 源码? 若是, 必须确认该 PR 会触发
+          GitHub Actions 的交叉编译(工作流已配置 pull_request 触发), 且 CI 绿色。
+          .so 由 CI 从源码编译, 仓库不提交预编译产物。
+
+      - name: "双写存储的清理语义"
+        mode: "warning"
+        instructions: |
+          涉及账号存储写入/删除的改动: 写入失败时不能只写 KV 就报成功(原生文件里的
+          旧数据会在重启后被读回来); 删除失败时不能回退删 KV 并报告"已删除"。
+          检查两条存储路径(原生文件 / 固件 KV)对同一条数据的视图是否一致,
+          是否有一条权威记录用于写入与恢复读取。
+
+      - name: "PR job 不得继承写权限"
+        mode: "warning"
+        instructions: |
+          新增/修改工作流 job 时: 顶层 permissions 必须保持 contents: read,
+          写权限只允许出现在 release job(已被 if 排除 PR 事件)。PR 触发的 job 会执行
+          PR 里的代码, 继承 contents:write 属于权限提升。
+
+chat:
+  auto_reply: true
