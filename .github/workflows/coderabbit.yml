@@ -1,0 +1,47 @@
+name: CodeRabbit AI Review
+
+# 免费 AI 代码审查 (公开仓库免费)。
+# 配置在仓库根的 .coderabbit.yaml —— 里面的 path_instructions 写死了本项目的
+# Falcon/Weex 平台约束, 以及 #9 审查中实际出现过的缺陷模式, 避免给出"看似规范
+# 但在词典笔上会构建失败或黑屏"的建议。
+#
+# 官方文档: https://docs.coderabbit.ai/
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # 允许在 PR 里用 @coderabbitai review 手动触发增量审查
+  pull_request_review_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# 同一个 PR 的新提交取消上一次未完成的审查, 避免排队刷屏
+concurrency:
+  group: coderabbit-${{ github.event.number || github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  review:
+    name: AI code review
+    # 从 fork 来的 PR 没有写权限, CodeRabbit 会自动跳过评论; 这里限制成同仓库分支,
+    # 避免出现"审查没跑"的无结论状态。
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # CodeRabbit 需要对比基线分支, 浅克隆即可
+          fetch-depth: 1
+
+      - name: Run CodeRabbit review
+        uses: coderabbitai/ai-pr-reviewer@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # 审查失败时不要挡住合并 —— 审查是辅助手段, 不该变成合并的硬门槛
+          fail_on_error: false
