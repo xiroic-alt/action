@@ -1,0 +1,21 @@
+# 构建产物
+build/
+*.o
+*.so
+!dist/*.amr
+
+# 从笔上拉取的 QuickJS 库（必须与宿主版本一致，不入库）
+build/libquickjs.so
+
+# Python
+__pycache__/
+*.pyc
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# 日志
+*.log
