@@ -27,6 +27,7 @@
       <div class="statusright">
         <text class="metaline" v-if="probeName">连通性 {{ probeName }}</text>
         <text class="metaline" v-if="serverShow">服务器 {{ serverShow }}</text>
+        <text class="metaline warnline" v-if="backendWarn">后端 {{ backendWarn }}</text>
         <text class="metaline warnline" v-if="compatWarn">兼容性 {{ compatWarn }}</text>
         <text class="metaline" v-if="deviceIp">本机 {{ deviceIp }}</text>
       </div>
@@ -113,7 +114,7 @@ import { checkPortal } from '../../services/detect.js'
 import { all as allAdapters, byId, detectAdapter, probeAdapters } from '../../services/portal-adapters/registry.js'
 import { loadAccount, saveAccount, listAccountSummaries } from '../../services/store.js'
 import { getCompat, compatLine } from '../../services/compat.js'
-import { wifiSsid, writeStatusFile } from '../../services/net.js'
+import { wifiSsid, writeStatusFile, backendStatus } from '../../services/net.js'
 import { confirmServerUsable } from '../../services/server-probe.js'
 import { viewportMixin } from '../../services/viewport.js'
 import { FEEDBACK_ENABLED } from '../../services/features.js'
@@ -154,6 +155,8 @@ export default {
       checking: false,
       /* 兼容性提示(启动检测结果, 降级/不兼容时显示) */
       compatWarn: '',
+      /* 后端提示: 自研原生库未就绪时显示(已降级到固件通道) */
+      backendWarn: '',
       /* 自动检测节流窗口(ms): 期间的 onShow 不再触发新检测 */
       _lastCheckAt: 0,
       canLogout: false,
@@ -197,6 +200,7 @@ export default {
       /* 兼容性: 启动检测已在 app.js 跑过, 这里只取结果; 未出结果就不显示 */
       var c0 = getCompat()
       this.compatWarn = c0 && c0.level !== 'ok' ? compatLine(c0) : ''
+      this.refreshBackend()
       if (this._started) {
         // 系统输入法面板弹出/收起会让本页 onHide/onShow 一轮;
         // 输入会话中及刚关闭的短暂窗口内不做自动刷新, 否则会把登录表单冲掉
@@ -428,6 +432,35 @@ export default {
         this.ime.destroy()
         this.ime = null
       }
+    },
+
+    /*
+     * 后端状态提示 (UI 与后端分离的关键可见反馈):
+     *   - 自研原生库就绪      -> 不提示
+     *   - 原生库不可用, 已降级 -> 提示"已降级到固件通道", 说明界面可用但能力受限
+     *   - 两条通道都没有      -> 提示"网络后端未就绪", 明确告诉用户原因
+     * 无论哪种情况, 界面本身都照常显示, 不会黑屏。
+     */
+    refreshBackend() {
+      var be = null
+      try {
+        be = backendStatus()
+      } catch (e) {}
+      if (!be) {
+        this.backendWarn = ''
+        return
+      }
+      if (be.nativeReady) {
+        this.backendWarn = ''
+        return
+      }
+      if (be.firmwareReady) {
+        this.backendWarn = '原生后端未就绪, 已降级到固件通道'
+      } else {
+        this.backendWarn = '网络后端未就绪' + (be.reason ? '(' + be.reason + ')' : '')
+      }
+      log('后端', '状态=' + be.state + ' 原生=' + (be.nativeReady ? '有' : '无') +
+        ' 固件=' + (be.firmwareReady ? '有' : '无') + (be.reason ? ' 原因=' + be.reason : ''))
     },
 
     setMsg(text, type) {

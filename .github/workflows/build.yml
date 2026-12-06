@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, master]
     tags: ['v*']
+  # PR 也要构建：改动必须能在合入前就被 CI 证明可编译、可打包（不发布 Release）
+  pull_request:
+    branches: [main, master]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       device:
@@ -20,6 +24,33 @@ permissions:
   contents: write
 
 jobs:
+  # 离线测试: 不依赖原生库/真机, 每个套件独立进程。
+  # 必须放在 build 之前 —— 逻辑错了就没必要再交叉编译原生库。
+  test:
+    name: Offline tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Run offline test suites
+        run: |
+          set -euo pipefail
+          if [ ! -d test ]; then
+            echo "没有 test/ 目录, 跳过"
+            exit 0
+          fi
+          for f in test/*.test.mjs; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            node "$f"
+            echo "::endgroup::"
+          done
+
   # 读 .github/devices/cfg.json 生成矩阵：新增机型只改 cfg 与上面 options 一行
   setup:
     runs-on: ubuntu-22.04
@@ -47,7 +78,7 @@ jobs:
   # 每个机型一个独立 job：工具链按 URL 下载，失败可单独重跑
   build:
     name: ${{ matrix.name }}
-    needs: setup
+    needs: [setup, test]
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -128,9 +159,12 @@ jobs:
           retention-days: 7
 
   # ---- Release: 标签推送，或手动运行且勾选 release ----
+  # PR 触发的构建【不发布】: PR 只用来证明"能编译、能打包、测试通过"。
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release == true || inputs.release == 'true'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/tags/v') || inputs.release == true || inputs.release == 'true')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4

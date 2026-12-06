@@ -8,17 +8,30 @@
  *
  * 走 panet.appendFile (追加写, 超限自动轮转), 异常静默不影响业务;
  * 取不到 $dataDir 时只保留内存日志, 不写规范外的路径。
+ *
+ * 【UI 与后端分离】本文件不静态 import 'panet':
+ *   静态 import 在模块链接期解析, 原生库缺失时会让所有页面共用的 chunk
+ *   整体加载失败 => 整个应用黑屏。改为运行时动态加载 (platform/panet-native.js),
+ *   加载不到就退回内存日志, 界面照常显示并给出提示。
  */
-
-import { Panet } from 'panet'
+import { getPanet, setLogSink } from './platform/panet-native.js'
 
 var LOG_NAME = '/wifi.log'
-var _panet = null
 var _dirReady = false
+var _memLines = []
+var _MEM_MAX = 500
 
-function client() {
-  if (!_panet) _panet = typeof Panet === 'function' ? new Panet() : Panet
-  return _panet
+/* 原生客户端; 不可用返回 null (调用方转用内存日志) */
+async function client() {
+  var c = await getPanet()
+  if (!c || typeof c.appendFile !== 'function') return null
+  return c
+}
+
+/* 内存日志: 原生库不可用时至少还能在应用内看到日志 */
+function memAppend(text) {
+  _memLines.push(text)
+  if (_memLines.length > _MEM_MAX) _memLines.splice(0, _memLines.length - _MEM_MAX)
 }
 
 /* $dataDir = <appid>/data/ (规范允许的唯一业务数据位置) */
@@ -54,24 +67,42 @@ function timestamp() {
 export function initLog() {
   if (_dirReady) return
   _dirReady = true
+  /* 把日志出口交给 panet-native: 它不能反向 import 本模块(会循环依赖) */
+  try { setLogSink(log) } catch (e) {}
   var d = dataDir()
   if (!d) return
-  try {
-    client().mkdirs(d).catch(function () {})
-  } catch (e) {}
+  client().then(function (c) {
+    if (!c) return
+    try {
+      var r = c.mkdirs(d)
+      if (r && typeof r.catch === 'function') r.catch(function () {})
+    } catch (e) {}
+  })
 }
 
 /* log('检测', 'status=free ...') -> [09-06 12:30:00][检测] ... */
 export function log(tag, msg) {
   if (!_dirReady) initLog()
   var p = logPath()
-  if (!p) return
   var line =
     '[' + timestamp() + '][' + tag + '] ' +
     String(msg == null ? '' : msg).replace(/[\r\n]+/g, ' ') + '\n'
-  try {
-    client().appendFile(p, line).catch(function () {})
-  } catch (e) {}
+  if (!p) {
+    memAppend(line)
+    return
+  }
+  client().then(function (c) {
+    if (!c) {
+      memAppend(line)
+      return
+    }
+    try {
+      var r = c.appendFile(p, line)
+      if (r && typeof r.catch === 'function') r.catch(function () {})
+    } catch (e) {
+      memAppend(line)
+    }
+  })
 }
 
 /*
@@ -96,9 +127,16 @@ export async function logLines(tag, lines) {
     n++
   }
   if (!n) return 0
+  var c = await client()
+  if (!c) {
+    memAppend(buf)
+    return n
+  }
   try {
-    await client().appendFile(p, buf)
-  } catch (e) {}
+    await c.appendFile(p, buf)
+  } catch (e) {
+    memAppend(buf)
+  }
   return n
 }
 
@@ -114,10 +152,15 @@ export async function removeLogFiles() {
   var d = dataDir()
   if (!d) return false
   var names = ['/wifi.log', '/wifi.log.legacy']
+  var c = await client()
+  if (!c) {
+    _memLines = []
+    return false
+  }
   var ok = true
   for (var i = 0; i < names.length; i++) {
     try {
-      await client().removeFile(d + names[i])
+      await c.removeFile(d + names[i])
     } catch (e) {
       ok = false
     }
@@ -128,20 +171,27 @@ export async function removeLogFiles() {
 /* 供日志页读取全文 (CVI 版为内存缓冲, 接口一致) */
 export async function readLog() {
   var p = logPath()
-  if (!p) return ''
+  var c = await client()
+  if (!c) return _memLines.join('')
+  if (!p) return _memLines.join('')
   try {
-    var raw = await client().readFile(p)
+    var raw = await c.readFile(p)
     return raw || ''
   } catch (e) {
-    return ''
+    return _memLines.join('')
   }
 }
 
 export async function clearLog() {
   var p = logPath()
+  var c = await client()
+  if (!c) {
+    _memLines = []
+    return false
+  }
   if (!p) return false
   try {
-    await client().writeFile(p, '')
+    await c.writeFile(p, '')
     return true
   } catch (e) {
     return false
