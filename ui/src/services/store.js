@@ -82,15 +82,33 @@ var api = createStore({
   write: async function (text) {
     var p = storePath()
     var c = await client()
+    var fileOk = false
     if (c && p) {
       try {
         await c.writeFile(p, text)
-        return true
+        fileOk = true
       } catch (e) {}
     }
-    /* 原生文件不可用: 写固件 KV; KV 也没有才退化为内存 (本次运行有效) */
+    if (fileOk) {
+      /* 原生文件写成功: 顺带把固件 KV 也同步一份, 避免将来文件被删后
+         KV 里还留着更旧的旧数据(比如旧密码)而被读回来 */
+      try { await kvSet(ACCOUNT_KEY, text) } catch (e) {}
+      return true
+    }
+    /*
+     * 原生文件写不成功: 不能只写 KV 就返回成功。
+     * 原生文件里【还留着旧内容】(清理场景下是旧密码), 而读取顺序是
+     * "先原生文件、后退固件 KV" —— 只写 KV 的话, 这次运行里内存视图显示已清除,
+     * 重启后却会从还在的原生文件里把旧密码读回来。
+     * 所以这里必须把原生文件一并删掉, 让两条路径都读不到旧数据。
+     */
     _memText = text
-    return await kvSet(ACCOUNT_KEY, text)
+    var kvOk = false
+    try { kvOk = await kvSet(ACCOUNT_KEY, text) } catch (e) {}
+    if (kvOk && c && p) {
+      try { await c.removeFile(p) } catch (e) {}
+    }
+    return kvOk
   },
 })
 
@@ -126,11 +144,22 @@ export async function removeDataFile(name) {
   if (!f) return false
   var c = await client()
   if (c) {
+    /*
+     * 原生文件模块可用时, 删除失败【不能】回退去删固件 KV 并报告成功:
+     * 这份数据在文件里, 删 KV 对它无效, 文件会留在磁盘上, 而清理页会据此
+     * 告诉用户"已删除"。原生 panet 只把"文件不存在"当成功, 其余 unlink 错误一律拒绝,
+     * 这里沿用同一语义: 失败就如实报告失败。
+     */
     try {
       await c.removeFile(d + '/' + f)
+      /* 文件已删, 顺带清掉可能残留的同名 KV 项 */
+      try { await kvRemove(subKey(f.replace(/\.json$/, ''))) } catch (e) {}
       return true
-    } catch (e) {}
+    } catch (e) {
+      return false
+    }
   }
+  /* 原生模块不可用: 数据只在固件 KV 里, 删 KV 即可 */
   return await kvRemove(subKey(f.replace(/\.json$/, '')))
 }
 

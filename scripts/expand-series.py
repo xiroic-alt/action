@@ -5,6 +5,7 @@
 文件名用共享该包的系列名连接（如 S系列-X5系列.amr）。
 """
 import json
+import os
 import pathlib
 import re
 import sys
@@ -14,7 +15,12 @@ cfg = json.loads((root / ".github/devices/cfg.json").read_text())
 series = json.loads((root / ".github/devices/series.json").read_text())["series"]
 pkg = json.loads((root / "ui/package.json").read_text())
 appid = pkg["appid"]
-ver = pkg["version"]
+# 版本号优先取环境变量 (CI 的 release job 从 tag 解析后传入):
+# tag 构建时 build job 会把 tag 版本写进自己工作区的 package.json 再打包,
+# 产物文件名用的是【tag 版本】; 而本脚本在 release job 的全新 checkout 里运行,
+# 读到的 package.json 还是仓库里的旧版本 —— 两边不一致时产物会"找不到"。
+# 因此版本必须由上游显式传递, 而不是各自读文件。
+ver = os.environ.get("WIFI_LOGIN_VERSION") or pkg["version"]
 vn = ver.replace(".", "_")
 out = root / "out"
 dst_dir = out / "series"

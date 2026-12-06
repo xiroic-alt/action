@@ -180,6 +180,19 @@ reviews:
            日志走 panet 文件 -> 内存 两级。任何一级降级都不能抛到用户界面上 ——
            后端不可用时界面要照常显示并给出明确提示, 而不是黑屏或白屏。
 
+        9. 【双写存储必须有一条权威记录】
+           写入时若原生文件成功就【同步写一份到固件 KV】(防止将来文件被删后 KV 里的
+           更旧数据被读回来); 若原生文件写失败, 不能只写 KV 就报成功 —— 原生文件里还留着
+           旧内容(可能是旧密码), 读取顺序是"先文件后退 KV", 重启后旧密码会回来。
+           必须把原生文件一并删掉再返回。清理/删除同理: 文件删除失败【不能】回退删 KV
+           并报告"已删除", 那份数据在文件里, 删 KV 对它无效, 会误导清理页的结果。
+
+        10. 【超时要挡住"发出请求", 不只结算调用方的结果】
+           net-core 的 raceTimeout 只保证调用方按时拿到失败结论, 不会中止 transport 内部
+           动作。后端选择(动态加载原生库)耗时较长时, 若只在 race 层判超时, 登录 POST 仍可能
+           在调用方被告知失败之后才真正发出去。deadline 检查必须放在【每次派发之前】:
+           后端选择完成后、原生失败切换固件通道前、直接走固件通道前, 三处都要查。
+
         9. 【跨页类名会互相覆盖 —— 新增类名必须带页面前缀】
            小程序打包路径不走 vue-loader 的 scoped 后处理, 产物里样式表的键就是纯类名,
            `<style scoped>` 在这里【不产生隔离】。各页面的 .dot/.btntext/.section/.row/.body 等
@@ -212,14 +225,20 @@ reviews:
     - path: "scripts/**"
       instructions: |
         `expand-series.py` 把平台中间产物合并成对外的系列包, 一个平台只对应一个系列
-        (避免同包重复发布)。`set-version.mjs` 是版本号的单一入口:
-        `ui/package.json` 是唯一来源, `version.js` 由 `configure.mjs` 打包前自动同步。
-        不要建议把版本号改成多处手写。
+        (避免同包重复发布)。版本号通过环境变量 WIFI_LOGIN_VERSION 从 build job 显式传入,
+        取不到才退回读 ui/package.json —— 这是因为 tag 构建时产物文件名用的是 tag 版本,
+        而 release job 的全新 checkout 读到的 package.json 可能还是旧版本。
+        `set-version.mjs` 是版本号的单一入口: `ui/package.json` 是唯一来源,
+        `version.js` 由 `configure.mjs` 打包前自动同步。不要建议把版本号改成多处手写。
 
     - path: ".github/**"
       instructions: |
         工作流要点: `pull_request` 触发构建(证明改动可编译可打包), PR 阶段【不发布 Release】;
-        离线测试 job 必须在 build 之前; 版本号由 tag 决定时用 `scripts/set-version.mjs --from-tag`。
+        离线测试 job 必须在 build 之前; 版本号由 tag 决定时用 `scripts/set-version.mjs --from-tag`,
+        且必须经 build job 的 outputs 传给 release job(不要让两个 job 各自读文件)。
+        【权限分级】顶层 permissions 只给 contents: read —— PR 触发的 job 会执行 PR 里的
+        代码(构建脚本/测试), 不能继承写权限; contents: write 只授予 release job,
+        且该 job 用 if 显式排除 PR 事件。新增 job 时默认无写权限, 需要写权限要单独声明并说明理由。
         新增机型只改 `.github/devices/cfg.json` 与 `series.json`, 并把 workflow 手动触发的
         下拉选项补上(该下拉写死在 workflow 里, 读不到配置文件)。
 
@@ -265,6 +284,21 @@ reviews:
           本次改动是否触及 native/ 下的 C++ 源码? 若是, 必须确认该 PR 会触发
           GitHub Actions 的交叉编译(工作流已配置 pull_request 触发), 且 CI 绿色。
           .so 由 CI 从源码编译, 仓库不提交预编译产物。
+
+      - name: "双写存储的清理语义"
+        mode: "warning"
+        instructions: |
+          涉及账号存储写入/删除的改动: 写入失败时不能只写 KV 就报成功(原生文件里的
+          旧数据会在重启后被读回来); 删除失败时不能回退删 KV 并报告"已删除"。
+          检查两条存储路径(原生文件 / 固件 KV)对同一条数据的视图是否一致,
+          是否有一条权威记录用于写入与恢复读取。
+
+      - name: "PR job 不得继承写权限"
+        mode: "warning"
+        instructions: |
+          新增/修改工作流 job 时: 顶层 permissions 必须保持 contents: read,
+          写权限只允许出现在 release job(已被 if 排除 PR 事件)。PR 触发的 job 会执行
+          PR 里的代码, 继承 contents:write 属于权限提升。
 
 chat:
   auto_reply: true

@@ -20,8 +20,11 @@ on:
         type: boolean
         default: true
 
+# 顶层只给只读: PR 触发的 test/build job 会 checkout 并执行 PR 里的代码
+# (构建脚本、测试用例), 不能让它们继承 contents:write。
+# 写权限只授予 release job, 且该 job 被 PR 事件显式排除。
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # 离线测试: 不依赖原生库/真机, 每个套件独立进程。
@@ -81,6 +84,8 @@ jobs:
     needs: [setup, test]
     # 某些工具链的宿主二进制需要更新的 glibc, 由 cfg.json 的 runner 字段指定
     runs-on: ${{ matrix.runner }}
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +109,7 @@ jobs:
       # 版本号单一来源: ui/package.json。
       # tag 构建时用标签版本覆盖, 普通构建沿用仓库里的版本 —— 不必手改任何版本文件。
       - name: Resolve version
+        id: ver
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -111,7 +117,9 @@ jobs:
           else
             node scripts/set-version.mjs
           fi
-          node -p "'[version] ' + require('./ui/package.json').version"
+          V=$(node -p "require('./ui/package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "[version] $V"
 
       # 原生库必须现场从 native/panet + native/sdk 源码编译，仓库不提交 .so。
       # 工具链由 cfg.json 的 URL 下载并解包，仅当前 job 可见。
@@ -182,6 +190,9 @@ jobs:
       github.event_name != 'pull_request' &&
       (startsWith(github.ref, 'refs/tags/v') || inputs.release == true || inputs.release == 'true')
     runs-on: ubuntu-22.04
+    # 全仓库唯一持写权限的 job
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -238,9 +249,16 @@ jobs:
           } > release-notes.md
           cat release-notes.md
 
-      # 应用市场按系列分发（S/X/X5/A），不按单一机型分发；映射见 devices/series.json
+      # 应用市场按系列分发（S/X/X5/A），不按单一机型分发；映射见 devices/series.json。
+      # 版本号必须用 build job 打包时的那份: tag 构建时产物文件名里是 tag 版本,
+      # 而这里的全新 checkout 读到的 package.json 可能还是旧版本, 不传就会找不到产物。
       - name: Expand series assets
-        run: python3 scripts/expand-series.py
+        env:
+          WIFI_LOGIN_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "展开版本: ${WIFI_LOGIN_VERSION:-<未传, 用仓库版本>}"
+          python3 scripts/expand-series.py
 
       # 合并完成后删掉平台中间产物: 系列包就是平台包的副本, 留着会让
       # "同一次构建出了 6 个包(3 平台 + 3 系列)"的观感, 也容易误上传重复文件。

@@ -179,11 +179,16 @@ buildroot 与 Linaro 两档**不可混用**；uClibc 只有 RV1106 用），一�
 | **32 位 glibc (buildroot)** | `armv7-eabihf--glibc--stable-2018.11-1` | S 系列（S6 / S6P / S7 / Y18） | CI 可构建，待真机复测 | `S-series.amr` |
 | **32 位 glibc (Linaro)** | `arm-unknown-linux-gnueabihf` | X5 系列（X5 / X6） | CI 可构建，待真机复测 | `X5-series.amr` |
 | **uClibc** | `armv7-eabihf--uclibc--bleeding-edge-2018.11-1` | A 系列（A6 / A6P / A7 / A7P / E6 / E6P / Y15 / Y15P） | 已可复现构建，待真机复测 | `A-series.amr` |
-| **纯固件 JSAPI** | 无（不编 `.so`） | 固件自带 `$falcon.jsapi.http` 且无自带原生库的机型 | CVI ✅ 已实测 | `firmware-jsapi.amr` |
+| **纯固件 JSAPI** | 无（不编 `.so`） | 固件自带 `$falcon.jsapi.http` 且无自带原生库的机型 | CVI ✅ 已实测 | 不随 Release 发布（见下） |
 
 档位与机型的对应写在 `.github/devices/cfg.json`（含工具链与 ABI 上限）与
 `.github/devices/series.json`（系列 → 平台）；新增机型改这两处，再把 workflow 手动触发的
 下拉选项补上（该下拉**写死在 workflow 里**，读不到配置文件）。
+
+> **纯固件 JSAPI 包的获取**：它不对应任何具体系列，因此不进 Release（避免与系列包重复）。
+> 需要时从 Actions 运行页下载 `cvi` 产物（保留期 7 天），或本地构建：
+> 把 `ui/src/services/platform/` 下 CVI 平台层按 CI 的 `Apply firmware-native platform layer`
+> 步骤覆盖到 `services/` 后 `pnpm -C ui package`。
 
 | 能力 | RK 版 | CVI 版 |
 | --- | --- | --- |

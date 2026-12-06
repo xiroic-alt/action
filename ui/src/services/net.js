@@ -143,7 +143,19 @@ var request = createRequest(async function (ctx) {
   /* 只解前若干字节的 base64: 响应体可能很大, 全解会在 JS 主线程做 O(n) 运算 */
   var cap = ctx.maxBytes > 0 ? Math.ceil((ctx.maxBytes * 4) / 3) + 8 : 0
   var body = ctx.body == null ? '' : String(ctx.body)
+  /*
+   * 截止时间: net-core 用 raceTimeout 给调用方兜底, 但那只结算【调用方的结果】,
+   * 不会中止 transport 内部后续动作。若后端选择(动态加载原生库)耗时较长,
+   * 调用方先收到"失败", 而 transport 随后仍会把登录 POST 真的发出去 ——
+   * 调用方以为失败了, 服务器却收到了凭据(可能重复认证甚至触发账号锁定)。
+   * 因此在【每次派发之前】都检查一次截止时间, 超时就不再发请求。
+   */
+  var deadline = Date.now() + (Number(ctx.timeout) || 8) * 1000
+  function expired() {
+    return Date.now() > deadline
+  }
   var c = await getPanet()
+  if (expired()) throw new Error('请求超时（等待后端就绪已超过时限，未发出请求）')
   if (c && typeof c.request === 'function') {
     if (!_toldTransport) {
       _toldTransport = true
@@ -175,6 +187,8 @@ var request = createRequest(async function (ctx) {
        * 重放会造成重复认证甚至触发账号锁定。因此 POST 不重放, 直接把错误抛给上层。
        */
       if (!isIdempotent(ctx.method)) throw e
+      /* 切换传输通道前再查一次: 到这一步已经超时的话不能再发一次 */
+      if (expired()) throw e
       var fb = await fwRequest(ctx)
       return normalizeRaw(fb)
     }
@@ -190,6 +204,7 @@ var request = createRequest(async function (ctx) {
     _toldTransport = true
     try { log('网络', '传输通道=falcon.jsapi.http (原生库不可用, 已降级)') } catch (e0) {}
   }
+  if (expired()) throw new Error('请求超时（等待后端就绪已超过时限，未发出请求）')
   return normalizeRaw(await fwRequest(ctx))
 }, 8)
 
