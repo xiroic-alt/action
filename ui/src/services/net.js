@@ -186,7 +186,7 @@ var request = createRequest(async function (ctx) {
       /* 切换传输通道前再查一次: 到这一步已经超时的话不能再发一次 */
       if (expired()) throw e
       var fb = await fwRequest(ctx)
-      return normalizeFirmwareRaw(fb)
+      return normalizeFirmwareRaw(fb, ctx.maxBytes)
     }
     return {
       statusCode: res && res.statusCode,
@@ -201,7 +201,7 @@ var request = createRequest(async function (ctx) {
     try { log('网络', '传输通道=falcon.jsapi.http (原生库不可用, 已降级)') } catch (e0) {}
   }
   if (expired()) throw new Error('请求超时（等待后端就绪已超过时限，未发出请求）')
-  return normalizeFirmwareRaw(await fwRequest(ctx))
+  return normalizeFirmwareRaw(await fwRequest(ctx), ctx.maxBytes)
 }, 8)
 
 

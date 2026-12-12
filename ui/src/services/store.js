@@ -90,9 +90,8 @@ var api = createStore({
       } catch (e) {}
     }
     if (fileOk) {
-      /* 原生文件写成功: 顺带把固件 KV 也同步一份, 避免将来文件被删后
-         KV 里还留着更旧的旧数据(比如旧密码)而被读回来 */
-      try { await kvSet(ACCOUNT_KEY, text) } catch (e) {}
+      /* 原生文件写成功即完成副本更新。固件键值是权威源, 由 store-core 负责写,
+         这里不再重复写一遍(同一份数据写两次没有必要)。 */
       return true
     }
     /*
@@ -102,12 +101,23 @@ var api = createStore({
      * 重启后却会从还在的原生文件里把旧密码读回来。
      * 所以这里必须把原生文件一并删掉, 让两条路径都读不到旧数据。
      */
+    /*
+     * 原生文件模块可用时, 必须先确认原生文件已被删除, 才允许写 KV 并报告成功。
+     * 删除失败时原生文件里还留着旧内容(可能是旧密码), 而读取顺序是
+     * "先原生文件、后退固件 KV" —— 此时若写 KV 并返回成功, 本次运行看起来已清除,
+     * 重启后却会从还在的原生文件里把旧密码读回来。
+     * 所以删除失败就如实返回失败, 并且【不写 KV】, 避免两条存储各说各话。
+     */
+    if (c && p) {
+      try {
+        await c.removeFile(p)
+      } catch (e) {
+        return false
+      }
+    }
     _memText = text
     var kvOk = false
     try { kvOk = await kvSet(ACCOUNT_KEY, text) } catch (e) {}
-    if (kvOk && c && p) {
-      try { await c.removeFile(p) } catch (e) {}
-    }
     return kvOk
   },
 })

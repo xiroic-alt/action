@@ -33,7 +33,7 @@ var request = createRequest(async function (ctx) {
       if (typeof log === 'function') log('网络', '传输通道=falcon.jsapi.http (CVI 原生 JSAPI)')
     } catch (e) {}
   }
-  return normalizeFirmwareRaw(await fwRequest(ctx))
+  return normalizeFirmwareRaw(await fwRequest(ctx), ctx.maxBytes)
 }, 8)
 
 

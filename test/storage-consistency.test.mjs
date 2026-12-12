@@ -1,0 +1,241 @@
+/*
+ * 离线测试: 账号存储在两条存储路径(固件键值 / 原生文件)之间的一致性。
+ *
+ * 背景: 存储层同时写固件键值与平台文件, 读的时候先读固件键值。
+ * 若写入只成功了一侧, 两条路径就会各说各话 —— 典型表现是"清理页显示已清除",
+ * 重启后旧密码却又从另一侧读回来。
+ *
+ * 约定(本次修复确立):
+ *   权威源 = 固件键值存储; 副本 = 平台文件。写入时两边都写。
+ *
+ * 运行: node test/storage-consistency.test.mjs
+ */
+
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const services = new URL('../ui/src/services/', import.meta.url)
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wifi-store-test-'))
+let passed = 0
+let failed = 0
+
+async function test(name, fn) {
+  try { await fn(); passed++; console.log('ok ' + name) }
+  catch (e) { failed++; console.error('FAIL ' + name + ': ' + (e && e.stack ? e.stack : e)) }
+}
+
+// Reproduce the RK layout in a temp directory so the real sources run unmodified.
+await fs.writeFile(path.join(tmp, 'package.json'), '{"type":"module"}')
+await fs.mkdir(path.join(tmp, 'platform'), { recursive: true })
+for (const file of ['store-core.js', 'aes.js', 'store.js', 'platform/fw-store.js', 'platform/panet-native.js']) {
+  await fs.copyFile(new URL(file, services), path.join(tmp, file))
+}
+
+let caseId = 0
+/*
+ * panet-native caches the native client for the whole process, so all cases must
+ * share ONE native object and only swap its behaviour. store-core keeps an
+ * in-memory cache too, so each case still gets a fresh store.js module instance
+ * (the query string busts the module cache for it and its store-core import).
+ */
+const native = {
+  readFile: async () => { throw new Error('missing') },
+  writeFile: async () => {},
+  removeFile: async () => {},
+}
+globalThis.Panet = function () { return native }
+
+function resetNative(overrides) {
+  native.readFile = async () => { throw new Error('missing') }
+  native.writeFile = async () => {}
+  native.removeFile = async () => {}
+  Object.assign(native, overrides || {})
+}
+
+async function freshStore({ native: nativeOverrides, firmwareStorage }) {
+  caseId += 1
+  resetNative(nativeOverrides)
+  globalThis.$falcon = { jsapi: { storage: firmwareStorage || null } }
+  globalThis.$dataDir = '/data/app'
+  const entry = pathToFileURL(path.join(tmp, 'store.js')).href + '?case=' + caseId
+  const mod = await import(entry)
+  return mod
+}
+
+function makeNative(overrides) {
+  return overrides || {}
+}
+
+function makeFirmwareStorage() {
+  const values = new Map()
+  return {
+    values,
+    getItem(k) { const key = typeof k === 'object' && k ? k.key : k; return values.get(key) },
+    setItem(k, v) {
+      const key = typeof k === 'object' && k ? k.key : k
+      const value = typeof k === 'object' && k && 'value' in k ? k.value : v
+      values.set(key, value)
+    },
+    removeItem(k) { const key = typeof k === 'object' && k ? k.key : k; values.delete(key) },
+  }
+}
+
+await test('a successful save reaches the firmware key/value authority', async () => {
+  const storage = makeFirmwareStorage()
+  const store = await freshStore({ native: makeNative(), firmwareStorage: storage })
+  const ok = await store.saveAccount({ username: 'u', password: 'p', remember: true }, 'TestNet')
+  assert.equal(ok, true)
+  assert.equal(storage.values.has('wifi_account'), true)
+})
+
+await test('the platform copy is updated too, so both sides agree after a save', async () => {
+  const storage = makeFirmwareStorage()
+  let written = null
+  const native = makeNative({ writeFile: async (p, text) => { written = text } })
+  const store = await freshStore({ native, firmwareStorage: storage })
+  await store.saveAccount({ username: 'u', password: 'p', remember: true }, 'TestNet')
+  assert.ok(written, 'the platform copy must be written as well')
+  assert.equal(JSON.parse(written).accounts.TestNet.username, 'u')
+})
+
+await test('clearing an account removes the stale copy from the platform file', async () => {
+  const storage = makeFirmwareStorage()
+  let removed = false
+  const native = makeNative({
+    writeFile: async (p, text) => {
+      /* Clearing writes an empty account map; the stale copy must then go away. */
+      if (JSON.parse(text).accounts && Object.keys(JSON.parse(text).accounts).length === 0) {
+        throw new Error('EACCES')
+      }
+    },
+    removeFile: async () => { removed = true },
+  })
+  const store = await freshStore({ native, firmwareStorage: storage })
+  await store.saveAccount({ username: 'u', password: 'p', remember: true }, 'TestNet')
+  await store.clearAccount('TestNet')
+  assert.equal(removed, true, 'the stale native copy must be removed')
+})
+
+/*
+ * 契约: 权威源(固件键值)写入成功即算保存成功, 即使平台文件那条路写不进去。
+ * 读取时也优先读权威源, 所以用户看到的是新账号。
+ * 残留风险(记录在此, 不在本 PR 用未验证方案解决): 若将来固件键值不可用而
+ * 只剩那份写不进去的旧文件, 旧账号会重新出现。
+ */
+await test('authority success counts as saved even when the platform copy cannot be written', async () => {
+  const storage = makeFirmwareStorage()
+  const store = await freshStore({
+    native: { writeFile: async () => { throw new Error('EACCES') }, removeFile: async () => { throw new Error('EACCES') } },
+    firmwareStorage: storage,
+  })
+  const ok = await store.saveAccount({ username: 'u2', password: 'p2', remember: true }, 'TestNet')
+  assert.equal(ok, true, '权威源写成功, 本次保存就是成功的')
+  assert.equal(storage.values.has('wifi_account'), true)
+})
+
+await test('removing a data file reports failure when the native delete fails', async () => {
+  const store = await freshStore({
+    native: makeNative({ removeFile: async () => { throw new Error('EACCES') } }),
+    firmwareStorage: makeFirmwareStorage(),
+  })
+  assert.equal(await store.removeDataFile('status.json'), false)
+})
+
+await test('removing a data file succeeds when the native delete works', async () => {
+  const store = await freshStore({ native: makeNative(), firmwareStorage: makeFirmwareStorage() })
+  assert.equal(await store.removeDataFile('status.json'), true)
+})
+
+/*
+ * 真机取证(2026-12-12, X6 Pro / PenOS 4.3.5): 登录页面勾选"记住密码"并登录成功,
+ * 但 data/preferences.json 里 wifi_account 是空串, 也没有 wifi_account.json,
+ * 下次启动日志恒为"已存账号=无" —— 密码从未落盘。
+ * 原因: 固件 storage 没有 setItem/getItem(文档接口是 setStorage/getStorage),
+ * 而旧代码把对象形态 setItem({key,value}) 排在首位: 它调得通、不抛错, 实际写空值,
+ * 于是 kvWrite 返回"成功", write() 直接 return, 平台文件那条路永远走不到。
+ */
+function makeLyingStorage() {
+  /* 模拟真机: 只有 setStorage/getStorage 真生效; setItem 存在但写空值且不报错 */
+  const values = new Map()
+  return {
+    values,
+    setStorage(k, v) { values.set(k, v) },
+    getStorage(k) { return values.get(k) },
+    setItem() { /* 假成功: 什么都不存, 也不抛错 */ },
+    getItem() { return '' },
+  }
+}
+
+await test('remember-password survives a restart (regression: account never persisted)', async () => {
+  const storage = makeLyingStorage()
+  /* 第一段: 保存账号(模拟登录时勾选记住密码) */
+  const s1 = await freshStore({ native: makeNative(), firmwareStorage: storage })
+  const ok = await s1.saveAccount({ username: '18779123381', password: 'secret', remember: true }, 'TXCSJ')
+  assert.equal(ok, true, 'saveAccount 应报告成功')
+  /* 用文档接口 setStorage 读到真实账号文本, 而不是空串 */
+  const stored = storage.values.get('wifi_account')
+  assert.ok(stored && stored.length > 10, '账号文本必须真的写进固件键值, 实际: ' + JSON.stringify(stored))
+  assert.ok(stored.indexOf('18779123381') >= 0, '账号必须出现在持久化文本里')
+  assert.ok(!/^{"version":2,"accounts":{}/.test(stored), '不能存成空账号表')
+
+  /* 第二段: 重启后重新加载模块, 必须能读回这个账号 */
+  const s2 = await freshStore({ native: makeNative(), firmwareStorage: storage })
+  const acc = await s2.loadAccount('TXCSJ')
+  assert.ok(acc, '重启后应能读回账号')
+  assert.equal(acc.username, '18779123381')
+  assert.equal(acc.password, 'secret', '密码必须能解密还原')
+})
+
+await test('a write that the firmware silently drops falls back to the platform file', async () => {
+  const storage = makeLyingStorage()
+  /* 固件键值彻底不可写(setStorage 也不存) */
+  storage.setStorage = function () {}
+  let written = null
+  const native = makeNative({ writeFile: async (p, text) => { written = text } })
+  const store = await freshStore({ native, firmwareStorage: storage })
+  const ok = await store.saveAccount({ username: 'u9', password: 'p9', remember: true }, 'TestNet')
+  assert.equal(ok, true, '固件键值写不进去时, 平台文件成功也算保存成功')
+  assert.ok(written && written.indexOf('u9') >= 0, '账号必须落到平台文件')
+})
+
+await test('an empty firmware value does not mask the platform file', async () => {
+  const storage = makeLyingStorage()
+  storage.values.set('wifi_account', '') /* 键存在但是空串(真机上的实际状态) */
+  const payload = JSON.stringify({
+    version: 2,
+    accounts: { TXCSJ: { username: 'real', password: 'pw', remember: true, adapter: '', server: '', updatedAt: 1 } },
+    ssid: 'TXCSJ', serverBase: '',
+  })
+  const native = makeNative({ readFile: async () => payload })
+  const store = await freshStore({ native, firmwareStorage: storage })
+  const acc = await store.loadAccount('TXCSJ')
+  assert.ok(acc, '键值为空时必须回退读平台文件')
+  assert.equal(acc.username, 'real')
+})
+
+await test('when the authority has data, it wins over the platform copy', async () => {
+  const storage = makeFirmwareStorage()
+  storage.values.set('wifi_account', JSON.stringify({
+    version: 2,
+    accounts: { KVNet: { username: 'kv', password: 'kv', remember: true, adapter: '', server: '', updatedAt: 1 } },
+    ssid: 'KVNet', serverBase: '',
+  }))
+  const stale = JSON.stringify({
+    version: 2,
+    accounts: { OldNet: { username: 'old', password: 'old', remember: true, adapter: '', server: '', updatedAt: 1 } },
+    ssid: 'OldNet', serverBase: '',
+  })
+  const store = await freshStore({ native: { readFile: async () => stale }, firmwareStorage: storage })
+  const names = (await store.listAccountSummaries('')).map((s) => s.ssid).sort()
+  assert.deepEqual(names, ['KVNet'], '权威源有数据时不应混入平台文件里的旧内容')
+})
+
+delete globalThis.Panet
+delete globalThis.$falcon
+delete globalThis.$dataDir
+await fs.rm(tmp, { recursive: true, force: true })
+console.log(`storage-consistency: ${passed} passed, ${failed} failed`)
+if (failed) process.exitCode = 1

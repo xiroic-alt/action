@@ -80,6 +80,25 @@ try {
     assert.equal(calls, 1)
     assert.equal(res.text, '已提交')
   })
+  await test('firmware encoding honours the caller byte budget', async () => {
+    const text = 'A'.repeat(1000) + '中文'
+    const raw = normalizeFirmwareRaw({ statusCode: 200, body: text }, 8)
+    assert.equal(raw.body.length, 8)
+    assert.equal(Buffer.from(raw.body).toString('utf8'), 'AAAAAAAA')
+  })
+  await test('firmware encoding never splits a multi-byte character', async () => {
+    const text = '中'.repeat(10)
+    for (const limit of [1, 2, 3, 4, 5, 7]) {
+      const raw = normalizeFirmwareRaw({ statusCode: 200, body: text }, limit)
+      assert.ok(raw.body.length <= limit)
+      assert.doesNotThrow(() => new TextDecoder('utf-8', { fatal: true }).decode(raw.body))
+    }
+  })
+  await test('shared normalizer keeps whole bodies when no budget is given', async () => {
+    const text = '中文abc'
+    const raw = normalizeFirmwareRaw({ statusCode: 200, body: text })
+    assert.deepEqual(raw.body, new TextEncoder().encode(text))
+  })
   const kv = await import(new URL('../ui/src/services/platform/fw-store.js', import.meta.url))
   await test('firmware KV keeps namespace this for get/set/remove', async () => {
     const storage = { values: {}, getItem(k) { return this.values[k] },

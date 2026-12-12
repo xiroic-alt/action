@@ -58,7 +58,7 @@ async function callMaybePromise(owner, fn, args) {
 export async function kvGet(key) {
   var ns = storageNs()
   if (ns) {
-    var fns = ['getItem', 'get', 'getValue', 'read']
+    var fns = ['getStorage', 'getItem', 'get', 'getValue', 'read']
     for (var i = 0; i < fns.length; i++) {
       if (typeof ns[fns[i]] !== 'function') continue
       try {
@@ -91,7 +91,7 @@ export async function kvGet(key) {
 export async function kvSet(key, value) {
   var ns = storageNs()
   if (ns) {
-    var fns = ['setItem', 'set', 'setValue', 'put']
+    var fns = ['setStorage', 'setItem', 'set', 'setValue', 'put']
     for (var i = 0; i < fns.length; i++) {
       if (typeof ns[fns[i]] !== 'function') continue
       try {
@@ -124,7 +124,7 @@ export async function kvSet(key, value) {
 export async function kvRemove(key) {
   var ns = storageNs()
   if (ns) {
-    var fns = ['removeItem', 'remove', 'delete', 'del']
+    var fns = ['removeStorage', 'removeItem', 'remove', 'delete', 'del']
     for (var i = 0; i < fns.length; i++) {
       if (typeof ns[fns[i]] !== 'function') continue
       try {

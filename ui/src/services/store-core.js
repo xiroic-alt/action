@@ -136,44 +136,65 @@ export function createStore(io) {
     return null
   }
 
+  /*
+   * 读取固件键值。顺序按官方文档 storage-kv.md 的签名优先:
+   *   getStorage(key) 是文档接口; getItem/getValue 只在个别固件上存在。
+   * 注意: 键"存在但值为空串"不算读到数据 —— 此时要返回 ok:false,
+   * 让调用方继续去看平台文件, 否则一个空值会把另一侧的真实数据永久挡住。
+   */
   async function kvRead(key) {
     var s = falconStorage()
     if (!s) return { ok: false, value: null }
     var attempts = []
+    if (typeof s.getStorage === 'function') attempts.push(function () { return s.getStorage(key) })
     if (typeof s.getItem === 'function') {
-      attempts.push(function () { return s.getItem({ key: key }) })
       attempts.push(function () { return s.getItem(key) })
+      attempts.push(function () { return s.getItem({ key: key }) })
     }
     if (typeof s.getStorage === 'function') {
-      attempts.push(function () { return s.getStorage(key) })
       attempts.push(function () { return s.getStorage({ key: key }) })
     }
     for (var i = 0; i < attempts.length; i++) {
       var r = await kvTimeout(attempts[i](), 1500)
       if (r === '__TIMEOUT__') continue
       if (r && r.__error__) continue
-      return { ok: true, value: unwrapValue(r, key) }
+      var v = unwrapValue(r, key)
+      if (v == null || v === '') continue /* 空值视为没读到 */
+      return { ok: true, value: v }
     }
     return { ok: false, value: null }
   }
 
+  /*
+   * 写入固件键值。两个关键点, 都是真机踩出来的:
+   *
+   * 1) 签名顺序按官方文档 storage-kv.md: setStorage(key, value) 才是文档接口。
+   *    对象形态 setItem({key, value}) 在部分固件上"能调通但不存值" ——
+   *    它不抛错、返回成功, 实际把空串写进去, 于是账号文本被静默丢弃。
+   *    所以对象形态只作为最后兜底。
+   * 2) 写完必须【回读校验】。只看"没抛异常"会把上面那种假成功当成成功,
+   *    上层于是直接 return, 平台文件那条路永远走不到 —— 表现就是
+   *    "记住密码从来没保存上", 而界面还显示成功。
+   */
   async function kvWrite(key, text) {
     var s = falconStorage()
     if (!s) return false
     var attempts = []
+    if (typeof s.setStorage === 'function') attempts.push(function () { return s.setStorage(key, text) })
+    if (typeof s.setItem === 'function') attempts.push(function () { return s.setItem(key, text) })
+    if (typeof s.setStorage === 'function') {
+      attempts.push(function () { return s.setStorage({ key: key, value: text }) })
+    }
     if (typeof s.setItem === 'function') {
       attempts.push(function () { return s.setItem({ key: key, value: text }) })
-      attempts.push(function () { return s.setItem(key, text) })
-    }
-    if (typeof s.setStorage === 'function') {
-      attempts.push(function () { return s.setStorage(key, text) })
-      attempts.push(function () { return s.setStorage({ key: key, value: text }) })
     }
     for (var i = 0; i < attempts.length; i++) {
       var r = await kvTimeout(attempts[i](), 1500)
       if (r === '__TIMEOUT__') continue
       if (r && r.__error__) continue
-      return true
+      /* 回读校验: 读不回同样的内容就算这次写入没成功, 换下一种形态 */
+      var back = await kvRead(key)
+      if (back.ok && back.value === text) return true
     }
     return false
   }
@@ -182,7 +203,12 @@ export function createStore(io) {
     var d = null
     try {
       var kv = await kvRead(KV_KEY)
-      var raw = kv.ok ? kv.value : await io.read()
+      var raw = kv.ok ? kv.value : ''
+      /* 固件键值里没有(或为空)时, 一定要看平台文件: 旧版本可能只写进去了文件,
+       * 或者键值被清空而文件还在。不加这一步, 真实账号会被永久挡住。 */
+      if (!raw) {
+        try { raw = await io.read() } catch (e1) { raw = '' }
+      }
       if (raw) d = JSON.parse(raw)
     } catch (e) {
       d = null
@@ -198,14 +224,26 @@ export function createStore(io) {
       data.accounts[k] = encodeSlot(_memory.accounts[k])
     }
     var text = JSON.stringify(data)
+    /*
+     * 权威源与副本:
+     *   权威源 = 固件键值存储 (规范 R9 优先, 读的时候也是先读它);
+     *   副本   = 平台 io (RK 的原生文件 / 32 位原生 KV)。
+     * 两条路径都写, 而不是"谁先成功就只写谁" —— 只写一条的话, 另一条里会留着
+     * 上一次的旧内容。清除账号时就是这样: 键值侧写成功了, 文件侧仍留着旧密码,
+     * 一旦之后固件键值不可用(换机型/降级), 读文件就会把旧密码读回来。
+     * 所以这里两边都写, 权威源写成功即算成功, 副本写失败不掩盖权威源的成功。
+     */
+    var kvOk = false
     try {
-      if (await kvWrite(KV_KEY, text)) return true
+      kvOk = await kvWrite(KV_KEY, text)
     } catch (e) {}
+    var ioOk = false
     try {
-      return await io.write(text)
+      ioOk = await io.write(text)
     } catch (e2) {
-      return false
+      ioOk = false
     }
+    return kvOk || ioOk
   }
 
   /*
