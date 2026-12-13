@@ -63,7 +63,11 @@ VERSION_REFS="$("$READELF" --wide --version-info "$TMP_OUTPUT" |
 check_ceiling() {
   local ns="$1" allowed="$2" refs max highest
   refs="$(printf '%s\n' "$VERSION_REFS" | grep "^${ns}_" || true)"
-  [[ -n "$refs" ]] || { echo "error: 找不到 ${ns} 版本信息" >&2; exit 1; }
+  if [[ -z "$refs" ]]; then
+    # 该命名空间没有动态依赖：例如 -static-libstdc++ 之后不再引用 GLIBCXX_*，这是更安全的结果
+    echo "    ${ns}: 无动态依赖（已静态链接）"
+    return 0
+  fi
   max="$(printf '%s\n' "$refs" | sed "s/^${ns}_//" | sort -V | tail -n 1)"
   highest="$(printf '%s\n' "$allowed" "$max" | sort -V | tail -n 1)"
   [[ "$highest" == "$allowed" ]] || { echo "error: ${ns}_${max} 超过上限 ${ns}_${allowed}" >&2; exit 1; }
