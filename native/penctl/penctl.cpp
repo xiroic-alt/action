@@ -1179,7 +1179,7 @@ public:
             std::string baseUrl = trimSlash(jsonStr(args, "baseUrl"));
             std::string name = jsonStr(args, "name");
             std::string dataDir = jsonStr(args, "dataDir");
-            if (Url.empty()) baseUrl = kDefaultBase;
+            if (baseUrl.empty()) baseUrl = kDefaultBase;
             if (baseUrl.find("http://") != 0 && baseUrl.find("https://") != 0)
                 throw std::runtime_error("baseUrl 必须以 http(s):// 开头");
 
