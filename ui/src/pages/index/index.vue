@@ -81,7 +81,7 @@ export default {
       remainSec: 0,
       realMinutes: 0,
       customMinutes: '',
-      statusText: '正在连接…'
+      statusText: 'v4-初始'
     }
   },
   computed: {
@@ -101,8 +101,12 @@ export default {
   },
   methods: {
     onShow() {
+      this.statusText = 'v4-onShow'
       this.reload()
       this.every(this.tick, 1000)
+    },
+    mounted() {
+      this.statusText = 'v4-mounted'
     },
     onHide() {
       if (this.ime) this.ime.cancel()
@@ -119,11 +123,12 @@ export default {
         this.statusText = '原生插件未加载：' + (nativeError() || 'libjsapi_penctl.so 缺失')
         return
       }
-      this.statusText = '正在连接…'
+      this.statusText = 'v4-开始 init'
       try {
       init()
-        .then(() => binding())
+        .then(() => { this.statusText = 'v4-init 完成'; return binding() })
         .then((info) => {
+          this.statusText = 'v4-快照 bound=' + (info && info.bound) + ' code=' + (info && info.code)
           this.applyBinding(info)
           if (this.registered) this.startWork()
           else this.statusText = '登记失败：' + (info.error || '检查网络后点「联网登记」')
@@ -152,8 +157,9 @@ export default {
       if (!nativeReady()) return this.toast('原生插件未加载')
       this.statusText = '正在登记…'
       enroll()
-        .then(() => binding())
+        .then(() => { this.statusText = 'v4-init 完成'; return binding() })
         .then((info) => {
+          this.statusText = 'v4-快照 bound=' + (info && info.bound) + ' code=' + (info && info.code)
           this.applyBinding(info)
           if (this.registered) this.startWork()
         })
