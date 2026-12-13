@@ -40,49 +40,54 @@ export default {
   name: 'settings',
   data() {
     return {
-      baseUrl: '',
       bound: false,
       deviceId: '',
       code: '',
       info: {},
       nativeOk: false,
       nativeMsg: '',
-      dataDir: '',
       nativeTypeText: '',
+      dataDir: '',
       serverUrl: DEFAULT_BASE_URL,
-      status: '默认地址已内置，可直接用'
+      status: '本机状态'
     }
   },
+  /* 这台固件上 onShow 不一定回调，created 一定跑 */
+  created() {
+    const self = this
+    setTimeout(function () { self.load() }, 0)
+  },
   onShow() {
-    this.dataDir = dataDir() || '(未提供)'
-    this.nativeOk = nativeReady()
-    this.nativeMsg = nativeError()
-    this.nativeTypeText = nativeType()
-    if (!this.nativeOk) return
-    init()
-      .then(() => binding())
-      .then((b) => {
-        this.serverUrl = b.baseUrl || DEFAULT_BASE_URL
-        this.bound = Boolean(b.bound)
-        this.deviceId = b.deviceId || ''
-        this.code = b.code || ''
-        this.info = b
-      })
-      .catch((e) => { this.status = '读取失败：' + errText(e) })
+    this.load()
   },
   methods: {
-    /* 用固件自带的系统输入法：Weex 的 <input> 在这台固件上不走 IME，
-     * 点一下调 startTextEdit 才是官方路径（wifi-login 同款）。 */
+    load() {
+      this.dataDir = dataDir() || '(未提供)'
+      this.nativeOk = nativeReady()
+      this.nativeMsg = nativeError()
+      this.nativeTypeText = nativeType()
+      if (!this.nativeOk) return
+      const self = this
+      init()
+        .then(function () { return binding() })
+        .then(function (b) {
+          self.bound = Boolean(b && b.bound)
+          self.deviceId = (b && b.deviceId) || ''
+          self.code = (b && b.code) || ''
+          self.info = b || {}
+        })
+        .catch(function (e) { self.status = '读取失败：' + errText(e) })
+    },
     resetDevice() {
       const self = this
       unbind()
-        .then(() => {
+        .then(function () {
           self.bound = false
           self.deviceId = ''
           self.code = ''
           self.status = '已重置，回首页会自动重新登记'
         })
-        .catch((e) => { self.status = '重置失败：' + errText(e) })
+        .catch(function (e) { self.status = '重置失败：' + errText(e) })
     },
     goBack() {
       this.$page.finish()

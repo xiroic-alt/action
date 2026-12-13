@@ -32,6 +32,9 @@ export default {
   data() {
     return { rows: [] }
   },
+  created() {
+    this.rows = history.slice(0, 50)
+  },
   onShow() {
     this.rows = history.slice(0, 50)
   },

@@ -100,13 +100,11 @@ export default {
     }
   },
   methods: {
+    /* 实测：这台固件上这条启动路径里 onShow / mounted 都不会被回调，
+     * 只有 created 一定会执行，所以入口放这里。 */
     onShow() {
-      this.statusText = 'v4-onShow'
       this.reload()
-      this.every(this.tick, 1000)
-    },
-    mounted() {
-      this.statusText = 'v4-mounted'
+      if (!this.timer) this.timer = setInterval(() => this.tick(), 1000)
     },
     onHide() {
       if (this.ime) this.ime.cancel()
@@ -252,6 +250,11 @@ export default {
     this.worker = null
     this.authing = authRemainingSec() > 0
     this.realMinutes = authMinutes()
+    this.statusText = 'v5-created'
+    /* 延后一拍：created 阶段 $el 还没挂好，直接跑网络会踩到渲染竞态 */
+    const self = this
+    setTimeout(function () { self.reload() }, 0)
+    this.timer = setInterval(function () { self.tick() }, 1000)
   }
 }
 
