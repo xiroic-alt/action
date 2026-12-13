@@ -123,11 +123,10 @@ export async function init() {
     try {
       dbg('binding default baseUrl')
       await saveBinding({ baseUrl: DEFAULT_BASE })
-      dbg('enroll start')
-      const enrolled = await enroll()
-      dbg('enroll done code=' + (enrolled && enrolled.code))
-      snapshot = await binding()
-      dbg('binding snapshot bound=' + snapshot.bound)
+      dbg('enroll start (background)')
+      await enroll()
+      snapshot = await waitEnrolled(25000)
+      dbg('enroll done code=' + (snapshot && snapshot.code))
     } catch (e) {
       dbg('init failed: ' + errText(e))
       snapshot = { bound: false, error: errText(e) }
@@ -167,7 +166,19 @@ export async function unbind() {
  */
 export async function enroll() {
   if (!nativeReady()) throw new Error('原生插件未加载')
-  return parse(await Penctl.enroll(JSON.stringify({ dataDir: dataDir(), name: '' })), {})
+  return parse(await Penctl.enroll(JSON.stringify({ dataDir: dataDir(), baseUrl: DEFAULT_BASE })), { pending: true })
+}
+
+/** native 在后台线程注册，这里只轮询结果（不阻塞 JS 线程，避免被看门狗杀掉） */
+export async function waitEnrolled(timeoutMs) {
+  const deadline = Date.now() + (timeoutMs || 25000)
+  while (Date.now() < deadline) {
+    const snap = await binding()
+    if (snap && snap.bound) return snap
+    if (snap && snap.enrollError) throw new Error(snap.enrollError)
+    await new Promise(function (r) { setTimeout(r, 400) })
+  }
+  throw new Error('登记超时：请检查网络后重试')
 }
 
 /* ------------------------------ 执行循环 ------------------------------ */

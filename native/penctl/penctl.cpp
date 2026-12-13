@@ -930,6 +930,10 @@ static std::vector<std::string> jsonObjects(const std::string &json, const std::
     return out;
 }
 
+/* 前置声明：Worker 的注册线程要用到落盘函数 */
+class Worker;
+static void saveBindingFile(const Worker &w, const Binding &b);
+
 /* ============================ 后台 worker ============================ */
 
 class Worker {
@@ -951,6 +955,70 @@ public:
     long long lastCmdAt = 0;
     long long completed = 0;
     std::string deviceName;
+    /* 后台注册（enroll）状态：绝不在 JS 线程里做网络 */
+    std::atomic<bool> enrolling{false};
+    std::atomic<bool> enrolled{false};
+    std::string enrollError;
+
+    /** 后台注册：立刻返回，真正的 HTTPS 在 worker 线程里做。
+     *  JS 侧轮询 binding()/status() 直到 bound 或 error。 */
+    void startEnroll(const std::string &dataDirIn)
+    {
+        if (enrolling.exchange(true)) return;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            enrollError.clear();
+            if (!dataDirIn.empty()) dataDir = dataDirIn;
+        }
+        std::thread([this, dataDirIn]() {
+            std::string err;
+            try {
+                Binding b;
+                std::string baseUrl;
+                std::string dir;
+                {
+                    std::lock_guard<std::mutex> lock(mu);
+                    b = binding;
+                    baseUrl = baseUrlOf();
+                    dir = dataDirIn.empty() ? dataDir : dataDirIn;
+                }
+                if (baseUrl.empty()) baseUrl = kDefaultBase;
+                if (b.secret.empty()) b.secret = randomHex(16);
+                std::string model = deviceModel();
+                std::string body = "{\"secret\":\"" + jsonEsc(b.secret) + "\",\"name\":\"" +
+                                   jsonEsc(model) + "\",\"model\":\"" + jsonEsc(model) + "\"}";
+                std::vector<std::pair<std::string, std::string>> headers;
+                headers.push_back({"content-type", "application/json"});
+                HttpResp resp = httpRequest(baseUrl + "/api/device/register", "POST", headers, body, 20000, nullptr);
+                if (resp.status >= 400) throw std::runtime_error("HTTP " + std::to_string(resp.status));
+                std::string deviceId = jsonStr(resp.body, "deviceId");
+                std::string deviceKey = jsonStr(resp.body, "deviceKey");
+                std::string code = jsonStr(resp.body, "code");
+                if (deviceId.empty() || deviceKey.empty()) throw std::runtime_error("服务器没有返回设备凭据");
+                {
+                    std::lock_guard<std::mutex> lock(mu);
+                    dataDir = dir;
+                    this->baseUrl = baseUrl;
+                    binding = b;
+                    binding.deviceId = deviceId;
+                    binding.deviceKey = deviceKey;
+                    binding.code = code;
+                    binding.baseUrl = baseUrl;
+                    saveBindingFile(*this, binding);
+                }
+                enrolled.store(true);
+            } catch (const std::exception &e) {
+                err = e.what();
+            } catch (...) {
+                err = "未知错误";
+            }
+            if (!err.empty()) {
+                std::lock_guard<std::mutex> lock(mu);
+                enrollError = err;
+            }
+            enrolling.store(false);
+        }).detach();
+    }
 
     void start()
     {
@@ -980,6 +1048,10 @@ public:
         std::lock_guard<std::mutex> lock(mu);
         activeConn = c;
     }
+
+    std::string baseUrlOf() { return baseUrl; }
+    /* enroll 用到的候选目录：由 JS 传入，这里只记第一款 */
+    std::string dataDirCandidatesFirst() { return dataDir; }
 
     std::string statusJson()
     {
@@ -1160,7 +1232,8 @@ public:
             j += "\"deviceName\":\"" + jsonEsc(b.name.empty() ? "词典笔" : b.name) + "\",";
             j += "\"code\":\"" + jsonEsc(b.code) + "\",";
             j += "\"autoUntil\":" + std::to_string(gWorker.autoUntil.load()) + ",";
-            j += "\"model\":\"" + jsonEsc(deviceModel()) + "\",";
+            j += "\"enrolling\":" + std::string(gWorker.enrolling.load() ? "true" : "false") + ",";
+            j += "\"enrollError\":\"" + jsonEsc(gWorker.enrollError) + "\",";
             j += "\"os\":\"" + jsonEsc(osVersion()) + "\"";
             j += "}";
             info.postJSON(j);
@@ -1246,48 +1319,21 @@ public:
     void enroll(JQAsyncInfo &info)
     {
         try {
-            if (info.Length() < 1 || !info[0].is_string())
-                throw std::runtime_error("usage: enroll(json)");
-            std::string args = info[0].string_value();
+            std::string args;
+            if (info.Length() > 0 && info[0].is_string()) args = info[0].string_value();
             std::string dataDir = jsonStr(args, "dataDir");
-            std::string baseUrl;
-            Binding b;
-            {
+            if (dataDir.empty()) {
                 std::lock_guard<std::mutex> lock(gWorker.mu);
-                b = gWorker.binding;
-                baseUrl = gWorker.baseUrl;
-                if (dataDir.empty()) dataDir = gWorker.dataDir;
+                dataDir = gWorker.dataDir;
             }
+            std::string baseUrl = trimSlash(jsonStr(args, "baseUrl"));
             if (baseUrl.empty()) baseUrl = kDefaultBase;
-            if (b.secret.empty()) b.secret = randomHex(16);
-
-            std::string model = deviceModel();
-            std::string body = "{\"secret\":\"" + jsonEsc(b.secret) + "\",\"name\":\"" +
-                               jsonEsc(model) + "\",\"model\":\"" + jsonEsc(model) + "\"}";
-            std::vector<std::pair<std::string, std::string>> headers;
-            headers.push_back({"content-type", "application/json"});
-            HttpResp resp = httpRequest(baseUrl + "/api/device/register", "POST", headers, body, 15000, nullptr);
-            if (resp.status >= 400) throw std::runtime_error("注册失败: HTTP " + std::to_string(resp.status) + " " + resp.body);
-
-            std::string deviceId = jsonStr(resp.body, "deviceId");
-            std::string deviceKey = jsonStr(resp.body, "deviceKey");
-            std::string code = jsonStr(resp.body, "code");
-            if (deviceId.empty() || deviceKey.empty()) throw std::runtime_error("服务器没有返回设备凭据");
-
             {
                 std::lock_guard<std::mutex> lock(gWorker.mu);
-                gWorker.dataDir = dataDir;
                 gWorker.baseUrl = baseUrl;
-                gWorker.binding = b;
-                gWorker.binding.deviceId = deviceId;
-                gWorker.binding.deviceKey = deviceKey;
-                gWorker.binding.code = code;
-                gWorker.binding.baseUrl = baseUrl;
-                saveBindingFile(gWorker, gWorker.binding);
             }
-            std::string j = "{\"deviceId\":\"" + jsonEsc(deviceId) + "\",\"code\":\"" + jsonEsc(code) +
-                            "\",\"name\":\"" + jsonEsc(jsonStr(resp.body, "name")) + "\"}";
-            info.postJSON(j);
+            gWorker.startEnroll(dataDir);
+            info.postJSON("{\"pending\":true}");
         } catch (const std::exception &e) {
             info.postError(e.what());
         }
@@ -1374,7 +1420,8 @@ public:
     {
         try {
             std::string j = "{";
-            j += "\"model\":\"" + jsonEsc(deviceModel()) + "\",";
+            j += "\"enrolling\":" + std::string(gWorker.enrolling.load() ? "true" : "false") + ",";
+            j += "\"enrollError\":\"" + jsonEsc(gWorker.enrollError) + "\",";
             j += "\"os\":\"" + jsonEsc(osVersion()) + "\",";
             j += "\"arch\":\"aarch64\",";
             j += "\"ssl\":" + std::string(sslApi().ok ? "true" : "false");
