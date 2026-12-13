@@ -1,18 +1,25 @@
 {
   "name": "penagent",
-  "appid": "8001865309000002",
+  "appid": "8001865309000777",
   "version": "0.1.0",
   "description": "PenAgent 词典笔端：控制码绑定 + 授权时间窗口，期间 AI 工具可直接执行 shell",
   "icon": "icon.png",
-  "quickjs": { "version": "20200705", "bigNum": false },
+  "quickjs": {
+    "version": "20200705",
+    "bigNum": false
+  },
   "single-js-bundle": false,
   "scripts": {
     "build": "aiot-cli -p",
     "build:dev": "aiot-cli",
     "package": "aiot-cli -c -q -p"
   },
-  "devDependencies": { "aiot-vue-cli": "^1.0.32" },
-  "dependencies": { "falcon-ui": "^2.0.2" },
+  "devDependencies": {
+    "aiot-vue-cli": "^1.0.32"
+  },
+  "dependencies": {
+    "falcon-ui": "^2.0.2"
+  },
   "packageManager": "pnpm@10.12.4",
   "appName": "PenAgent 遥控"
 }
