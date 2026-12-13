@@ -6,3 +6,5 @@ out/
 data/
 *.log
 .DS_Store
+ui/.falcon_/
+ui/libs/*.tmp.*
