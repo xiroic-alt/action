@@ -638,20 +638,24 @@ struct Conn {
     }
 };
 
-static int connectTcp(const Url &u, int timeoutMs)
+/**
+ * 连 TCP。两点必须做对：
+ *   1) 优先 IPv4 —— 这台笔的 IPv6 路由是坏的，AF_UNSPEC 先返回 AAAA 会永久卡住握手；
+ *   2) 每个地址单独限时，避免某个地址黑洞把整轮拖死。
+ */
+static int tryFamily(const Url &u, int family, int timeoutMs, std::string &lastErr)
 {
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
     hints.ai_socktype = SOCK_STREAM;
-    hints.ai_family = AF_UNSPEC;
+    hints.ai_family = family;
     char portStr[16];
     snprintf(portStr, sizeof(portStr), "%d", u.port);
 
     struct addrinfo *res = nullptr;
-    if (getaddrinfo(u.host.c_str(), portStr, &hints, &res) != 0) throw std::runtime_error("域名解析失败: " + u.host);
+    if (getaddrinfo(u.host.c_str(), portStr, &hints, &res) != 0 || !res) return -1;
 
     int fd = -1;
-    std::string lastErr;
     for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
         int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (s < 0) continue;
@@ -667,10 +671,13 @@ static int connectTcp(const Url &u, int timeoutMs)
                 socklen_t elen = sizeof(err);
                 getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &elen);
                 rc = err == 0 ? 0 : -1;
+                if (rc != 0) lastErr = strerror(err);
             } else {
                 rc = -1;
                 lastErr = "连接超时";
             }
+        } else if (rc != 0) {
+            lastErr = strerror(errno);
         }
         if (rc == 0) {
             int flags = fcntl(s, F_GETFL, 0);
@@ -683,12 +690,21 @@ static int connectTcp(const Url &u, int timeoutMs)
             fd = s;
             break;
         }
-        lastErr = strerror(errno);
         ::close(s);
     }
     freeaddrinfo(res);
-    if (fd < 0) throw std::runtime_error("连接失败: " + (lastErr.empty() ? u.host : lastErr));
     return fd;
+}
+
+static int connectTcp(const Url &u, int timeoutMs)
+{
+    std::string lastErr;
+    /* IPv4 优先（设备上是 AAAA 黑洞），失败再退回全部地址族 */
+    int fd = tryFamily(u, AF_INET, timeoutMs, lastErr);
+    if (fd >= 0) return fd;
+    fd = tryFamily(u, AF_UNSPEC, timeoutMs, lastErr);
+    if (fd >= 0) return fd;
+    throw std::runtime_error("连接失败: " + (lastErr.empty() ? u.host : lastErr));
 }
 
 /* SSL_CTRL_SET_TLSEXT_HOSTNAME = 55, TLSEXT_NAMETYPE_host_name = 0 */
