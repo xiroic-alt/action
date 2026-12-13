@@ -3,21 +3,20 @@ import { EventEmitter } from 'node:events'
 import { config } from './config.js'
 import { db, audit } from './store.js'
 import { log } from './log.js'
-import { classifyCommand, needsApproval } from './policy.js'
+import { classifyCommand } from './policy.js'
 
 const MAX_TASKS = 600
-/* 单次授权窗口上限 24 小时：再长就等于长期后门了 */
-const MAX_AUTO_MS = 24 * 3600 * 1000
 const TASK_KEEP_MS = 6 * 3600 * 1000
+/* 单次授权窗口上限 24 小时：再长就等于长期后门 */
+const MAX_AUTO_MS = 24 * 3600 * 1000
 
-/** 服务器内部事件总线：SSE 推送与审计都挂在这里，避免各处理函数互相引用。 */
 export const bus = new EventEmitter()
 bus.setMaxListeners(200)
 
 const now = () => Date.now()
 const hex = (n) => crypto.randomBytes(n).toString('hex')
 const sixDigits = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0')
-const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex')
+const sha256 = (t) => crypto.createHash('sha256').update(t).digest('hex')
 const hmac = (key, text) => crypto.createHmac('sha256', key).update(text).digest('hex')
 
 export function safeEqual(a, b) {
@@ -55,47 +54,144 @@ export function publicTask(t) {
     risk: t.risk,
     state: t.state,
     note: t.note,
+    actorId: t.actorId,
     createdAt: t.createdAt,
     startedAt: t.startedAt,
     finishedAt: t.finishedAt,
+    viaWindow: t.viaWindow,
     result: t.result
   }
 }
 
-export function listTasks({ userId, isAdmin = false, deviceId, limit = 50 } = {}) {
+export function listTasks({ user, isAdmin = false, deviceId, limit = 50 } = {}) {
   return [...tasks.values()]
-    .filter((t) => (isAdmin || t.ownerId === userId) && (!deviceId || t.deviceId === deviceId))
+    .filter((t) => {
+      if (deviceId && t.deviceId !== deviceId) return false
+      if (isAdmin) return true
+      const device = db.data.devices[t.deviceId]
+      return Boolean(device && hasAccess(device, user.id))
+    })
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, Math.min(limit, 200))
     .map(publicTask)
 }
 
-export function getTaskForUser(id, userId, isAdmin = false) {
+export function getTaskForUser(id, user, isAdmin = false) {
   const task = tasks.get(id)
   if (!task) return null
-  if (!isAdmin && task.ownerId !== userId) return null
+  if (isAdmin) return publicTask(task)
+  const device = db.data.devices[task.deviceId]
+  if (!device || !hasAccess(device, user.id)) return null
   return publicTask(task)
 }
 
-/* ================= 设备与控制码 ================= */
+/* ================= 设备与访问码 ================= */
 
-export function listDevices({ userId, isAdmin = false } = {}) {
+/** 谁能控制这台设备：任何把控制码输进来过的账号（另外创建者永久可访问）。 */
+export function hasAccess(device, userId) {
+  if (!device || !userId) return false
+  if (device.createdBy === userId) return true
+  return Array.isArray(device.access) && device.access.some((a) => a.userId === userId)
+}
+
+function uniqueCode() {
+  const used = new Set(Object.values(db.data.devices).map((d) => d.code))
+  let code = sixDigits()
+  for (let i = 0; i < 200 && used.has(code); i += 1) code = sixDigits()
+  return code
+}
+
+/**
+ * 设备注册：设备只需要一个 secret（第一次生成后存在本地 flash）。
+ * 同一个 secret 永远换回同一个 deviceId / 同一个控制码，重启、重装都不会变。
+ */
+export function registerDevice({ secret, name, model, ip }) {
+  if (!secret || String(secret).length < 16) throw new Error('secret 太短')
+  const secretHash = sha256(String(secret))
+  let device = Object.values(db.data.devices).find((d) => d.secretHash === secretHash)
+  if (device) {
+    if (!device.code) device.code = uniqueCode()
+    if (!device.key) device.key = hex(24)
+    if (name && device.name !== name) device.name = String(name).slice(0, 40)
+    device.lastSeenAt = now()
+    db.touch()
+    return { deviceId: device.id, deviceKey: device.key, code: device.code, name: device.name }
+  }
+  device = {
+    id: `pen_${hex(6)}`,
+    secretHash,
+    key: hex(24),
+    code: uniqueCode(),
+    name: String(name || '词典笔').slice(0, 40),
+    model: String(model || '').slice(0, 60),
+    createdBy: null,
+    access: [],
+    createdAt: now(),
+    lastSeenAt: now(),
+    autoUntil: 0,
+    version: ''
+  }
+  db.data.devices[device.id] = device
+  db.touch()
+  audit.write({ type: 'device.register', deviceId: device.id, code: device.code, ip })
+  log.info(`设备注册 ${device.id} 控制码 ${device.code}`)
+  bus.emit('state', { reason: 'device.added' })
+  return { deviceId: device.id, deviceKey: device.key, code: device.code, name: device.name }
+}
+
+/** 输入控制码即获得控制权；同一个控制码可以被任意多个账号使用。 */
+export function claimByCode(code, user, ip = '') {
+  const target = String(code || '').trim()
+  if (!/^\d{6}$/.test(target)) throw new Error('控制码是 6 位数字')
+  const device = Object.values(db.data.devices).find((d) => d.code === target)
+  if (!device) throw new Error('控制码不存在')
+  if (!device.access) device.access = []
+  if (!device.createdBy) device.createdBy = user.id
+  if (!device.access.some((a) => a.userId === user.id)) {
+    device.access.push({ userId: user.id, addedAt: now(), ip })
+    audit.write({ type: 'device.claim', deviceId: device.id, userId: user.id, ip })
+ log.info(`账号 ${user.id} 通过控制码接入设备 ${device.id}`)
+  }
+  db.touch()
+  bus.emit('state', { reason: 'device.claim' })
+  return deviceSummary(device)
+}
+
+export function dropAccess(deviceId, user, isAdmin = false) {
+  const device = db.data.devices[deviceId]
+  if (!device) throw new Error('设备不存在')
+  if (isAdmin) {
+    delete db.data.devices[deviceId]
+    audit.write({ type: 'device.remove', deviceId, by: user.id })
+  } else {
+    device.access = (device.access || []).filter((a) => a.userId !== user.id)
+    audit.write({ type: 'device.leave', deviceId, userId: user.id })
+    if (device.createdBy === user.id) device.createdBy = null
+  }
+  db.touch()
+  bus.emit('state', { reason: 'device.updated' })
+}
+
+function deviceSummary(d) {
+  return {
+    id: d.id,
+    name: d.name,
+    model: d.model,
+    code: d.code,
+    version: d.version || '',
+    online: now() - (d.lastSeenAt || 0) < 45000,
+    lastSeenAt: d.lastSeenAt || 0,
+    ip: d.ip || '',
+    autoUntil: d.autoUntil || 0,
+    autoRemainingSec: Math.max(0, Math.round(((d.autoUntil || 0) - now()) / 1000)),
+    accessCount: (d.access || []).length
+  }
+}
+
+export function listDevices({ user, isAdmin = false } = {}) {
   return Object.values(db.data.devices)
-    .filter((d) => isAdmin || d.ownerId === userId)
-    .map((d) => ({
-      id: d.id,
-      name: d.name,
-      model: d.model,
-      version: d.version || '',
-      ownerId: d.ownerId,
-      createdAt: d.createdAt,
-      lastSeenAt: d.lastSeenAt || 0,
-      ip: d.ip || '',
-      online: now() - (d.lastSeenAt || 0) < 45000,
-      /* 授权窗口：窗口内设备不再逐条弹确认，AI 可以直接执行任意命令 */
-      autoUntil: d.autoUntil || 0,
-      autoRemainingSec: Math.max(0, Math.round(((d.autoUntil || 0) - now()) / 1000))
-    }))
+    .filter((d) => isAdmin || hasAccess(d, user.id))
+    .map(deviceSummary)
     .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
 }
 
@@ -103,128 +199,18 @@ export function getDevice(id) {
   return db.data.devices[id] || null
 }
 
-export function removeDevice(userId, id, isAdmin = false) {
-  const device = db.data.devices[id]
-  if (!device || (!isAdmin && device.ownerId !== userId)) throw new Error('设备不存在')
-  delete db.data.devices[id]
+/** 控制台可代设备开关授权窗口（例如用户不在笔旁边，或要紧急收回）。 */
+export function setDeviceAuthorization(user, deviceId, minutes, isAdmin = false) {
+  const device = db.data.devices[deviceId]
+  if (!device) throw new Error('设备不存在')
+  if (!isAdmin && !hasAccess(device, user.id)) throw new Error('无权操作该设备')
+  const clamped = Math.max(0, Math.min(Number(minutes) || 0, MAX_AUTO_MS / 60000))
+  device.autoUntil = clamped ? now() + clamped * 60000 : 0
+  device.autoGrantedAt = clamped ? now() : 0
   db.touch()
-  audit.write({ type: 'device.remove', deviceId: id, by: userId })
-  bus.emit('state', { reason: 'device.removed' })
-}
-
-function countDevices(ownerId) {
-  return Object.values(db.data.devices).filter((d) => d.ownerId === ownerId).length
-}
-
-/**
- * 设备申请控制码。设备侧没有账号，只能"亮出一个码等人认领"；
- * 认领时把设备绑定到认领它的账号名下，之后只有该账号（或管理员）能给它下命令。
- */
-export function createPair({ name, model, secret, ip }) {
-  if (!secret || String(secret).length < 16) throw new Error('secret 太短')
-  /* 同一台设备重复申请时复用未过期的码，避免刷出大量 pending */
-  const secretHash = sha256(secret)
-  for (const p of Object.values(db.data.pairs)) {
-    if (p.secretHash === secretHash && p.status === 'pending' && now() < p.expiresAt) {
-      return { pendingId: p.pendingId, code: p.code, expiresAt: p.expiresAt }
-    }
-  }
-  const pendingId = hex(12)
-  const used = new Set(Object.values(db.data.pairs).map((p) => p.code))
-  let code = sixDigits()
-  for (let i = 0; i < 100 && used.has(code); i += 1) code = sixDigits()
-  const entry = {
-    pendingId,
-    code,
-    secretHash,
-    name: String(name || '词典笔').slice(0, 40),
-    model: String(model || '').slice(0, 60),
-    ip: ip || '',
-    status: 'pending',
-    ownerId: null,
-    createdAt: now(),
-    expiresAt: now() + config.pairCodeTtlMs
-  }
-  db.data.pairs[pendingId] = entry
-  /* 过期 pending 顺手清掉，防止无限增长 */
-  for (const [id, p] of Object.entries(db.data.pairs)) {
-    if (p.status !== 'pending' && now() > p.expiresAt + 3600 * 1000) delete db.data.pairs[id]
-  }
-  db.touch()
-  audit.write({ type: 'pair.create', pendingId, code, name: entry.name, ip: entry.ip })
-  bus.emit('state', { reason: 'pair.create' })
-  return { pendingId, code, expiresAt: entry.expiresAt }
-}
-
-function findPairByCode(code) {
-  const target = String(code || '').trim()
-  return Object.values(db.data.pairs).find((p) => p.code === target) || null
-}
-
-export function listPairsForUser(userId, isAdmin = false) {
-  const out = []
-  for (const [pendingId, p] of Object.entries(db.data.pairs)) {
-    if (now() > p.expiresAt + 3600 * 1000) {
-      delete db.data.pairs[pendingId]
-      continue
-    }
-    if (!isAdmin && p.ownerId && p.ownerId !== userId) continue
-    out.push({ pendingId, code: p.code, name: p.name, model: p.model, status: p.status, expiresAt: p.expiresAt })
-  }
-  db.touch()
-  return out
-}
-
-/** 账号认领控制码：设备在确认前不认识任何账号，控制码就是他唯一的凭据。 */
-export function approvePair(code, user) {
-  const pair = findPairByCode(code)
-  if (!pair) throw new Error('控制码不存在或已过期')
-  if (pair.status === 'claimed') throw new Error('该控制码已被使用')
-  if (now() > pair.expiresAt) throw new Error('控制码已过期，请在设备上重新获取')
-  if (countDevices(user.id) >= config.registration.maxDevicesPerUser) throw new Error('该账号绑定的设备数已达上限')
-  pair.status = 'approved'
-  pair.ownerId = user.id
-  pair.approvedAt = now()
-  db.touch()
-  audit.write({ type: 'pair.approve', code: pair.code, ownerId: user.id, name: pair.name })
-  bus.emit('state', { reason: 'pair.approve' })
-  return { pendingId: pair.pendingId, name: pair.name, model: pair.model }
-}
-
-/** 设备轮询申请状态：approved 后一次性发放 deviceId + key（明文只在这次响应里）。 */
-export function pairStatus(pendingId, secret) {
-  const pair = db.data.pairs[pendingId]
-  if (!pair) return { status: 'unknown' }
-  if (!safeEqual(pair.secretHash, sha256(String(secret || '')))) return { status: 'forbidden' }
-  if (pair.status !== 'approved') {
-    return { status: now() > pair.expiresAt ? 'expired' : pair.status, code: pair.code, expiresAt: pair.expiresAt }
-  }
-  if (pair.deviceId) return { status: 'claimed', deviceId: pair.deviceId }
-
-  const device = {
-    id: `pen_${hex(6)}`,
-    ownerId: pair.ownerId,
-    name: pair.name,
-    model: pair.model,
-    key: hex(24),
-    createdAt: now(),
-    lastSeenAt: 0,
-    ip: pair.ip
-  }
-  db.data.devices[device.id] = device
-  pair.status = 'claimed'
-  pair.deviceId = device.id
-  db.touch()
-  audit.write({ type: 'pair.claim', deviceId: device.id, ownerId: pair.ownerId, name: device.name })
-  log.info(`设备 ${device.id} 已绑定账号 ${pair.ownerId}`)
-  bus.emit('state', { reason: 'device.added' })
-  return {
-    status: 'claimed',
-    deviceId: device.id,
-    deviceKey: device.key,
-    name: device.name,
-    limits: config.deviceHints
-  }
+  audit.write({ type: 'device.authorize', deviceId, minutes: clamped, autoUntil: device.autoUntil, source: 'console', by: user.id })
+  bus.emit('state', { reason: 'device.authorize' })
+  return { deviceId, autoUntil: device.autoUntil, autoRemainingSec: Math.max(0, Math.round((device.autoUntil - now()) / 1000)) }
 }
 
 /* ================= 设备请求签名 ================= */
@@ -242,12 +228,6 @@ function rememberNonce(deviceId, nonce) {
   return true
 }
 
-/**
- * 设备侧每个请求都签名，密钥只存在设备本地 flash 与服务器 state.json（0600）：
- *   x-pen-device / x-pen-ts / x-pen-nonce / x-pen-sig
- *   sig = HMAC-SHA256(key, ts \n nonce \n METHOD \n path \n sha256(body))
- * 时间窗 5 分钟 + nonce 去重，挡重放。
- */
 export function verifyDeviceRequest(req, bodyBuffer, pathname) {
   const deviceId = req.headers['x-pen-device']
   const ts = Number(req.headers['x-pen-ts'])
@@ -266,72 +246,51 @@ export function verifyDeviceRequest(req, bodyBuffer, pathname) {
 
 /* ================= 派发 ================= */
 
-/**
- * 下发命令。产品定位是"授权窗口内无需逐条确认"：
- *   · 设备在授权时间内 ⇒ 立刻执行（没有任何弹窗/审批环节）；
- *   · 设备不在授权时间内 ⇒ 直接拒绝（409），而不是挂起等人工——
- *     AI 调用方拿到明确错误就知道要让用户去笔上开授权，不会一直傻等。
- * force 只留给控制台/接口的人工兜底（显式承担风险）。
- */
-export function submitTask({ device, cmd, origin = 'console', note = '', force = false, actor = 'console' }) {
+export function submitTask({ device, cmd, origin = 'console', note = '', force = false, actorId = '' }) {
   if (!device) throw new Error('设备不存在')
   const text = String(cmd || '').trim()
   if (!text) throw new Error('命令为空')
   if (text.length > 4000) throw new Error('命令过长')
 
   const risk = classifyCommand(text)
-  const task = {
-    id: `t_${hex(6)}`,
-    ownerId: device.ownerId,
-    deviceId: device.id,
-    cmd: text,
-    origin,
-    note: String(note || '').slice(0, 200),
-    level: risk.level,
-    risk: risk.reason,
-    state: 'queued',
-    createdAt: now(),
-    startedAt: null,
-    finishedAt: null,
-    result: null
-  }
   const windowActive = Boolean(device.autoUntil && device.autoUntil > now())
   if (!windowActive && !force) {
     const err = new Error('设备当前不在授权时间内：请在词典笔上设置授权时长（或由控制台开启授权）后再下发命令')
     err.status = 409
     err.code = 'not_authorized'
-    err.reason = `device ${device.id} autoUntil=${device.autoUntil || 0}`
     throw err
   }
-  task.viaWindow = windowActive
-  task.approvedAt = now()
-  task.approver = windowActive ? 'device-window' : actor
+  const task = {
+    id: `t_${hex(6)}`,
+    deviceId: device.id,
+    cmd: text,
+    origin,
+    note: String(note || '').slice(0, 200),
+    actorId,
+    level: risk.level,
+    risk: risk.reason,
+    state: 'queued',
+    viaWindow: windowActive,
+    approvedAt: now(),
+    approver: windowActive ? 'device-window' : actorId,
+    createdAt: now(),
+    startedAt: null,
+    finishedAt: null,
+    result: null
+  }
   tasks.set(task.id, task)
   pruneTasks()
-  audit.write({ type: 'task.create', taskId: task.id, deviceId: device.id, ownerId: device.ownerId, cmd: text, level: risk.level, state: task.state, origin })
+  audit.write({ type: 'task.create', taskId: task.id, deviceId: device.id, cmd: text, level: risk.level, origin, actorId })
   bus.emit('task', publicTask(task))
-  if (task.state === 'queued') wakePoll(device.id)
-  return publicTask(task)
-}
-
-export function approveTask(id, user, isAdmin = false) {
-  const task = tasks.get(id)
-  if (!task) throw new Error('任务不存在')
-  if (!isAdmin && task.ownerId !== user.id) throw new Error('无权操作该任务')
-  if (task.state !== 'pending') throw new Error(`任务状态为 ${task.state}，不能批准`)
-  task.state = 'queued'
-  task.approvedAt = now()
-  task.approver = user.id
-  audit.write({ type: 'task.approve', taskId: id, by: user.id, cmd: task.cmd, level: task.level })
-  bus.emit('task', publicTask(task))
-  wakePoll(task.deviceId)
+  wakePoll(device.id)
   return publicTask(task)
 }
 
 export function cancelTask(id, user, isAdmin = false) {
   const task = tasks.get(id)
   if (!task) throw new Error('任务不存在')
-  if (!isAdmin && task.ownerId !== user.id) throw new Error('无权操作该任务')
+  const device = db.data.devices[task.deviceId]
+  if (!isAdmin && !(device && hasAccess(device, user.id))) throw new Error('无权操作该任务')
   if (['done', 'failed', 'canceled'].includes(task.state)) throw new Error('任务已结束')
   task.state = 'canceled'
   task.finishedAt = now()
@@ -363,12 +322,7 @@ function takeQueued(deviceId) {
     task.startedAt = now()
     task.sentAt = now()
     bus.emit('task', publicTask(task))
-    out.push({
-      id: task.id,
-      cmd: task.cmd,
-      timeoutMs: config.limits.cmdTimeoutMs,
-      maxOutputBytes: config.limits.maxOutputBytes
-    })
+    out.push({ id: task.id, cmd: task.cmd, timeoutMs: config.limits.cmdTimeoutMs, maxOutputBytes: config.limits.maxOutputBytes })
     if (out.length >= 4) break
   }
   return out
@@ -409,7 +363,6 @@ export function completeTask(id, result, deviceId) {
     type: 'task.result',
     taskId: task.id,
     deviceId,
-    ownerId: task.ownerId,
     code: task.result.code,
     elapsedMs: task.result.elapsedMs,
     stdoutHead: task.result.stdout.slice(0, 300)
@@ -423,7 +376,6 @@ export function completeTask(id, result, deviceId) {
   return { ok: true }
 }
 
-/** AI/接口同步等待：最多等到 设备超时 + 5s，避免调用方无限挂住。 */
 export function waitTask(id, timeoutMs = config.limits.cmdTimeoutMs + 5000) {
   const task = tasks.get(id)
   if (!task) return Promise.resolve(null)
@@ -442,25 +394,18 @@ export function waitTask(id, timeoutMs = config.limits.cmdTimeoutMs + 5000) {
   })
 }
 
-/** 设备心跳同时上报自己的授权窗口（由设备界面上用户亲手设置，服务器只做上限钳制）。 */
+/** 设备心跳：上报授权窗口（由用户在笔上亲手设置，服务器只做上限钳制）。 */
 export function heartbeat(deviceId, ip, info = {}) {
   const device = db.data.devices[deviceId]
   if (!device) return false
   device.lastSeenAt = now()
   if (ip) device.ip = ip
   if (info.version) device.version = String(info.version).slice(0, 40)
+  if (info.model) device.model = String(info.model).slice(0, 60)
   if (info.autoUntil !== undefined) {
-    const max = now() + MAX_AUTO_MS
-    const value = Math.min(Number(info.autoUntil) || 0, max)
+    const value = Math.min(Number(info.autoUntil) || 0, now() + MAX_AUTO_MS)
     if (Math.abs(value - (device.autoUntil || 0)) > 5000) {
-      audit.write({
-        type: 'device.authorize',
-        deviceId,
-        ownerId: device.ownerId,
-        autoUntil: value,
-        minutes: Math.round(value / 60000),
-        source: 'device'
-      })
+      audit.write({ type: 'device.authorize', deviceId, autoUntil: value, minutes: Math.round(value / 60000), source: 'device' })
     }
     device.autoUntil = value
     device.autoGrantedAt = value ? now() : 0
@@ -469,21 +414,6 @@ export function heartbeat(deviceId, ip, info = {}) {
   return true
 }
 
-/** 控制台也能代设备开/关授权窗口（例如用户不在笔旁边，或要紧急收回）。 */
-export function setDeviceAuthorization(user, deviceId, minutes, isAdmin = false) {
-  const device = db.data.devices[deviceId]
-  if (!device) throw new Error('设备不存在')
-  if (!isAdmin && device.ownerId !== user.id) throw new Error('无权操作该设备')
-  const clamped = Math.max(0, Math.min(Number(minutes) || 0, MAX_AUTO_MS / 60000))
-  device.autoUntil = clamped ? now() + clamped * 60000 : 0
-  device.autoGrantedAt = clamped ? now() : 0
-  db.touch()
-  audit.write({ type: 'device.authorize', deviceId, ownerId: device.ownerId, minutes: clamped, autoUntil: device.autoUntil, source: 'console', by: user.id })
-  bus.emit('state', { reason: 'device.authorize' })
-  return { deviceId, autoUntil: device.autoUntil, autoRemainingSec: Math.max(0, Math.round((device.autoUntil - now()) / 1000)) }
-}
-
-/* 设备发出去 2 倍超时没回结果 ⇒ 失败，保证 AI 不会永等 */
 setInterval(() => {
   const deadline = config.limits.cmdTimeoutMs * 2
   for (const task of tasks.values()) {
@@ -492,7 +422,7 @@ setInterval(() => {
     task.state = 'failed'
     task.finishedAt = now()
     task.result = { code: 124, stdout: '', stderr: '设备未在超时时间内回报结果', truncated: false, elapsedMs: deadline }
-    audit.write({ type: 'task.timeout', taskId: task.id, deviceId: task.deviceId, ownerId: task.ownerId })
+    audit.write({ type: 'task.timeout', taskId: task.id, deviceId: task.deviceId })
     bus.emit('task', publicTask(task))
     const waiter = taskWaiters.get(task.id)
     if (waiter) {

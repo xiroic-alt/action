@@ -817,8 +817,9 @@ struct Binding {
     std::string deviceId;
     std::string deviceKey;
     std::string secret;
-    std::string pendingId;
+    std::string code;      /* 6 位控制码：任何人输入它就能控制这台笔 */
     std::string name;
+    long long autoUntil = 0;
 };
 
 static std::string trimSlash(std::string s)
@@ -835,8 +836,9 @@ static Binding parseBinding(const std::string &json)
     b.deviceId = jsonStr(json, "deviceId");
     b.deviceKey = jsonStr(json, "deviceKey");
     b.secret = jsonStr(json, "secret");
-    b.pendingId = jsonStr(json, "pendingId");
+    b.code = jsonStr(json, "code");
     b.name = jsonStr(json, "name");
+    b.autoUntil = jsonNum(json, "autoUntil");
     return b;
 }
 
@@ -847,8 +849,9 @@ static std::string dumpBinding(const Binding &b)
     j += "\"deviceId\":\"" + jsonEsc(b.deviceId) + "\",";
     j += "\"deviceKey\":\"" + jsonEsc(b.deviceKey) + "\",";
     j += "\"secret\":\"" + jsonEsc(b.secret) + "\",";
-    j += "\"pendingId\":\"" + jsonEsc(b.pendingId) + "\",";
-    j += "\"name\":\"" + jsonEsc(b.name) + "\"";
+    j += "\"code\":\"" + jsonEsc(b.code) + "\",";
+    j += "\"name\":\"" + jsonEsc(b.name) + "\",";
+    j += "\"autoUntil\":" + std::to_string(b.autoUntil);
     j += "}";
     return j;
 }
@@ -1152,6 +1155,7 @@ public:
             j += "\"baseUrl\":\"" + jsonEsc(gWorker.baseUrl) + "\",";
             j += "\"deviceId\":\"" + jsonEsc(b.deviceId) + "\",";
             j += "\"deviceName\":\"" + jsonEsc(b.name.empty() ? "词典笔" : b.name) + "\",";
+            j += "\"code\":\"" + jsonEsc(b.code) + "\",";
             j += "\"autoUntil\":" + std::to_string(gWorker.autoUntil.load()) + ",";
             j += "\"model\":\"" + jsonEsc(deviceModel()) + "\",";
             j += "\"os\":\"" + jsonEsc(osVersion()) + "\"";
@@ -1183,8 +1187,7 @@ public:
             if (b.secret.empty()) b.secret = randomHex(16);
             b.baseUrl = baseUrl;
             if (!name.empty()) b.name = name;
-            b.name = deviceModel();
-            b.baseUrl = baseUrl;
+            if (b.name.empty()) b.name = deviceModel();
             gWorker.binding = b;
             saveBindingFile(gWorker, b);
             info.postJSON(dumpBinding(b));
@@ -1204,6 +1207,8 @@ public:
             gWorker.dataDir = dataDir;
             gWorker.binding = b;
             if (!b.baseUrl.empty()) gWorker.baseUrl = b.baseUrl;
+            /* 授权窗口跟着设备走：App 重启/切后台回来，窗口还在（到期时间由服务器兜底校验） */
+            gWorker.autoUntil.store(b.autoUntil > nowMs() ? b.autoUntil : 0);
             std::string j = "{";
             j += "\"bound\":" + std::string(b.deviceId.empty() ? "false" : "true") + ",";
             j += "\"baseUrl\":\"" + jsonEsc(b.baseUrl) + "\",";
@@ -1223,7 +1228,8 @@ public:
             std::lock_guard<std::mutex> lock(gWorker.mu);
             gWorker.binding.deviceId.clear();
             gWorker.binding.deviceKey.clear();
-            gWorker.binding.pendingId.clear();
+            gWorker.binding.code.clear();
+            gWorker.binding.autoUntil = 0;
             gWorker.autoUntil.store(0);
             saveBindingFile(gWorker, gWorker.binding);
             info.post(true);
@@ -1232,74 +1238,53 @@ public:
         }
     }
 
-    // pairStart() -> Promise<JSON>  {code, expiresAt, pendingId}
-    void pairStart(JQAsyncInfo &info)
+    // enroll(json) -> Promise<JSON>  {deviceId, code}
+    // args: {dataDir, name}；同一个 secret 永远换回同一个 deviceId 与控制码
+    void enroll(JQAsyncInfo &info)
     {
         try {
-            Binding b;
+            if (info.Length() < 1 || !info[0].is_string())
+                throw std::runtime_error("usage: enroll(json)");
+            std::string args = info[0].string_value();
+            std::string dataDir = jsonStr(args, "dataDir");
             std::string baseUrl;
+            Binding b;
             {
                 std::lock_guard<std::mutex> lock(gWorker.mu);
                 b = gWorker.binding;
                 baseUrl = gWorker.baseUrl;
+                if (dataDir.empty()) dataDir = gWorker.dataDir;
             }
-            if (baseUrl.empty()) throw std::runtime_error("请先在设置里填写服务器地址");
-            if (b.secret.empty()) {
-                b.secret = randomHex(16);
-            }
-            std::string body = "{\"name\":\"" + jsonEsc(deviceModel()) + "\",\"model\":\"" +
-                               jsonEsc(deviceModel()) + "\",\"secret\":\"" + jsonEsc(b.secret) + "\"}";
+            if (baseUrl.empty()) throw std::runtime_error("未配置服务器地址");
+            if (b.secret.empty()) b.secret = randomHex(16);
+
+            std::string model = deviceModel();
+            std::string body = "{\"secret\":\"" + jsonEsc(b.secret) + "\",\"name\":\"" +
+                               jsonEsc(model) + "\",\"model\":\"" + jsonEsc(model) + "\"}";
             std::vector<std::pair<std::string, std::string>> headers;
             headers.push_back({"content-type", "application/json"});
-            HttpResp resp = httpRequest(baseUrl + "/api/device/pair/new", "POST", headers, body, 15000, nullptr);
-            if (resp.status >= 400) throw std::runtime_error("申请控制码失败: HTTP " + std::to_string(resp.status) + " " + resp.body);
+            HttpResp resp = httpRequest(baseUrl + "/api/device/register", "POST", headers, body, 15000, nullptr);
+            if (resp.status >= 400) throw std::runtime_error("注册失败: HTTP " + std::to_string(resp.status) + " " + resp.body);
+
+            std::string deviceId = jsonStr(resp.body, "deviceId");
+            std::string deviceKey = jsonStr(resp.body, "deviceKey");
             std::string code = jsonStr(resp.body, "code");
-            std::string pendingId = jsonStr(resp.body, "pendingId");
-            long long expiresAt = jsonNum(resp.body, "expiresAt");
-            if (code.empty()) throw std::runtime_error("服务器没有返回控制码");
+            if (deviceId.empty() || deviceKey.empty()) throw std::runtime_error("服务器没有返回设备凭据");
+
             {
                 std::lock_guard<std::mutex> lock(gWorker.mu);
-                gWorker.binding.secret = b.secret;
-                gWorker.binding.pendingId = pendingId;
+                gWorker.dataDir = dataDir;
+                gWorker.baseUrl = baseUrl;
+                gWorker.binding = b;
+                gWorker.binding.deviceId = deviceId;
+                gWorker.binding.deviceKey = deviceKey;
+                gWorker.binding.code = code;
                 gWorker.binding.baseUrl = baseUrl;
                 saveBindingFile(gWorker, gWorker.binding);
             }
-            std::string j = "{\"code\":\"" + jsonEsc(code) + "\",\"pendingId\":\"" + jsonEsc(pendingId) +
-                            "\",\"expiresAt\":" + std::to_string(expiresAt) + "}";
+            std::string j = "{\"deviceId\":\"" + jsonEsc(deviceId) + "\",\"code\":\"" + jsonEsc(code) +
+                            "\",\"name\":\"" + jsonEsc(jsonStr(resp.body, "name")) + "\"}";
             info.postJSON(j);
-        } catch (const std::exception &e) {
-            info.postError(e.what());
-        }
-    }
-
-    // pairPoll() -> Promise<JSON>  {status, deviceId?}
-    void pairPoll(JQAsyncInfo &info)
-    {
-        try {
-            Binding b;
-            std::string baseUrl;
-            {
-                std::lock_guard<std::mutex> lock(gWorker.mu);
-                b = gWorker.binding;
-                baseUrl = gWorker.baseUrl;
-            }
-            if (b.pendingId.empty()) throw std::runtime_error("没有进行中的配对");
-            std::string path = "/api/device/pair/status?pendingId=" + b.pendingId + "&secret=" + b.secret;
-            HttpResp resp = httpRequest(baseUrl + path, "GET", {}, "", 12000, nullptr);
-            if (resp.status >= 400) throw std::runtime_error("查询配对状态失败: HTTP " + std::to_string(resp.status));
-            std::string status = jsonStr(resp.body, "status");
-            if (status == "claimed") {
-                std::string deviceId = jsonStr(resp.body, "deviceId");
-                std::string deviceKey = jsonStr(resp.body, "deviceKey");
-                std::lock_guard<std::mutex> lock(gWorker.mu);
-                if (!deviceKey.empty()) {
-                    gWorker.binding.deviceId = deviceId;
-                    gWorker.binding.deviceKey = deviceKey;
-                    gWorker.binding.pendingId.clear();
-                    saveBindingFile(gWorker, gWorker.binding);
-                }
-            }
-            info.postJSON(resp.body);
         } catch (const std::exception &e) {
             info.postError(e.what());
         }
@@ -1314,6 +1299,11 @@ public:
             long long max = nowMs() + 24LL * 3600 * 1000;
             if (ts > max) ts = max;
             gWorker.autoUntil.store(ts);
+            {
+                std::lock_guard<std::mutex> lock(gWorker.mu);
+                gWorker.binding.autoUntil = ts;
+                saveBindingFile(gWorker, gWorker.binding);
+            }
             info.post(true);
         } catch (const std::exception &e) {
             info.postError(e.what());
@@ -1401,8 +1391,7 @@ static JSValue createPenctl(JQModuleEnv *env)
     tpl->SetProtoMethodPromise("bind", &Penctl::bind);
     tpl->SetProtoMethodPromise("restore", &Penctl::restore);
     tpl->SetProtoMethodPromise("unbind", &Penctl::unbind);
-    tpl->SetProtoMethodPromise("pairStart", &Penctl::pairStart);
-    tpl->SetProtoMethodPromise("pairPoll", &Penctl::pairPoll);
+    tpl->SetProtoMethodPromise("enroll", &Penctl::enroll);
     tpl->SetProtoMethodPromise("setAutoUntil", &Penctl::setAutoUntil);
     tpl->SetProtoMethodPromise("start", &Penctl::start);
     tpl->SetProtoMethodPromise("stop", &Penctl::stop);

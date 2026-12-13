@@ -39,18 +39,18 @@
     </header>
 
     <div class="banner" id="authBanner">
-      <strong>授权模式</strong>：设备只在页面上显示的时间窗口内接受命令。窗口内所有命令直接执行、不逐条确认；
-      窗口关闭后任何命令都会被拒绝。请只在需要时开启，并在使用完毕后立即收回。
+      <strong>授权模式</strong>：命令是否执行只由词典笔上的「授权时间」决定 —— 窗口内直接执行、不逐条确认；
+      窗口外一律拒绝。授权只能在那台笔上亲手设置，网页只能查看剩余时间。
     </div>
 
     <main>
       <div class="grid">
         <section class="card">
-          <h2>绑定新设备</h2>
-          <p class="hint">在词典笔小程序首页点「获取控制码」，把 6 位数字填到这里。</p>
+          <h2>输入控制码接入设备</h2>
+          <p class="hint">词典笔上一直显示着一个 6 位控制码。任何账号输入它就能控制这台笔——没有绑定关系，也不需要设备同意。</p>
           <form id="pairForm" class="inline">
             <input id="pairCode" inputmode="numeric" maxlength="6" placeholder="6 位控制码" />
-            <button class="primary" type="submit">绑定</button>
+            <button class="primary" type="submit">接入</button>
           </form>
           <p class="err hidden" id="pairError"></p>
         </section>

@@ -25,12 +25,10 @@
 </template>
 
 <script>
-import { BasePage } from '../../base-page.js'
 import { history } from '../../services/bridge.js'
 
 export default {
   name: 'tasks',
-  extends: BasePage,
   data() {
     return { rows: [] }
   },

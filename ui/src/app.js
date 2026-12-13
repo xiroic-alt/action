@@ -15,12 +15,11 @@ class App extends FalconAppBase {
     }
   }
 
-  /* 页面级的 onHide 在部分固件里根本不回调，App 级的会。
-   * 所以"切后台就收回授权"这类收尾动作必须写在这里，而不是页面里。 */
+  /* 需求是"App 在后台也随时可控"：切后台只暂停界面刷新，
+   * 轮询 worker 继续在 native 线程里跑，授权窗口也保持不变。
+   * 想停就回前台点「立即收回授权」。 */
   onHide() {
     if (typeof super.onHide === 'function') super.onHide()
-    const bridge = globalThis.__penagent
-    if (bridge && typeof bridge.stopAll === 'function') bridge.stopAll({ revokeAuthorization: true })
   }
 
   onShow() {

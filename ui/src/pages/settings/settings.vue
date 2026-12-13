@@ -7,24 +7,25 @@
 
     <scroller class="body">
       <div class="sec">
-        <text class="label">服务器地址</text>
-        <input class="field" type="text" placeholder="https://your-domain/penagent" :value="baseUrl" @input="onBaseInput" />
-        <text class="hint">必须是 HTTPS 公网地址；控制台与设备走同一地址。保存后回首页点「获取控制码」。</text>
-        <div class="btn primary" @click="save"><text class="btntext white">保存地址</text></div>
+        <text class="label">服务器</text>
+        <text class="row">已内置：{{ serverUrl }}</text>
+        <text class="hint">地址随包固定，无需也不需要在这里填写。</text>
       </div>
 
       <div class="sec">
         <text class="label">本机状态</text>
         <text class="row">型号：{{ info.model || '未知' }}</text>
         <text class="row">系统：{{ info.os || '未知' }}</text>
-        <text class="row">绑定：{{ bound ? deviceId : '未绑定' }}</text>
-        <text class="row">原生插件：{{ nativeOk ? '已加载' : '未加载（' + nativeMsg + '）' }}</text>
+        <text class="row">控制码：{{ code || '未登记' }}</text>
+        <text class="row">设备 id：{{ deviceId || '-' }}</text>
+        <text class="row">原生插件：{{ nativeOk ? '已加载' : '未加载（' + nativeMsg + '）' }} · 导出类型 {{ nativeTypeText }}</text>
+        <text class="row">数据目录：{{ dataDir }}</text>
       </div>
 
       <div class="sec">
         <text class="label">授权与安全</text>
-        <text class="hint">授权窗口只在首页设置；切到后台会自动收回授权。解除绑定后设备需要重新配对。</text>
-        <div class="btn danger" @click="unbindDevice"><text class="btntext white">解除绑定</text></div>
+        <text class="hint">授权窗口只在首页设置；App 切后台仍会继续接受命令，直到到期或你点「立即收回」。重置登记会换一个新的控制码。</text>
+        <div class="btn btndanger" @click="resetDevice"><text class="btntext btntextwhite">重置登记</text></div>
       </div>
     </scroller>
 
@@ -33,59 +34,55 @@
 </template>
 
 <script>
-import { BasePage } from '../../base-page.js'
-import { init, binding, saveBinding, unbind, nativeReady, nativeError } from '../../services/bridge.js'
+import { init, binding, unbind, nativeReady, nativeError, nativeType, DEFAULT_BASE_URL, dataDir } from '../../services/bridge.js'
 
 export default {
   name: 'settings',
-  extends: BasePage,
   data() {
     return {
       baseUrl: '',
       bound: false,
       deviceId: '',
+      code: '',
       info: {},
       nativeOk: false,
       nativeMsg: '',
-      status: '修改后记得保存'
+      dataDir: '',
+      nativeTypeText: '',
+      serverUrl: DEFAULT_BASE_URL,
+      status: '默认地址已内置，可直接用'
     }
   },
   onShow() {
+    this.dataDir = dataDir() || '(未提供)'
     this.nativeOk = nativeReady()
     this.nativeMsg = nativeError()
+    this.nativeTypeText = nativeType()
     if (!this.nativeOk) return
     init()
       .then(() => binding())
       .then((b) => {
-        this.baseUrl = b.baseUrl || ''
+        this.serverUrl = b.baseUrl || DEFAULT_BASE_URL
         this.bound = Boolean(b.bound)
         this.deviceId = b.deviceId || ''
+        this.code = b.code || ''
         this.info = b
       })
       .catch((e) => { this.status = '读取失败：' + errText(e) })
   },
   methods: {
-    onBaseInput(e) {
-      this.baseUrl = (e && e.target && e.target.value) || ''
-    },
-    save() {
-      const url = String(this.baseUrl || '').trim()
-      if (!/^https?:\/\//.test(url)) {
-        this.status = '地址要以 http:// 或 https:// 开头'
-        return
-      }
-      saveBinding({ baseUrl: url })
-        .then(() => { this.status = '已保存，回首页点「获取控制码」' })
-        .catch((e) => { this.status = '保存失败：' + errText(e) })
-    },
-    unbindDevice() {
+    /* 用固件自带的系统输入法：Weex 的 <input> 在这台固件上不走 IME，
+     * 点一下调 startTextEdit 才是官方路径（wifi-login 同款）。 */
+    resetDevice() {
+      const self = this
       unbind()
         .then(() => {
-          this.bound = false
-          this.deviceId = ''
-          this.status = '已解除绑定'
+          self.bound = false
+          self.deviceId = ''
+          self.code = ''
+          self.status = '已重置，回首页会自动重新登记'
         })
-        .catch((e) => { this.status = '解绑失败：' + errText(e) })
+        .catch((e) => { self.status = '重置失败：' + errText(e) })
     },
     goBack() {
       this.$page.finish()
@@ -109,16 +106,18 @@ function errText(e) {
   background-color: #1a1d22; border-radius: 8px; padding: 8px 14px;
   border-width: 1px; border-color: #24272e;
 }
-.btn.primary { background-color: #4c9aff; border-color: #4c9aff; margin-top: 8px; }
-.btn.danger { background-color: #e5484d; border-color: #e5484d; margin-top: 8px; }
+.btnprimary { background-color: #4c9aff; border-color: #4c9aff; margin-top: 8px; }
+.btndanger { background-color: #e5484d; border-color: #e5484d; margin-top: 8px; }
 .btntext { color: #d7dde6; font-size: 13px; }
-.btntext.white { color: #06121f; font-weight: bold; }
+.btntextwhite { color: #06121f; font-weight: bold; }
 .body { flex-grow: 1; padding: 12px; }
 .sec {
   background-color: #14161a; border-radius: 10px; padding: 12px; margin-bottom: 10px;
   border-width: 1px; border-color: #24272e;
 }
 .label { color: #f2f4f8; font-size: 14px; font-weight: bold; margin-bottom: 6px; }
+.fieldvalue { color: #f2f4f8; font-size: 13px; }
+.dim { color: #5b6470; }
 .field {
   height: 36px; background-color: #0e1014; color: #f2f4f8; border-radius: 8px;
   border-width: 1px; border-color: #24272e; font-size: 13px; padding-left: 8px;

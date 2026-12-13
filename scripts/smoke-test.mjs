@@ -64,45 +64,53 @@ ok('注册成功', reg.status === 201, `status=${reg.status} ${JSON.stringify(re
 const me = await call('/api/auth/me')
 ok('会话可用', me.status === 200 && me.data?.user?.email === email)
 
-console.log('\n[2] 设备申请控制码')
+console.log('\n[2] 设备注册（拿到固定控制码）')
 const deviceSecret = crypto.randomBytes(16).toString('hex')
-const pair = await call('/api/device/pair/new', {
+const enrolled = await call('/api/device/register', {
   method: 'POST',
-  body: { name: '冒烟测试笔', model: 'X6 Pro', secret: deviceSecret }
+  body: { secret: deviceSecret, name: '冒烟测试笔', model: 'X6 Pro' }
 })
-ok('拿到 6 位控制码', pair.status === 201 && /^\d{6}$/.test(pair.data?.code || ''), JSON.stringify(pair.data))
-const code = pair.data.code
+ok('注册拿到设备与控制码', enrolled.status === 200 && /^\d{6}$/.test(enrolled.data?.code || ''), JSON.stringify(enrolled.data))
+const deviceId = enrolled.data.deviceId
+const deviceKey = enrolled.data.deviceKey
+const code = enrolled.data.code
 
-console.log('\n[3] 账号认领控制码')
-const approve = await call('/api/pairs/approve', { method: 'POST', body: { code }, headers: { 'x-requested-with': 'penagent' } })
-ok('认领成功', approve.status === 200, JSON.stringify(approve.data))
+console.log('\n[3] 用控制码接入（无需绑定/审批）')
+const claimed = await call('/api/access', { method: 'POST', body: { code }, headers: { 'x-requested-with': 'penagent' } })
+ok('输入控制码即接入', claimed.status === 200 && claimed.data?.device?.id === deviceId, JSON.stringify(claimed.data))
 
-const st = await call(`/api/device/pair/status?pendingId=${encodeURIComponent(pair.data.pendingId)}&secret=${deviceSecret}`)
-ok('设备拿到 deviceId/deviceKey', st.data?.status === 'claimed' && st.data?.deviceKey, JSON.stringify(st.data))
-const deviceId = st.data.deviceId
-const deviceKey = st.data.deviceKey
+const again = await call('/api/device/register', { method: 'POST', body: { secret: deviceSecret, name: '冒烟测试笔' } })
+ok('同一 secret 换回同一控制码', again.data?.code === code && again.data?.deviceId === deviceId)
 
-/* 产品是"授权窗口内无需逐条确认"：设备端用户先设置时长，这里用心跳模拟 */
-const hb0 = await call('/api/device/heartbeat', {
+console.log('\n[4] 控制码不可枚举：错误码被拒')
+const bad = await call('/api/access', { method: 'POST', body: { code: '000000' }, headers: { 'x-requested-with': 'penagent' } })
+ok('错误控制码被拒绝', bad.status >= 400)
+
+console.log('\n[5] 未授权时拒绝，授权后免确认执行')
+const blocked = await call('/api/tasks', {
+  method: 'POST',
+  body: { deviceId, cmd: 'echo should-be-blocked' },
+  headers: { 'x-requested-with': 'penagent' }
+})
+ok('未授权时直接拒绝(409)', blocked.status === 409, `status=${blocked.status}`)
+
+/* 设备侧上报授权窗口（笔上用户亲手设置） */
+const hb = await call('/api/device/heartbeat', {
   method: 'POST',
   signed: true,
   deviceKey,
   deviceId,
   body: { autoUntil: Date.now() + 10 * 60 * 1000, version: 'smoke' }
 })
-ok('设备上报授权时间', hb0.status === 200 && hb0.data?.ok, JSON.stringify(hb0.data))
+ok('设备心跳上报授权时间', hb.status === 200 && hb.data?.ok, JSON.stringify(hb.data))
 
-console.log('\n[4] 摘要不可枚举：错误控制码被拒')
-const bad = await call('/api/pairs/approve', { method: 'POST', body: { code: '000000' }, headers: { 'x-requested-with': 'penagent' } })
-ok('错误控制码被拒绝', bad.status >= 400)
-
-console.log('\n[5] 下发命令 → 设备长轮询 → 回报结果')
 const created = await call('/api/tasks', {
   method: 'POST',
-  body: { deviceId, cmd: 'echo hello-penagent' },
+  body: { deviceId, cmd: 'echo hello-penagent && whoami' },
   headers: { 'x-requested-with': 'penagent' }
 })
-ok('任务创建', created.status === 201 && created.data?.task?.state === 'queued', JSON.stringify(created.data))
+ok('授权窗口内直接排队执行', created.status === 201 && created.data?.task?.state === 'queued', JSON.stringify(created.data?.task))
+ok('任务标记来自设备授权', created.data?.task?.viaWindow === true)
 
 const poll = await call('/api/device/poll', { signed: true, deviceKey, deviceId })
 ok('设备取到命令', poll.status === 200 && poll.data?.tasks?.length === 1, JSON.stringify(poll.data))
@@ -113,46 +121,22 @@ const reported = await call('/api/device/result', {
   signed: true,
   deviceKey,
   deviceId,
-  body: { taskId: task.id, code: 0, stdout: 'hello-penagent\n', stderr: '', elapsedMs: 12 }
+  body: { taskId: task.id, code: 0, stdout: 'hello-penagent\nroot\n', stderr: '', elapsedMs: 12 }
 })
-ok('结果上报成功', reported.status === 200 && reported.data?.ok, JSON.stringify(reported.data))
+ok('结果上报成功', reported.status === 200 && reported.data?.ok)
 
 const tasks = await call('/api/tasks')
 const done = tasks.data.tasks.find((t) => t.id === task.id)
-ok('账号侧看到结果', done?.state === 'done' && done?.result?.stdout?.includes('hello-penagent'), JSON.stringify(done))
+ok('账号侧看到结果', done?.state === 'done' && done?.result?.stdout?.includes('hello-penagent'))
 
 console.log('\n[6] 签名保护')
 const forged = await call('/api/device/poll', { signed: true, deviceKey: 'x'.repeat(48), deviceId })
 ok('错误密钥被拒绝', forged.status === 401, `status=${forged.status}`)
 
-console.log('\n[7] 授权窗口是唯一的开关')
-const revoked = await call(`/api/devices/${deviceId}/authorize`, {
-  method: 'POST',
-  body: { minutes: 0 },
-  headers: { 'x-requested-with': 'penagent' }
-})
-ok('控制台可立即收回授权', revoked.data?.autoRemainingSec === 0, JSON.stringify(revoked.data))
-
-const blocked = await call('/api/tasks', {
-  method: 'POST',
-  body: { deviceId, cmd: 'echo should-be-blocked' },
-  headers: { 'x-requested-with': 'penagent' }
-})
-ok('未授权时直接拒绝(409)', blocked.status === 409, `status=${blocked.status} ${JSON.stringify(blocked.data)}`)
-
-const granted = await call(`/api/devices/${deviceId}/authorize`, {
-  method: 'POST',
-  body: { minutes: 30 },
-  headers: { 'x-requested-with': 'penagent' }
-})
-ok('控制台开启 30 分钟授权', (granted.data?.autoRemainingSec || 0) > 1700, JSON.stringify(granted.data))
-
-const risky = await call('/api/tasks', {
-  method: 'POST',
-  body: { deviceId, cmd: 'rm -rf /tmp/penagent-test-dir' },
-  headers: { 'x-requested-with': 'penagent' }
-})
-ok('授权窗口内高危命令也免确认', risky.status === 201 && risky.data?.task?.state === 'queued', JSON.stringify(risky.data?.task))
+const revoked = await call('/api/device/heartbeat', { method: 'POST', signed: true, deviceKey, deviceId, body: { autoUntil: 0 } })
+ok('设备可自行收回授权', revoked.status === 200)
+const blocked2 = await call('/api/tasks', { method: 'POST', body: { deviceId, cmd: 'echo nope' }, headers: { 'x-requested-with': 'penagent' } })
+ok('收回后再次被拒绝', blocked2.status === 409)
 
 console.log('\n[8] API 令牌 + MCP')
 const token = await call('/api/tokens', { method: 'POST', body: { name: 'smoke' }, headers: { 'x-requested-with': 'penagent' } })
@@ -176,11 +160,15 @@ const rpcDevices = await call('/mcp', {
 })
 ok('MCP list_devices 能看到设备', rpcDevices.data?.result?.content?.[0]?.text?.includes(deviceId), JSON.stringify(rpcDevices.data).slice(0, 300))
 
-console.log('\n[9] 跨账号隔离')
+console.log('\n[9] 任何账号都能用同一个控制码控制')
 const other = await call('/api/auth/register', { method: 'POST', body: { email: `other_${rnd}@example.com`, password, inviteCode: INVITE } })
 ok('第二个账号注册', other.status === 201, JSON.stringify(other.data))
 const otherDevices = await call('/api/devices')
-ok('看不到别人的设备', otherDevices.data?.devices?.length === 0, JSON.stringify(otherDevices.data))
+ok('未输入控制码前看不到设备', otherDevices.data?.devices?.length === 0, JSON.stringify(otherDevices.data))
+const otherClaim = await call('/api/access', { method: 'POST', body: { code }, headers: { 'x-requested-with': 'penagent' } })
+ok('同一个控制码对第二个账号同样有效', otherClaim.status === 200 && otherClaim.data?.device?.id === deviceId)
+const otherList = await call('/api/devices')
+ok('第二个账号现在能看到设备', otherList.data?.devices?.length === 1)
 
 console.log(`\n结果: ${failures === 0 ? '全部通过' : `${failures} 项失败`}\n`)
 process.exit(failures === 0 ? 0 : 1)

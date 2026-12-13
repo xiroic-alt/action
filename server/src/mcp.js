@@ -2,8 +2,8 @@ import { HttpError, sendJson } from './http.js'
 import { config } from './config.js'
 import { audit } from './store.js'
 import {
-  listDevices, getDevice, submitTask, approveTask, cancelTask,
-  waitTask, listTasks, getTaskForUser
+  listDevices, getDevice, submitTask, cancelTask,
+  waitTask, listTasks, getTaskForUser, hasAccess
 } from './agent.js'
 
 /**
@@ -27,6 +27,7 @@ const TOOLS = [
     description:
       '在指定词典笔上执行一条 shell 命令并返回 stdout/stderr/退出码。' +
       '只要设备处于用户设置的授权时间内就直接执行，无需逐条确认；不在授权窗口内会返回错误码 not_authorized。' +
+      '可操作的设备范围 = 你的账号输入过其 6 位控制码的那些设备。' +
       '命令输出上限 64KB，默认超时 60 秒。',
     inputSchema: {
       type: 'object',
@@ -86,14 +87,16 @@ const fail = (message) => ({ content: [{ type: 'text', text: message }], isError
 function resolveDevice(user, admin, deviceId) {
   const device = getDevice(deviceId)
   if (!device) throw new HttpError(404, `设备不存在: ${deviceId}`)
-  if (!admin && device.ownerId !== user.id) throw new HttpError(403, '该设备不属于当前账号')
+  if (!admin && !hasAccess(device, user.id)) {
+    throw new HttpError(403, '没有该设备的访问权：请先在控制台输入该设备的 6 位控制码')
+  }
   return device
 }
 
 async function callTool(ctx, user, admin, name, args = {}) {
   switch (name) {
     case 'list_devices': {
-      const devices = listDevices({ userId: user.id, isAdmin: admin })
+      const devices = listDevices({ user, isAdmin: admin })
       return text({ devices, limits: config.deviceHints })
     }
     case 'run_shell': {
@@ -105,7 +108,7 @@ async function callTool(ctx, user, admin, name, args = {}) {
           cmd: args.command,
           origin: 'mcp',
           force: args.force === true,
-          actor: `token:${user.id}`
+          actorId: user.id
         })
       } catch (err) {
         if (err.code === 'not_authorized') {
@@ -122,7 +125,7 @@ async function callTool(ctx, user, admin, name, args = {}) {
       return text(done)
     }
     case 'get_task': {
-      const task = getTaskForUser(String(args.task_id || ''), user.id, admin)
+      const task = getTaskForUser(String(args.task_id || ''), user, admin)
       if (!task) return fail('任务不存在')
       return text(task)
     }
@@ -131,7 +134,10 @@ async function callTool(ctx, user, admin, name, args = {}) {
     }
     case 'list_audit': {
       const limit = Math.min(Number(args.limit) || 50, 200)
-      const entries = audit.tail(limit * 2).filter((e) => admin || e.ownerId === user.id).slice(-limit)
+      const accessible = new Set(listDevices({ user, isAdmin: admin }).map((d) => d.id))
+      const entries = audit.tail(limit * 3)
+        .filter((e) => admin || e.userId === user.id || e.actorId === user.id || accessible.has(e.deviceId))
+        .slice(-limit)
       return text({ entries })
     }
     default:
@@ -198,7 +204,7 @@ export function registerMcpTools(router, { requireUser, isAdmin }) {
 
   router.get('/v1/devices', async (ctx) => {
     const user = requireUser(ctx.req)
-    sendJson(ctx.res, 200, { devices: listDevices({ userId: user.id, isAdmin: isAdmin(user) }) })
+    sendJson(ctx.res, 200, { devices: listDevices({ user, isAdmin: isAdmin(user) }) })
   })
 
   router.post('/v1/devices/:id/exec', async (ctx) => {
@@ -210,7 +216,7 @@ export function registerMcpTools(router, { requireUser, isAdmin }) {
       cmd: body.command || body.cmd,
       origin: 'api',
       force: body.force === true,
-      actor: `token:${user.id}`
+      actorId: user.id
     })
     if (body.wait === false) {
       sendJson(ctx.res, 202, { task })
@@ -224,7 +230,7 @@ export function registerMcpTools(router, { requireUser, isAdmin }) {
     const user = requireUser(ctx.req)
     sendJson(ctx.res, 200, {
       tasks: listTasks({
-        userId: user.id,
+        user,
         isAdmin: isAdmin(user),
         deviceId: ctx.url.searchParams.get('deviceId') || undefined,
         limit: Number(ctx.url.searchParams.get('limit') || 50)
@@ -237,8 +243,4 @@ export function registerMcpTools(router, { requireUser, isAdmin }) {
     sendJson(ctx.res, 200, { task: cancelTask(ctx.params.id, user, isAdmin(user)) })
   })
 
-  router.post('/v1/tasks/:id/approve', async (ctx) => {
-    const user = requireUser(ctx.req)
-    sendJson(ctx.res, 200, { task: approveTask(ctx.params.id, user, isAdmin(user)) })
-  })
 }

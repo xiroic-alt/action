@@ -150,35 +150,27 @@
       card.appendChild(el('div', 'meta', `${device.model || '未知型号'} · ${device.id}`))
       card.appendChild(el('div', 'meta', `最后心跳 ${device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : '从未'}`))
 
+      card.appendChild(el('div', 'meta', `控制码 ${device.code || '-'} · ${device.accessCount || 0} 个账号在控制`))
+
       const remain = device.autoRemainingSec || 0
-      const stateText = remain > 0 ? `授权中，剩余 ${formatRemain(remain)}（期间命令免确认）` : '未授权：命令会被拒绝'
-      const stateNode = el('div', `authstate${remain > 0 ? '' : ' off'}`, stateText)
+      const stateNode = el('div', `authstate${remain > 0 ? '' : ' off'}`,
+        remain > 0 ? `授权中，剩余 ${formatRemain(remain)}（期间命令免确认）` : '未授权：需要在笔上设置授权时间')
       card.appendChild(stateNode)
 
       const bar = el('div', 'authbar')
       const fill = el('i')
-      fill.style.width = remain > 0 ? `${Math.min(100, (remain / (24 * 3600)) * 100 * 6)}%` : '0%'
+      fill.style.width = remain > 0 ? `${Math.min(100, (remain / (8 * 3600)) * 100)}%` : '0%'
       bar.appendChild(fill)
       card.appendChild(bar)
 
       const actions = el('div', 'actions')
-      for (const minutes of [15, 60, 480]) {
-        const label = minutes === 15 ? '授权 15 分钟' : minutes === 60 ? '授权 1 小时' : '授权 8 小时'
-        const btn = el('button', 'ghost small', label)
-        btn.addEventListener('click', () => authorize(device.id, minutes))
-        actions.appendChild(btn)
-      }
-      const revoke = el('button', 'ghost small', '立即收回')
-      revoke.addEventListener('click', () => authorize(device.id, 0))
-      actions.appendChild(revoke)
-
-      const unbind = el('button', 'ghost small', '解绑')
-      unbind.addEventListener('click', async () => {
-        if (!confirm(`解绑 ${device.name || device.id}？设备需要重新配对。`)) return
+      const leave = el('button', 'ghost small', '从我的列表移除')
+      leave.addEventListener('click', async () => {
+        if (!confirm('只是不再显示在你这台设备的列表里，设备本身不受影响。继续？')) return
         await api(`/api/devices/${device.id}`, { method: 'DELETE' }).catch((e) => alert(e.message))
         loadDevices()
       })
-      actions.appendChild(unbind)
+      actions.appendChild(leave)
       card.appendChild(actions)
 
       const cmdrow = el('div', 'cmdrow')
@@ -205,20 +197,11 @@
     }
   }
 
-  async function authorize(deviceId, minutes) {
-    try {
-      await api(`/api/devices/${deviceId}/authorize`, { method: 'POST', body: { minutes } })
-      await loadDevices()
-    } catch (err) {
-      alert(err.message)
-    }
-  }
-
   $('#pairForm').addEventListener('submit', async (event) => {
     event.preventDefault()
     flash('#pairError', '')
     try {
-      await api('/api/pairs/approve', { method: 'POST', body: { code: $('#pairCode').value.trim() } })
+      await api('/api/access', { method: 'POST', body: { code: $('#pairCode').value.trim() } })
       $('#pairCode').value = ''
       await loadDevices()
       await loadAudit()

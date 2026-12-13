@@ -5,6 +5,12 @@
 const FalconPageBase =
   typeof $falcon !== 'undefined' && $falcon && $falcon.Page ? $falcon.Page : function FalconPageStub() {}
 
+/**
+ * 注意：页面【不要】写 `extends: BasePage`。
+ * Falcon 的 mergeOptions（jsfm-nvue.js normalizeProps）要求 extends 是选项对象，
+ * 传 class 会抛 "cannot read property 'props' of undefined" 并整页加载失败（黑屏）。
+ * 正确做法是 app.js 里 $falcon.useDefaultBasePageClass(BasePage) 注入，页面写普通对象。
+ */
 export class BasePage extends FalconPageBase {
   constructor() {
     super()

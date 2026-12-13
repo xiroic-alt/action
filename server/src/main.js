@@ -11,10 +11,9 @@ import {
   createApiToken, listTokens, revokeToken, userForToken, publicUser, rateLimit, findUserByEmail
 } from './auth.js'
 import {
-  bus, listDevices, getDevice, removeDevice, createPair, pairStatus,
-  approvePair, listPairsForUser, submitTask, approveTask, cancelTask,
-  listTasks, getTaskForUser, pollTasks, completeTask, heartbeat,
-  verifyDeviceRequest, waitTask, setDeviceAuthorization
+  bus, listDevices, getDevice, registerDevice, claimByCode, dropAccess,
+  submitTask, cancelTask, listTasks, getTaskForUser, pollTasks, completeTask, heartbeat,
+  verifyDeviceRequest, waitTask, setDeviceAuthorization, hasAccess
 } from './agent.js'
 import { registerMcpTools } from './mcp.js'
 
@@ -71,6 +70,9 @@ function requireUser(req, { write = false } = {}) {
 }
 
 const isAdmin = (user) => user && user.role === 'admin'
+
+/** 同 bodyOf，保留旧名字方便调用点阅读 */
+function readJsonSafe(ctx) { return bodyOf(ctx) }
 
 /** 请求体只读一次（main 里已经读进 ctx.raw），解析失败按 400 处理。 */
 function bodyOf(ctx) {
@@ -147,27 +149,31 @@ router.get('/api/auth/config', async (ctx) => {
 
 router.get('/api/devices', async (ctx) => {
   const user = requireUser(ctx.req)
-  sendJson(ctx.res, 200, { devices: listDevices({ userId: user.id, isAdmin: isAdmin(user) }) })
+  sendJson(ctx.res, 200, { devices: listDevices({ user, isAdmin: isAdmin(user) }) })
 })
 
+/* 输入控制码即接入设备：没有"绑定"，任何账号都能用同一个码控制 */
+router.post('/api/access', async (ctx) => {
+  const user = requireUser(ctx.req, { write: true })
+  /* 6 位码可枚举：按账号限流 */
+  rateLimit(`access:${user.id}`, 20, 10 * 60 * 1000)
+  const body = await readJsonSafe(ctx)
+  const device = claimByCode(body.code, user, ctx.ip)
+  bus.emit('state', { reason: 'device.claim' })
+  sendJson(ctx.res, 200, { ok: true, device })
+})
+
+/* 离开设备（只是不再是你的访问对象，设备本身继续对其它账号开放） */
 router.delete('/api/devices/:id', async (ctx) => {
   const user = requireUser(ctx.req, { write: true })
-  removeDevice(user.id, ctx.params.id, isAdmin(user))
+  dropAccess(ctx.params.id, user, isAdmin(user))
   sendJson(ctx.res, 200, { ok: true })
 })
 
-router.get('/api/pairs', async (ctx) => {
-  const user = requireUser(ctx.req)
-  sendJson(ctx.res, 200, { pairs: listPairsForUser(user.id, isAdmin(user)) })
-})
-
-router.post('/api/pairs/approve', async (ctx) => {
+router.post('/api/devices/:id/authorize', async (ctx) => {
   const user = requireUser(ctx.req, { write: true })
-  /* 6 位码可枚举：按账号限流，10 分钟 10 次 */
-  rateLimit(`pair:${user.id}`, 10, 10 * 60 * 1000)
-  const body = bodyOf(ctx)
-  const pair = approvePair(body.code, user)
-  sendJson(ctx.res, 200, { ok: true, pair })
+  const body = await readJsonSafe(ctx)
+  sendJson(ctx.res, 200, setDeviceAuthorization(user, ctx.params.id, body.minutes, isAdmin(user)))
 })
 
 /* ------------------------------ 任务 ------------------------------ */
@@ -178,14 +184,15 @@ router.post('/api/tasks', async (ctx) => {
   const body = bodyOf(ctx)
   const device = getDevice(body.deviceId)
   if (!device) throw new HttpError(404, '设备不存在')
-  if (!isAdmin(user) && device.ownerId !== user.id) throw new HttpError(403, '无权操作该设备')
+  if (!isAdmin(user) && !hasAccess(device, user.id)) throw new HttpError(403, '没有该设备的控制码访问权')
+  if (!isAdmin(user) && !hasAccess(device, user.id)) throw new HttpError(403, '没有该设备的控制码访问权')
   const task = submitTask({
     device,
     cmd: body.cmd,
     origin: 'console',
     note: body.note,
     force: Boolean(body.force),
-    actor: user.id
+    actorId: user.id
   })
   sendJson(ctx.res, 201, { task })
 })
@@ -202,17 +209,12 @@ router.get('/api/tasks', async (ctx) => {
   const user = requireUser(ctx.req)
   sendJson(ctx.res, 200, {
     tasks: listTasks({
-      userId: user.id,
+      user,
       isAdmin: isAdmin(user),
       deviceId: ctx.url.searchParams.get('deviceId') || undefined,
       limit: Number(ctx.url.searchParams.get('limit') || 50)
     })
   })
-})
-
-router.post('/api/tasks/:id/approve', async (ctx) => {
-  const user = requireUser(ctx.req, { write: true })
-  sendJson(ctx.res, 200, { task: approveTask(ctx.params.id, user, isAdmin(user)) })
 })
 
 router.post('/api/tasks/:id/cancel', async (ctx) => {
@@ -243,12 +245,11 @@ router.delete('/api/tokens/:id', async (ctx) => {
 router.get('/api/audit', async (ctx) => {
   const user = requireUser(ctx.req)
   const limit = Math.min(Number(ctx.url.searchParams.get('limit') || 100), 500)
+  const accessible = new Set(listDevices({ user, isAdmin: isAdmin(user) }).map((d) => d.id))
   const entries = audit.tail(400).filter((e) => {
     if (isAdmin(user)) return true
-    if (e.ownerId === user.id) return true
-    if (e.userId === user.id || e.by === user.id) return true
-    const device = e.deviceId ? getDevice(e.deviceId) : null
-    return Boolean(device && device.ownerId === user.id)
+    if (e.userId === user.id || e.by === user.id || e.actorId === user.id) return true
+    return Boolean(e.deviceId && accessible.has(e.deviceId))
   })
   sendJson(ctx.res, 200, { entries: entries.slice(-limit) })
 })
@@ -282,8 +283,9 @@ router.get('/api/events', async (ctx) => {
 
 function broadcast(event, payload) {
   const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
+  const device = payload && payload.deviceId ? getDevice(payload.deviceId) : null
   for (const client of sseClients) {
-    if (!client.admin && payload && payload.ownerId && payload.ownerId !== client.userId) continue
+    if (!client.admin && device && !hasAccess(device, client.userId)) continue
     try { client.res.write(frame) } catch { sseClients.delete(client) }
   }
 }
@@ -297,22 +299,17 @@ bus.on('state', (state) => {
 
 /* ------------------------------ 设备侧接口 ------------------------------ */
 
-router.post('/api/device/pair/new', async (ctx) => {
-  rateLimit(`devpair:${ctx.ip}`, 30, 10 * 60 * 1000)
+/**
+ * 设备注册：一个 secret 换回固定的 deviceId/deviceKey/控制码。
+ * 设备重装、重启、换网络都拿回同一个码——这就是"给出控制码就能控制"的前提。
+ */
+router.post('/api/device/register', async (ctx) => {
+  rateLimit(`devreg:${ctx.ip}`, 60, 10 * 60 * 1000)
   const body = bodyOf(ctx)
-  const pair = createPair({ name: body.name, model: body.model, secret: body.secret, ip: ctx.ip })
-  sendJson(ctx.res, 201, pair)
+  const result = registerDevice({ secret: body.secret, name: body.name, model: body.model, ip: ctx.ip })
+  sendJson(ctx.res, 200, { ...result, limits: config.deviceHints, serverTime: Date.now() })
 })
 
-router.get('/api/device/pair/status', async (ctx) => {
-  const pendingId = ctx.url.searchParams.get('pendingId') || ''
-  const secret = ctx.url.searchParams.get('secret') || ''
-  const result = pairStatus(pendingId, secret)
-  if (result.status === 'forbidden') throw new HttpError(403, 'secret 不匹配')
-  sendJson(ctx.res, 200, result)
-})
-
-/** 长轮询：有任务立刻返回，没有就挂起 pollHoldMs。 */
 router.get('/api/device/poll', async (ctx) => {
   const { req } = ctx
   const check = verifyDeviceRequest(req, Buffer.alloc(0), ctx.url.pathname)

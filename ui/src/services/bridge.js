@@ -5,8 +5,21 @@
  * 这里只负责"叫它开始/停止"和"读状态快照"，JS 线程永远不会被阻塞几十秒。
  */
 
-/* native 模块由固件按 ES 模块注册；打包时 aiot-cli 把它当外部模块，不会内联 */
-import { Penctl } from 'penctl'
+/* native 模块由固件按 ES 模块注册；打包时 aiot-cli 把它当外部模块，不会内联。
+ * 注意导出的是【构造函数】（与 wifi-login 的 new Panet() 同理），方法在原型上。 */
+import { Penctl as PenctlCtor } from 'penctl'
+
+const Penctl = (function () {
+  try {
+    return typeof PenctlCtor === 'function' ? new PenctlCtor() : PenctlCtor
+  } catch (e) {
+    return null
+  }
+})()
+
+export function nativeType() {
+  return typeof PenctlCtor
+}
 
 /* 只读快照：最近执行过的命令（仅内存，退出即清） */
 export const history = []
@@ -37,8 +50,22 @@ function parse(text, fallback) {
   try { return JSON.parse(text) } catch (e) { return fallback }
 }
 
-function dataDir() {
-  try { return globalThis.$dataDir || '' } catch (e) { return '' }
+/**
+ * 业务数据目录。x6pro(OS 4.3.5) 上 globalThis.$dataDir 是空的，
+ * 所以再按固件的包布局推导一次：/userdisk/miniapp/data/mini_app/pkg/<appid>/data
+ */
+export function dataDirCandidates() {
+  const list = []
+  try { if (globalThis.$dataDir) list.push(String(globalThis.$dataDir).replace(/\/+$/, '')) } catch (e) {}
+  let appid = ''
+  try { appid = String(globalThis.$appid || '') } catch (e) {}
+  if (appid) list.push('/userdisk/miniapp/data/mini_app/pkg/' + appid + '/data')
+  list.push('/userdisk/miniapp/data/mini_app/data')
+  return list.filter(function (v, i, a) { return v && a.indexOf(v) === i })
+}
+
+export function dataDir() {
+  return dataDirCandidates()[0] || ''
 }
 
 /* ------------------------------ 授权窗口 ------------------------------ */
@@ -69,10 +96,30 @@ export function syncAuth() {
 
 /* ------------------------------ 绑定 ------------------------------ */
 
+/* 默认服务器：开箱即用，不再要求用户先手填地址（设置里仍可改） */
+export const DEFAULT_BASE_URL = 'https://pen.xiro.qzz.io'
+
+/** 启动流程：恢复本地凭据 → 没凭据就用内置地址注册一次 → 返回快照 */
 export async function init() {
   if (!nativeReady()) return { bound: false }
-  const raw = await Penctl.restore(dataDir())
-  return parse(raw, { bound: false })
+  const candidates = dataDirCandidates()
+  let snapshot = { bound: false }
+  for (let i = 0; i < candidates.length; i++) {
+    try {
+      snapshot = parse(await Penctl.restore(candidates[i]), { bound: false })
+      if (snapshot.bound) break
+    } catch (e) { /* 换下一个候选目录 */ }
+  }
+  if (!snapshot.bound) {
+    try {
+      await saveBinding({ baseUrl: DEFAULT_BASE_URL })
+      await enroll()
+      snapshot = await binding()
+    } catch (e) {
+      snapshot = { bound: false, error: errText(e) }
+    }
+  }
+  return snapshot
 }
 
 export async function binding() {
@@ -97,16 +144,16 @@ export async function unbind() {
   try { await Penctl.unbind() } catch (e) { /* 已经解绑 */ }
 }
 
-/* ------------------------------ 配对 ------------------------------ */
+/* ------------------------------ 注册 / 控制码 ------------------------------ */
 
-export async function requestPairCode() {
+/**
+ * 设备注册：一个本地 secret 换回固定的 deviceId 与控制码。
+ * 控制码就是授权凭据——任何人（任何账号）在网页输入它都能控制这台笔，
+ * 所以这里没有"绑定/配对"这一步。
+ */
+export async function enroll() {
   if (!nativeReady()) throw new Error('原生插件未加载')
-  return parse(await Penctl.pairStart(), {})
-}
-
-export async function pairState() {
-  if (!nativeReady()) throw new Error('原生插件未加载')
-  return parse(await Penctl.pairPoll(), { status: 'unknown' })
+  return parse(await Penctl.enroll(JSON.stringify({ dataDir: dataDir(), name: '' })), {})
 }
 
 /* ------------------------------ 执行循环 ------------------------------ */
