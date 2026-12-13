@@ -127,7 +127,10 @@ export default {
           if (this.registered) this.startWork()
           else this.statusText = '登记失败：' + (info.error || '检查网络后点「联网登记」')
         })
-        .catch((e) => { this.statusText = '连接失败：' + errText(e) })
+        .catch((e) => {
+          try { console.log('[penagent] reload failed: ' + errText(e)) } catch (x) {}
+          this.statusText = '连接失败：' + errText(e)
+        })
     },
 
     applyBinding(info) {

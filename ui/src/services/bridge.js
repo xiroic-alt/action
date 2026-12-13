@@ -100,22 +100,33 @@ export function syncAuth() {
 export const DEFAULT_BASE_URL = 'https://pen.xiro.qzz.io'
 
 /** 启动流程：恢复本地凭据 → 没凭据就用内置地址注册一次 → 返回快照 */
+function dbg(msg) {
+  try { console.log('[penagent] ' + msg) } catch (e) {}
+}
+
 export async function init() {
   if (!nativeReady()) return { bound: false }
   const candidates = dataDirCandidates()
+  dbg('dataDir candidates=' + JSON.stringify(candidates))
   let snapshot = { bound: false }
   for (let i = 0; i < candidates.length; i++) {
     try {
       snapshot = parse(await Penctl.restore(candidates[i]), { bound: false })
+      dbg('restore ' + candidates[i] + ' -> bound=' + snapshot.bound)
       if (snapshot.bound) break
-    } catch (e) { /* 换下一个候选目录 */ }
+    } catch (e) { dbg('restore failed: ' + errText(e)) }
   }
   if (!snapshot.bound) {
     try {
+      dbg('binding default baseUrl')
       await saveBinding({ baseUrl: DEFAULT_BASE_URL })
-      await enroll()
+      dbg('enroll start')
+      const enrolled = await enroll()
+      dbg('enroll done code=' + (enrolled && enrolled.code))
       snapshot = await binding()
+      dbg('binding snapshot bound=' + snapshot.bound)
     } catch (e) {
+      dbg('init failed: ' + errText(e))
       snapshot = { bound: false, error: errText(e) }
     }
   }
