@@ -1,0 +1,133 @@
+name: Build PenAgent AMR
+
+on:
+  push:
+    branches: ['feat/**', main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: '构建后创建 Release 并上传 AMR'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  # 后端不依赖任何 npm 包，先做静态检查 + 端到端冒烟，避免"能打包但跑不起来"
+  server-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 语法检查
+        run: |
+          set -euo pipefail
+          for f in server/src/*.js; do node --check "$f"; done
+          node --check scripts/smoke-test.mjs
+          echo "语法检查通过"
+      - name: 冒烟测试（注册→控制码→认领→授权→执行→MCP）
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pa-data
+          PENAGENT_DATA=/tmp/pa-data PENAGENT_INVITE_CODE=smoke PENAGENT_PORT=8730 \
+            node server/src/main.js > /tmp/pa-server.log 2>&1 &
+          echo $! > /tmp/pa.pid
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8730/health >/dev/null && break
+            sleep 0.3
+          done
+          BASE=http://127.0.0.1:8730 INVITE=smoke node scripts/smoke-test.mjs
+          kill "$(cat /tmp/pa.pid)" || true
+
+  build-native:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+      - name: 安装 pnpm
+        run: npm install -g pnpm@10.12.4
+      - name: 安装依赖
+        run: pnpm install -C ./ui
+      - name: 下载 aarch64 工具链并编译原生模块
+        run: |
+          set -euo pipefail
+          URL="https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2"
+          DIR="aarch64--glibc--stable-2018.11-1"
+          mkdir -p /tmp/toolchain ui/libs
+          curl -fsSL "$URL" -o /tmp/toolchain.tar.bz2
+          tar -xf /tmp/toolchain.tar.bz2 -C /tmp/toolchain
+          CXX="/tmp/toolchain/$DIR/bin/aarch64-buildroot-linux-gnu-g++"
+          [[ -x "$CXX" ]] || { find /tmp/toolchain -maxdepth 3 -name '*-g++*' | head; exit 1; }
+          CXX="$CXX" ABI_GLIBC=2.29 ABI_GLIBCXX=3.4.25 ./scripts/build-native.sh ui/libs/libjsapi_penctl.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-so
+          path: ui/libs/libjsapi_penctl.so
+          retention-days: 7
+
+  build-amr:
+    needs: [build-native, server-test]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+      - name: 安装 pnpm
+        run: npm install -g pnpm@10.12.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-so
+          path: ui/libs
+      - name: 安装依赖
+        run: pnpm install -C ./ui
+      - name: 打包 AMR
+        run: |
+          set -euo pipefail
+          file ui/libs/libjsapi_penctl.so
+          pnpm -C ui package
+      - name: 收集产物
+        run: |
+          set -euo pipefail
+          APPID=$(node -p "require('./ui/package.json').appid")
+          VER=$(node -p "require('./ui/package.json').version")
+          VN=${VER//./_}
+          mkdir -p out
+          cp -f "ui/${APPID}.${VN}.amr" "out/${APPID}.${VN}.amr"
+          sha256sum out/*.amr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amr
+          path: out/*.amr
+          retention-days: 14
+
+  release:
+    needs: build-amr
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release == true
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: amr
+          path: out
+      - name: 创建/更新 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          [[ "$TAG" == v* ]] || TAG="v$(node -p "require('./ui/package.json').version")"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/*.amr --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/*.amr --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --notes "PenAgent 词典笔端 $(date -u +%Y-%m-%d)"
+          fi

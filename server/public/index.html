@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PenAgent · 词典笔授权控制台</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div id="app">
+  <!-- 未登录 -->
+  <section id="authView" class="hidden">
+    <div class="authcard">
+      <div class="brand"><span class="logo">PA</span><span class="brandname">PenAgent</span></div>
+      <p class="lead">词典笔远程执行网关：在笔上设置授权时间段，期间 AI 工具可直接执行任意命令，无需逐条确认。</p>
+      <div class="tabs">
+        <button class="tab active" data-mode="login">登录</button>
+        <button class="tab" data-mode="register">注册</button>
+      </div>
+      <form id="authForm" autocomplete="on">
+        <label>邮箱<input id="authEmail" type="email" required autocomplete="username" /></label>
+        <label id="inviteRow" class="hidden">邀请码<input id="authInvite" type="text" autocomplete="off" /></label>
+        <label>口令<input id="authPassword" type="password" required minlength="8" autocomplete="current-password" /></label>
+        <button class="primary" id="authSubmit" type="submit">登录</button>
+        <p class="err hidden" id="authError"></p>
+      </form>
+      <p class="foot">口令用 scrypt 存储；会话走 HttpOnly Cookie。此页面不做任何本地持久化。</p>
+    </div>
+  </section>
+
+  <!-- 已登录 -->
+  <section id="mainView" class="hidden">
+    <header class="topbar">
+      <div class="brand"><span class="logo">PA</span><span class="brandname">PenAgent</span></div>
+      <div class="topright">
+        <span class="who" id="whoami"></span>
+        <button class="ghost" id="logoutBtn">退出</button>
+      </div>
+    </header>
+
+    <div class="banner" id="authBanner">
+      <strong>授权模式</strong>：设备只在页面上显示的时间窗口内接受命令。窗口内所有命令直接执行、不逐条确认；
+      窗口关闭后任何命令都会被拒绝。请只在需要时开启，并在使用完毕后立即收回。
+    </div>
+
+    <main>
+      <div class="grid">
+        <section class="card">
+          <h2>绑定新设备</h2>
+          <p class="hint">在词典笔小程序首页点「获取控制码」，把 6 位数字填到这里。</p>
+          <form id="pairForm" class="inline">
+            <input id="pairCode" inputmode="numeric" maxlength="6" placeholder="6 位控制码" />
+            <button class="primary" type="submit">绑定</button>
+          </form>
+          <p class="err hidden" id="pairError"></p>
+        </section>
+
+        <section class="card">
+          <h2>接入 AI 工具</h2>
+          <p class="hint">给 Claude / Cursor / 自研 Agent 用的 MCP 地址（在下面「访问令牌」里生成 Bearer 令牌）：</p>
+          <code class="copy" id="mcpUrl">-</code>
+          <button class="ghost small" data-copy="mcpUrl">复制</button>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>我的设备</h2>
+        <div id="devices" class="devices"></div>
+      </section>
+
+      <section class="card">
+        <h2>任务与输出</h2>
+        <div id="tasks" class="tasks"></div>
+      </section>
+
+      <div class="grid">
+        <section class="card">
+          <h2>访问令牌</h2>
+          <form id="tokenForm" class="inline">
+            <input id="tokenName" placeholder="令牌名称（如 claude-desktop）" maxlength="40" />
+            <button class="primary" type="submit">生成</button>
+          </form>
+          <div id="tokenList" class="tokens"></div>
+          <div id="tokenReveal" class="reveal hidden"></div>
+        </section>
+
+        <section class="card">
+          <h2>审计记录</h2>
+          <div id="audit" class="audit"></div>
+        </section>
+      </div>
+    </main>
+  </section>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

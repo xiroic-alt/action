@@ -1,0 +1,8 @@
+node_modules/
+ui/node_modules/
+ui/libs/*.so
+ui/*.amr
+out/
+data/
+*.log
+.DS_Store

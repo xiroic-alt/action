@@ -1,0 +1,28 @@
+[Unit]
+Description=PenAgent 词典笔远程执行后端
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=penagent
+Group=penagent
+WorkingDirectory=/opt/penagent/server
+EnvironmentFile=/etc/penagent.env
+ExecStart=/usr/bin/node src/main.js
+Restart=always
+RestartSec=2
+# --- 资源上限：这台机器还跑着别的服务，必须给死配额 ---
+CPUQuota=50%
+MemoryMax=256M
+MemoryHigh=192M
+TasksMax=64
+LimitNOFILE=4096
+# --- 权限收紧 ---
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/penagent
+[Install]
+WantedBy=multi-user.target

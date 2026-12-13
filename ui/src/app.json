@@ -1,0 +1,12 @@
+{
+  "pages": {
+    "index": "pages/index/index.vue",
+    "tasks": "pages/tasks/tasks.vue",
+    "settings": "pages/settings/settings.vue"
+  },
+  "options": { "style": {} },
+  "props": {
+    "supportUnInstall": true,
+    "addDesktop": { "melon_platform": true, "x3s_platform": true }
+  }
+}

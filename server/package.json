@@ -1,0 +1,12 @@
+{
+  "name": "penagent-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PenAgent 网页后端：远程控制码配对 + AI 驱动的设备 shell 执行网关",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node src/main.js",
+    "dev": "PENAGENT_LOG_LEVEL=debug node src/main.js"
+  }
+}
