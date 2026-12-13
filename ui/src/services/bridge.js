@@ -9,6 +9,9 @@
  * 注意导出的是【构造函数】（与 wifi-login 的 new Panet() 同理），方法在原型上。 */
 import { Penctl as PenctlCtor } from 'penctl'
 
+/* 服务器地址随包内置（native 侧也有同一份兜底），不需要也不应该让用户填 */
+const DEFAULT_BASE = 'https://pen.xiro.qzz.io'
+
 const Penctl = (function () {
   try {
     return typeof PenctlCtor === 'function' ? new PenctlCtor() : PenctlCtor
@@ -96,8 +99,7 @@ export function syncAuth() {
 
 /* ------------------------------ 绑定 ------------------------------ */
 
-/* 默认服务器：开箱即用，不再要求用户先手填地址（设置里仍可改） */
-export const DEFAULT_BASE_URL = 'https://pen.xiro.qzz.io'
+export const DEFAULT_BASE_URL = DEFAULT_BASE
 
 /** 启动流程：恢复本地凭据 → 没凭据就用内置地址注册一次 → 返回快照 */
 /* 这台固件只把 console.error 写进 YD_PEN_APP.log，排障日志一律走它 */
@@ -120,7 +122,7 @@ export async function init() {
   if (!snapshot.bound) {
     try {
       dbg('binding default baseUrl')
-      await saveBinding({ baseUrl: DEFAULT_BASE_URL })
+      await saveBinding({ baseUrl: DEFAULT_BASE })
       dbg('enroll start')
       const enrolled = await enroll()
       dbg('enroll done code=' + (enrolled && enrolled.code))

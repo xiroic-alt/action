@@ -822,6 +822,9 @@ struct Binding {
     long long autoUntil = 0;
 };
 
+/* 编译期内置的服务地址：JS 侧没传、或本地配置丢了，也能直接工作 */
+static const char *kDefaultBase = "https://pen.xiro.qzz.io";
+
 static std::string trimSlash(std::string s)
 {
     while (!s.empty() && s.back() == '/') s.pop_back();
@@ -1176,7 +1179,7 @@ public:
             std::string baseUrl = trimSlash(jsonStr(args, "baseUrl"));
             std::string name = jsonStr(args, "name");
             std::string dataDir = jsonStr(args, "dataDir");
-            if (baseUrl.empty()) throw std::runtime_error("baseUrl 不能为空");
+            if (Url.empty()) baseUrl = kDefaultBase;
             if (baseUrl.find("http://") != 0 && baseUrl.find("https://") != 0)
                 throw std::runtime_error("baseUrl 必须以 http(s):// 开头");
 
@@ -1206,7 +1209,7 @@ public:
             std::lock_guard<std::mutex> lock(gWorker.mu);
             gWorker.dataDir = dataDir;
             gWorker.binding = b;
-            if (!b.baseUrl.empty()) gWorker.baseUrl = b.baseUrl;
+            gWorker.baseUrl = b.baseUrl.empty() ? kDefaultBase : b.baseUrl;
             /* 授权窗口跟着设备走：App 重启/切后台回来，窗口还在（到期时间由服务器兜底校验） */
             gWorker.autoUntil.store(b.autoUntil > nowMs() ? b.autoUntil : 0);
             std::string j = "{";
@@ -1255,7 +1258,7 @@ public:
                 baseUrl = gWorker.baseUrl;
                 if (dataDir.empty()) dataDir = gWorker.dataDir;
             }
-            if (baseUrl.empty()) throw std::runtime_error("未配置服务器地址");
+            if (baseUrl.empty()) baseUrl = kDefaultBase;
             if (b.secret.empty()) b.secret = randomHex(16);
 
             std::string model = deviceModel();
