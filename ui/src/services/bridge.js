@@ -100,8 +100,9 @@ export function syncAuth() {
 export const DEFAULT_BASE_URL = 'https://pen.xiro.qzz.io'
 
 /** 启动流程：恢复本地凭据 → 没凭据就用内置地址注册一次 → 返回快照 */
+/* 这台固件只把 console.error 写进 YD_PEN_APP.log，排障日志一律走它 */
 function dbg(msg) {
-  try { console.log('[penagent] ' + msg) } catch (e) {}
+  try { console.error('[penagent] ' + msg) } catch (e) {}
 }
 
 export async function init() {

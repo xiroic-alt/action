@@ -120,6 +120,7 @@ export default {
         return
       }
       this.statusText = '正在连接…'
+      try {
       init()
         .then(() => binding())
         .then((info) => {
@@ -128,9 +129,13 @@ export default {
           else this.statusText = '登记失败：' + (info.error || '检查网络后点「联网登记」')
         })
         .catch((e) => {
-          try { console.log('[penagent] reload failed: ' + errText(e)) } catch (x) {}
+          try { console.error('[penagent] reload failed: ' + errText(e)) } catch (x) {}
           this.statusText = '连接失败：' + errText(e)
         })
+      } catch (e) {
+        try { console.error('[penagent] reload threw: ' + errText(e)) } catch (x) {}
+        this.statusText = '初始化异常：' + errText(e)
+      }
     },
 
     applyBinding(info) {
