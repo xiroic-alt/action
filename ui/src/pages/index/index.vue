@@ -4,6 +4,7 @@
       <text class="title">Agent</text>
       <text class="status" :style="{ color: statusColor }">{{ status }}</text>
       <text class="model">{{ modelLabel }}</text>
+      <text class="model">len={{ visibleText.length }}</text>
       <div class="spacer"></div>
       <div class="btn btnSmall" @click="openMore"><text class="btn-text">更多</text></div>
       <div class="btn btnSmall" @click="openSettings"><text class="btn-text">设置</text></div>
@@ -54,10 +55,8 @@
     </div>
 
     <div v-else class="body">
-      <scroller class="out" scroll-direction="vertical">
-        <text v-if="!visibleText" class="hint">{{ hint }}</text>
-        <text class="line">{{ visibleText }}</text>
-      </scroller>
+      <text class="hint">{{ hint }}</text>
+      <text class="line">{{ visibleText }}</text>
     </div>
 
     <div v-if="!panel" class="foot">
@@ -312,24 +311,24 @@ export default {
 </script>
 
 <style>
-.page { flex-direction: column; width: 960px; height: 266px; background-color: #101418; }
-.bar { flex-direction: row; align-items: center; height: 34px; padding-left: 12px; padding-right: 12px; }
+.page { width: 960px; height: 266px; background-color: #101418; position: relative; }
+.bar { position: absolute; left: 0; top: 0; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 12px; padding-right: 12px; }
 .title { color: #e8eaed; font-size: 16px; font-weight: bold; margin-right: 8px; }
 .status { font-size: 12px; margin-right: 8px; }
 .model { font-size: 12px; color: #7f8896; }
 .spacer { flex: 1; }
-.body { height: 186px; padding-left: 12px; padding-right: 12px; }
+.body { position: absolute; left: 12px; top: 36px; width: 936px; height: 176px; }
 .out { height: 186px; }
 .line { color: #dfe3e8; font-size: 14px; line-height: 20px; }
 .hint { color: #79808a; font-size: 14px; }
-.foot { flex-direction: row; align-items: center; height: 46px; padding-left: 10px; padding-right: 10px; }
+.foot { position: absolute; left: 0; top: 216px; width: 960px; flex-direction: row; align-items: center; height: 46px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }
 .btnSmall { height: 26px; padding-left: 10px; padding-right: 10px; }
 .btnPrimary { background-color: #2d5f4b; }
 .btnDanger { background-color: #5f2d2d; }
 .btn-text { color: #e8eaed; font-size: 13px; }
-.panel { height: 232px; padding-left: 12px; padding-right: 12px; }
+.panel { position: absolute; left: 12px; top: 36px; width: 936px; height: 176px; }
 .label { color: #9aa0a6; font-size: 12px; margin-top: 4px; }
 .field { height: 28px; background-color: #1c2128; color: #e8eaed; font-size: 13px; padding-left: 10px; margin-top: 2px; border-radius: 6px; }
 .row { flex-direction: row; align-items: center; margin-top: 6px; }
