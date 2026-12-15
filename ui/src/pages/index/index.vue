@@ -15,7 +15,7 @@
       <!-- 模型选择 -->
       <div v-if="panel === 'model'">
         <div class="row"><text class="label">选择模型</text><div class="btn btnSmall" @click="addModel"><text class="btn-text">添加</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
-        <text class="line" @click="pickModel('')">{{ cfg.model ? '' : '✓ ' }}默认（网关配置）</text>
+        <text class="line" @click="pickModel('')">{{ cfg.model ? '' : '✓ ' }}默认（{{ defaultModel || '网关配置' }}）</text>
         <text v-for="(m, i) in allModels" :key="i" class="line" @click="pickModel(m)">{{ cfg.model === m ? '✓ ' : '' }}{{ m }}</text>
       </div>
 
@@ -111,6 +111,7 @@ export default {
       cfg: { url: '', token: '', model: '', permission: 'auto', workspace: 'agent-ws', customModels: [] },
       cfgOk: false,
       models: [],
+      defaultModel: '',
       permissions: ['auto', 'accept-edits', 'plan', 'ask'],
       workspaces: [],
       tasks: [],
@@ -140,8 +141,10 @@ export default {
       return this.status.indexOf('失败') === 0 ? '#f28b82' : '#81c995'
     },
     modelLabel() {
-      if (!this.cfg.model) return '默认模型'
-      return this.cfg.model.length > 22 ? this.cfg.model.slice(-22) : this.cfg.model
+      const name = this.cfg.model || this.defaultModel || ''
+      if (!name) return '未取到默认模型'
+      const tail = name.length > 22 ? name.slice(-22) : name
+      return this.cfg.model ? tail : ('默认·' + tail)
     },
     allModels() {
       const list = this.models.slice()
@@ -174,6 +177,7 @@ export default {
       try {
         const data = await listModels(this.cfg)
         this.models = (data.models || []).slice(0, 20)
+        this.defaultModel = data.defaultModel || ''
       } catch (e) { this.models = [] }
     },
     async resumeRunning() {
