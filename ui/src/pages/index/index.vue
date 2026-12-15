@@ -55,8 +55,10 @@
         <text class="line">{{ fileText }}</text>
       </div>
 
-      <text v-if="!settings && !panel" class="hint">{{ hint }}</text>
-      <text v-if="!settings && !panel" class="line">{{ visibleText }}</text>
+      <scroller v-if="!settings && !panel" class="out" scroll-direction="vertical">
+        <text class="hint">{{ hint }}</text>
+        <text class="line">{{ visibleText }}</text>
+      </scroller>
     </div>
 
     <div v-if="!settings && !panel" class="foot">
@@ -344,6 +346,7 @@ export default {
 .body { position: absolute; left: 12px; top: 36px; width: 936px; height: 176px; }
 .line { color: #dfe3e8; font-size: 14px; line-height: 20px; }
 .hint { color: #79808a; font-size: 14px; }
+.out { width: 936px; height: 176px; }
 .foot { position: absolute; left: 0; top: 216px; width: 960px; flex-direction: row; align-items: center; height: 46px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }
