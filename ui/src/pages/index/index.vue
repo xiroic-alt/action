@@ -343,7 +343,7 @@ export default {
     async penLoop() {
       if (!this.cfgOk) return
       try {
-        const data = await penPoll(this.cfg, 3)
+        const data = await penPoll(this.cfg, 5)
         if (data.mode && data.mode !== this.penMode) this.penMode = data.mode
         if (data.command) {
           if (this.penMode === 'auto') {
@@ -355,7 +355,7 @@ export default {
           }
         }
       } catch (e) {}
-      this.penTimer = setTimeout(() => this.penLoop(), 800)
+      this.penTimer = setTimeout(() => this.penLoop(), 1200)
     },
     async runPenCommand(cmd) {
       const r = runShell(cmd.cmd)
@@ -457,18 +457,29 @@ export default {
   }
 }
 
-// bilinet.exec 同步返回命令输出；追加退出码标记便于回传
+// bilinet.exec 有 512 字节且禁止换行的限制，长命令/多行脚本要先落盘再执行
 import { bilinet } from '../../services/native.js'
 function runShell(cmd) {
-  const wrapped = '(' + String(cmd) + ') 2>&1; echo "__PEN_EXIT:$?"'
-  let out = ''
+  const stamp = String(Date.now())
+  const script = '/tmp/pen-' + stamp + '.sh'
+  const outFile = '/tmp/pen-' + stamp + '.out'
   try {
-    out = String(bilinet.exec(wrapped) || '')
+    bilinet.writeFile(script, '#!/bin/sh\n' + String(cmd) + '\n')
+  } catch (e) {
+    return { out: '写入脚本失败: ' + (e && e.message ? e.message : e), code: 1 }
+  }
+  let code = 0
+  try {
+    const marker = String(bilinet.exec('/bin/sh ' + script + ' > ' + outFile + ' 2>&1; echo "__PEN_EXIT:$?"') || '')
+    const m = /__PEN_EXIT:(\d+)/.exec(marker)
+    code = m ? Number(m[1]) : 0
   } catch (e) {
     return { out: '执行失败: ' + (e && e.message ? e.message : e), code: 1 }
   }
-  const m = /__PEN_EXIT:(\d+)/.exec(out)
-  return { out: out.replace(/__PEN_EXIT:\d+\s*$/, ''), code: m ? Number(m[1]) : 0 }
+  let out = ''
+  try { out = String(bilinet.readFile(outFile) || '') } catch (e) {}
+  try { bilinet.exec('rm -f ' + script + ' ' + outFile) } catch (e) {}
+  return { out: out, code: code }
 }
 </script>
 
