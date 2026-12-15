@@ -11,10 +11,10 @@
 
     <div class="body">
       <div v-if="settings">
-        <text class="label">网关地址</text>
-        <input class="field" v-model="form.url" placeholder="http://IP:端口" />
-        <text class="label">访问令牌</text>
-        <input class="field" v-model="form.token" placeholder="Bearer token" />
+        <text class="label">网关地址（点按编辑）</text>
+        <div class="field" @click="editUrl"><text class="valText">{{ form.url || 'http://IP:端口' }}</text></div>
+        <text class="label">访问令牌（点按编辑）</text>
+        <div class="field" @click="editToken"><text class="valText">{{ form.token ? form.token.slice(0, 12) + '…' : 'Bearer token' }}</text></div>
         <div class="row">
           <div class="btn btnSmall" @click="cycleModel"><text class="btn-text">模型</text></div>
           <text class="val">{{ form.model || '默认' }}</text>
@@ -60,7 +60,7 @@
     </div>
 
     <div v-if="!settings && !panel" class="foot">
-      <input class="input" v-model="task" placeholder="输入任务…" @confirm="send" />
+      <div class="input" @click="editTask"><text class="valText">{{ task || '点这里输入任务…' }}</text></div>
       <div v-if="busy" class="btn btnDanger" @click="stop"><text class="btn-text">停止</text></div>
       <div v-if="!busy" class="btn btnPrimary" @click="send"><text class="btn-text">发送</text></div>
     </div>
@@ -69,6 +69,7 @@
 
 <script>
 import { loadCfg, saveCfg } from '../../services/cfg.js'
+import { createIME } from '../../services/ime.js'
 import { startTask, pollTask, stopTask, listModels, listTasks, listWorkspace, readFile } from '../../services/agent.js'
 
 export default {
@@ -101,7 +102,8 @@ export default {
       wsEntries: [],
       filePath: '',
       fileText: '',
-      currentTaskLabel: ''
+      currentTaskLabel: '',
+      ime: null
     }
   },
   computed: {
@@ -121,6 +123,11 @@ export default {
     }
   },
   created() {
+    try {
+      this.ime = createIME()
+    } catch (e) {
+      this.ime = null
+    }
     this.cfg = loadCfg()
     this.cfgState = this.cfg && this.cfg.token ? 'ok' : 'empty'
     this.form.url = this.cfg.url
@@ -191,6 +198,32 @@ export default {
       const parts = this.wsPath.split('/').filter((x) => x)
       parts.pop()
       this.loadWorkspace(parts.join('/') || '.')
+    },
+    async editTask() {
+      if (!this.ime) {
+        this.status = '无输入法'
+        return
+      }
+      try {
+        const text = await this.ime.open({ text: this.task, placeholder: '输入任务', maxlength: 2000 })
+        if (text !== null && text !== undefined) this.task = text
+      } catch (e) {
+        this.status = '输入失败'
+      }
+    },
+    async editUrl() {
+      if (!this.ime) return
+      try {
+        const text = await this.ime.open({ text: this.form.url, placeholder: '网关地址', maxlength: 200 })
+        if (text !== null && text !== undefined) this.form.url = text
+      } catch (e) {}
+    },
+    async editToken() {
+      if (!this.ime) return
+      try {
+        const text = await this.ime.open({ text: '', placeholder: '粘贴或输入令牌', maxlength: 200 })
+        if (text !== null && text !== undefined && text) this.form.token = text
+      } catch (e) {}
     },
     openSettings() {
       this.form.url = this.cfg.url
@@ -322,4 +355,5 @@ export default {
 .field { height: 28px; background-color: #1c2128; color: #e8eaed; font-size: 13px; padding-left: 10px; margin-top: 2px; border-radius: 6px; }
 .row { flex-direction: row; align-items: center; margin-top: 6px; }
 .val { color: #c7cdd6; font-size: 12px; margin-left: 6px; margin-right: 10px; }
+.valText { color: #e8eaed; font-size: 13px; }
 </style>
