@@ -111,6 +111,15 @@ export default {
       return this.status.indexOf('失败') === 0 ? '#f28b82' : '#81c995'
     }
   },
+  onShow() {
+    // 每次页面显示都重读配置；cfg 里带 smoke 且还没跑过时自动发一条
+    this.cfg = loadCfg()
+    this.cfgState = this.cfg && this.cfg.token ? 'ok' : 'empty'
+    if (this.cfg.smoke && !this.busy && !this.visibleText) {
+      this.task = String(this.cfg.smoke)
+      setTimeout(() => this.send(), 800)
+    }
+  },
   created() {
     this.cfg = loadCfg()
     this.cfgState = this.cfg && this.cfg.token ? 'ok' : 'empty'
