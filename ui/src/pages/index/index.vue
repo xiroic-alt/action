@@ -130,6 +130,7 @@ export default {
       ime: null,
       penMode: 'off',
       penTimer: null,
+      awakeTimer: null,
       pendingCmd: '',
       pendingId: ''
     }
@@ -172,6 +173,13 @@ export default {
       this.refreshModels()
       this.resumeRunning()
       this.startPenPoll()
+      this.startKeepAwake()
+    },
+    startKeepAwake() {
+      if (this.awakeTimer) clearInterval(this.awakeTimer)
+      const tick = () => { try { bilinet.exec('/bin/hal-screen keep') } catch (e) {} }
+      tick()
+      this.awakeTimer = setInterval(tick, 20000)
     },
     async refreshModels() {
       try {
@@ -350,15 +358,8 @@ export default {
       this.penTimer = setTimeout(() => this.penLoop(), 800)
     },
     async runPenCommand(cmd) {
-      let out = ''
-      let code = 0
-      try {
-        out = String(await bilinetExec(cmd.cmd)).slice(0, 60000)
-      } catch (e) {
-        out = '执行失败: ' + (e && e.message ? e.message : e)
-        code = 1
-      }
-      try { await penResult(this.cfg, cmd.id, out, code) } catch (e) {}
+      const r = runShell(cmd.cmd)
+      try { await penResult(this.cfg, cmd.id, r.out.slice(0, 60000), r.code) } catch (e) {}
     },
     async approveCmd() {
       const id = this.pendingId
@@ -456,12 +457,18 @@ export default {
   }
 }
 
-// bilinet.exec 在本工程里是同步返回输出的；单独包一层便于替换
+// bilinet.exec 同步返回命令输出；追加退出码标记便于回传
 import { bilinet } from '../../services/native.js'
-function bilinetExec(cmd) {
-  const wrapped = String(cmd) + '\n__EXIT=$?\necho "__PEN_EXIT:$__EXIT"'
-  const out = bilinet.exec(wrapped)
-  return out
+function runShell(cmd) {
+  const wrapped = '(' + String(cmd) + ') 2>&1; echo "__PEN_EXIT:$?"'
+  let out = ''
+  try {
+    out = String(bilinet.exec(wrapped) || '')
+  } catch (e) {
+    return { out: '执行失败: ' + (e && e.message ? e.message : e), code: 1 }
+  }
+  const m = /__PEN_EXIT:(\d+)/.exec(out)
+  return { out: out.replace(/__PEN_EXIT:\d+\s*$/, ''), code: m ? Number(m[1]) : 0 }
 }
 </script>
 
