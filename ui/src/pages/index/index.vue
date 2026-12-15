@@ -46,7 +46,7 @@
 
       <!-- 任务历史：显示发送内容 -->
       <div v-if="panel === 'tasks'">
-        <div class="row"><text class="label">历史记录（点开可续聊）</text><div class="btn btnSmall" @click="loadTasks"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <div class="row"><text class="label">历史记录（点开可续聊）</text><div class="btn btnSmall" @click="loadPenLog"><text class="btn-text">执行记录</text></div><div class="btn btnSmall" @click="doClearTasks"><text class="btn-text">清空</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
         <text v-for="(t, i) in tasks" :key="i" class="line" @click="openTask(t)">{{ clock(t.startedAt) }} · {{ t.status === 'running' ? '运行中' : (t.status === 'done' ? '完成' : '失败') }} · {{ t.task }}</text>
         <text v-if="!tasks.length" class="hint">暂无记录</text>
       </div>
@@ -60,6 +60,18 @@
           <text class="you">你：{{ detail.task }}</text>
           <text class="line">{{ detail.text || '（无回复）' }}</text>
           <text class="meta">{{ detail.model || '' }} · {{ detail.tokens || 0 }} tokens · {{ detail.workspace || '' }}</text>
+        </scroller>
+      </div>
+
+      <!-- 笔上执行记录 -->
+      <div v-if="panel === 'penlog'">
+        <div class="row"><text class="label">笔上执行记录</text><div class="btn btnSmall" @click="loadPenLog"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <scroller class="out" scroll-direction="vertical">
+          <div v-for="(h, i) in penLog" :key="i">
+            <text class="you">{{ clock(h.at) }} · $ {{ h.cmd }}</text>
+            <text class="line">{{ (h.out || '').slice(0, 200) }}</text>
+          </div>
+          <text v-if="!penLog.length" class="hint">暂无执行记录</text>
         </scroller>
       </div>
 
@@ -114,7 +126,7 @@ import { createIME } from '../../services/ime.js'
 import {
   startTask, pollTask, stopTask, listModels, listTasks,
   listWorkspaces, createWorkspace, listWorkspace, readFile,
-  setPenMode, penPoll, penResult
+  setPenMode, penPoll, penResult, penHistory, clearTasks
 } from '../../services/agent.js'
 
 export default {
@@ -146,6 +158,7 @@ export default {
       detail: {},
       lastTask: '',
       sessionLabel: '',
+      penLog: [],
       usage: '',
       currentTaskLabel: '',
       timer: null,
@@ -233,6 +246,18 @@ export default {
       this.loadWorkspaces()
     },
     openSettings() { this.panel = 'settings' },
+    async loadPenLog() {
+      try {
+        const data = await penHistory(this.cfg)
+        this.penLog = data.history || []
+        this.panel = 'penlog'
+      } catch (e) { this.status = '读取执行记录失败' }
+    },
+    async doClearTasks() {
+      await clearTasks(this.cfg)
+      this.tasks = []
+      this.status = '历史已清空'
+    },
     async loadTasks() {
       try {
         const data = await listTasks(this.cfg, this.cfg.workspace)

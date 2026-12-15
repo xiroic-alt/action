@@ -91,3 +91,16 @@ export async function penResult(cfg, id, out, code) {
     ['Content-Type: application/json', 'Authorization: Bearer ' + cfg.token])
   return JSON.parse(raw)
 }
+
+export async function penHistory(cfg) {
+  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/pen/history', 15,
+    ['Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}
+
+export async function clearTasks(cfg) {
+  try {
+    await bilinet.exec('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/tasks' + "'" +
+      ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
+  } catch (e) {}
+}
