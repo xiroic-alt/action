@@ -44,11 +44,23 @@
         </div>
       </div>
 
-      <!-- 任务历史 -->
+      <!-- 任务历史：显示发送内容 -->
       <div v-if="panel === 'tasks'">
-        <div class="row"><text class="label">历史任务</text><div class="btn btnSmall" @click="loadTasks"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
-        <text v-for="(t, i) in tasks" :key="i" class="line" @click="showTask(t)">{{ t.status === 'running' ? '▶ ' : '' }}{{ t.status }} · {{ t.task }}</text>
-        <text v-if="!tasks.length" class="hint">暂无任务</text>
+        <div class="row"><text class="label">历史记录（点开可续聊）</text><div class="btn btnSmall" @click="loadTasks"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <text v-for="(t, i) in tasks" :key="i" class="line" @click="openTask(t)">{{ clock(t.startedAt) }} · {{ t.status === 'running' ? '运行中' : (t.status === 'done' ? '完成' : '失败') }} · {{ t.task }}</text>
+        <text v-if="!tasks.length" class="hint">暂无记录</text>
+      </div>
+
+      <!-- 单条记录详情：完整问答 + 续聊 -->
+      <div v-if="panel === 'detail'">
+        <div class="row"><text class="label">{{ clock(detail.startedAt) }} · {{ detail.status }}</text><div class="spacer"></div>
+          <div class="btn btnSmall btnPrimary" @click="continueTask"><text class="btn-text">继续这条</text></div>
+          <div class="btn btnSmall" @click="panel = 'tasks'"><text class="btn-text">返回</text></div></div>
+        <scroller class="out" scroll-direction="vertical">
+          <text class="you">你：{{ detail.task }}</text>
+          <text class="line">{{ detail.text || '（无回复）' }}</text>
+          <text class="meta">{{ detail.model || '' }} · {{ detail.tokens || 0 }} tokens · {{ detail.workspace || '' }}</text>
+        </scroller>
       </div>
 
       <!-- 工作区 -->
@@ -77,14 +89,20 @@
 
       <!-- 主输出 -->
       <scroller v-if="!panel" class="out" scroll-direction="vertical">
-        <text class="hint">{{ hint }}</text>
-        <text class="line">{{ visibleText }}</text>
+        <text v-if="!history.length" class="hint">{{ hint }}</text>
+        <div v-for="(m, i) in history" :key="i">
+          <text v-if="m.role === 'user'" class="you">你：{{ m.text }}</text>
+          <text v-else class="line">{{ m.text }}</text>
+        </div>
+        <text v-if="sessionLabel" class="meta">{{ sessionLabel }}</text>
       </scroller>
     </div>
 
     <div v-if="!panel" class="foot">
       <div class="input" @click="editTask"><text class="valText">{{ task || '点这里输入任务…' }}</text></div>
       <div v-if="busy" class="btn btnDanger" @click="stop"><text class="btn-text">停止</text></div>
+      <div v-if="!busy && lastTask" class="btn btnSmall" @click="retry"><text class="btn-text">重试</text></div>
+      <div v-if="!busy" class="btn btnSmall" @click="newSession"><text class="btn-text">新会话</text></div>
       <div v-if="!busy" class="btn btnPrimary" @click="send"><text class="btn-text">发送</text></div>
     </div>
   </div>
@@ -124,6 +142,10 @@ export default {
       tools: [],
       answer: '',
       visibleText: '',
+      history: [],
+      detail: {},
+      lastTask: '',
+      sessionLabel: '',
       usage: '',
       currentTaskLabel: '',
       timer: null,
@@ -198,7 +220,9 @@ export default {
           this.currentTaskLabel = running.task
           this.busy = true
           this.status = '云端运行中'
-          this.setText('▶ ' + running.task)
+          this.streaming = false
+          this.pushMsg('user', running.task)
+          this.setText()
           this.poll()
         }
       } catch (e) {}
@@ -221,16 +245,54 @@ export default {
         this.workspaces = data.workspaces || []
       } catch (e) {}
     },
-    showTask(t) {
-      this.panel = ''
-      this.answer = t.text || ''
-      this.setText('任务 ' + t.id + '（' + t.status + '）')
+    clock(ms) {
+      if (!ms) return ''
+      const d = new Date(Number(ms))
+      const p2 = (n) => (n < 10 ? '0' + n : '' + n)
+      return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes())
+    },
+    openTask(t) {
+      this.detail = t
+      this.panel = 'detail'
       if (t.status === 'running' && !this.busy) {
         this.taskId = t.id
         this.currentTaskLabel = t.task
         this.busy = true
         this.poll()
       }
+    },
+    continueTask() {
+      const d = this.detail || {}
+      if (d.sessionId) {
+        this.cfg.lastSession = d.sessionId
+        this.persist()
+        this.history = []
+        if (d.task) this.pushMsg('user', d.task)
+        if (d.text) this.pushMsg('agent', d.text)
+        this.sessionLabel = '已续接会话 ' + String(d.sessionId).slice(0, 8)
+        this.status = '已续接'
+      } else {
+        this.status = '该记录没有会话号'
+      }
+      this.panel = ''
+    },
+    newSession() {
+      this.cfg.lastSession = ''
+      this.persist()
+      this.history = []
+      this.sessionLabel = '新会话'
+      this.answer = ''
+      this.visibleText = ''
+      this.status = '新会话'
+    },
+    retry() {
+      if (!this.lastTask) return
+      this.task = this.lastTask
+      this.send()
+    },
+    pushMsg(role, text) {
+      this.history.push({ role: role, text: String(text || '') })
+      if (this.history.length > 40) this.history.splice(0, this.history.length - 40)
     },
     pickModel(m) {
       this.cfg.model = m
@@ -384,11 +446,17 @@ export default {
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/`([^`]+)`/g, '$1')
     },
-    setText(prefix) {
-      const head = prefix ? prefix + '\n' : ''
-      const tools = this.tools.length ? '工具：' + this.tools.join(', ') + '\n\n' : ''
-      const usage = this.usage ? '\n\n' + this.usage : ''
-      this.visibleText = head + tools + this.plain(this.answer) + usage
+    setText() {
+      // 会话记录：最后一条 agent 消息跟着流式正文更新
+      const body = this.plain(this.answer) + (this.usage ? '\n\n' + this.usage : '')
+      const tools = this.tools.length ? '\n工具：' + this.tools.join(', ') : ''
+      if (this.history.length && this.history[this.history.length - 1].role === 'agent' && this.streaming) {
+        this.history[this.history.length - 1].text = body + tools
+      } else {
+        this.history.push({ role: 'agent', text: body + tools })
+        this.streaming = true
+      }
+      this.visibleText = body
     },
     send() {
       const task = String(this.task || '').trim()
@@ -401,7 +469,10 @@ export default {
       this.seq = 0
       this.usage = ''
       this.currentTaskLabel = task
-      this.setText('▶ ' + task)
+      this.lastTask = task
+      this.streaming = false
+      this.pushMsg('user', task)
+      this.setText()
       startTask(this.cfg, {
         task: task,
         model: this.cfg.model || '',
@@ -427,7 +498,7 @@ export default {
           if (st.tools && st.tools.length) this.tools = st.tools
           if (st.text !== this.answer) {
             this.answer = st.text || ''
-            this.setText('▶ ' + this.currentTaskLabel)
+            this.setText()
           }
           if (st.sessionId && st.sessionId !== this.cfg.lastSession) {
             this.cfg.lastSession = st.sessionId
@@ -436,7 +507,8 @@ export default {
             this.busy = false
             this.status = st.status === 'done' ? '完成' : ('失败：' + st.exitCode)
             if (st.meta && st.meta.output_tokens) this.usage = st.meta.output_tokens + ' tokens'
-            this.setText('▶ ' + this.currentTaskLabel)
+            this.setText()
+            this.streaming = false
             this.persist()
             return
           }
@@ -495,6 +567,8 @@ function runShell(cmd) {
 .out { width: 940px; height: 186px; }
 .line { color: #dfe3e8; font-size: 14px; line-height: 19px; }
 .hint { color: #79808a; font-size: 13px; }
+.you { color: #8ab4f8; font-size: 13px; line-height: 19px; margin-top: 2px; }
+.meta { color: #6b7280; font-size: 11px; margin-top: 4px; }
 .foot { position: absolute; left: 0; top: 220px; width: 960px; flex-direction: row; align-items: center; height: 44px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }
