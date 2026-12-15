@@ -1,7 +1,4 @@
-// CodeWhale 网关 v2：异步任务 + 轮询，做到边生成边显示
-// POST /v1/task  {task, model, permission, resume} -> {id}
-// GET  /v1/task?id=&from=  -> {status, text, tools, seq, events, exitCode, sessionId, meta}
-// DELETE /v1/task?id=      -> 结束任务
+// CodeWhale 网关 v4 客户端：异步任务 + 轮询 + 工作区
 import { bilinet } from './native.js'
 
 function headers(cfg) {
@@ -17,6 +14,7 @@ export async function startTask(cfg, params) {
     permission: params.permission || undefined,
     reasoning: params.reasoning || undefined,
     resume: params.resume || undefined,
+    workspace: params.workspace || undefined
   })
   const raw = await bilinet.httpPostAsync(cfg.url + '/v1/task', body, 30, headers(cfg))
   const data = JSON.parse(raw)
@@ -27,9 +25,7 @@ export async function startTask(cfg, params) {
 export async function pollTask(cfg, id, from) {
   const raw = await bilinet.httpGetAsync(
     cfg.url + '/v1/task?id=' + encodeURIComponent(id) + '&from=' + (from || 0),
-    20,
-    ['Authorization: Bearer ' + cfg.token]
-  )
+    20, ['Authorization: Bearer ' + cfg.token])
   return JSON.parse(raw)
 }
 
@@ -37,9 +33,7 @@ export async function stopTask(cfg, id) {
   try {
     await bilinet.exec('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/task?id=' + id + "'" +
       ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
-  } catch (e) {
-    // 忽略：网关侧也会在连接断开后回收
-  }
+  } catch (e) {}
 }
 
 export async function listModels(cfg) {
@@ -47,23 +41,53 @@ export async function listModels(cfg) {
   return JSON.parse(raw)
 }
 
-export async function listTasks(cfg) {
-  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/tasks', 15, ['Authorization: Bearer ' + cfg.token])
+export async function listTasks(cfg, ws) {
+  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/tasks' + (ws ? '?ws=' + encodeURIComponent(ws) : ''), 15,
+    ['Authorization: Bearer ' + cfg.token])
   return JSON.parse(raw)
 }
 
-export async function listWorkspace(cfg, rel) {
-  const raw = await bilinet.httpGetAsync(
-    cfg.url + '/v1/workspace?path=' + encodeURIComponent(rel || '.'),
-    15, ['Authorization: Bearer ' + cfg.token]
-  )
+export async function listWorkspaces(cfg) {
+  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/workspaces', 15, ['Authorization: Bearer ' + cfg.token])
   return JSON.parse(raw)
 }
 
-export async function readFile(cfg, rel) {
+export async function createWorkspace(cfg, name) {
+  const raw = await bilinet.httpPostAsync(cfg.url + '/v1/workspaces', JSON.stringify({ name: name }), 15,
+    headers(cfg))
+  return JSON.parse(raw)
+}
+
+export async function listWorkspace(cfg, ws, rel) {
   const raw = await bilinet.httpGetAsync(
-    cfg.url + '/v1/file?path=' + encodeURIComponent(rel),
-    15, ['Authorization: Bearer ' + cfg.token]
-  )
+    cfg.url + '/v1/workspace?ws=' + encodeURIComponent(ws || '') + '&path=' + encodeURIComponent(rel || '.'),
+    15, ['Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}
+
+export async function readFile(cfg, ws, rel) {
+  const raw = await bilinet.httpGetAsync(
+    cfg.url + '/v1/file?ws=' + encodeURIComponent(ws || '') + '&path=' + encodeURIComponent(rel),
+    15, ['Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}
+
+// ---- 笔端执行 ----
+export async function setPenMode(cfg, mode) {
+  const raw = await bilinet.httpPostAsync(cfg.url + '/v1/pen/state', JSON.stringify({ mode: mode }), 15,
+    ['Content-Type: application/json', 'Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}
+
+export async function penPoll(cfg, wait) {
+  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/pen/poll?wait=' + (wait || 0), 20,
+    ['Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}
+
+export async function penResult(cfg, id, out, code) {
+  const raw = await bilinet.httpPostAsync(cfg.url + '/v1/pen/result',
+    JSON.stringify({ id: id, out: String(out || '').slice(0, 60000), code: code || 0 }), 20,
+    ['Content-Type: application/json', 'Authorization: Bearer ' + cfg.token])
   return JSON.parse(raw)
 }

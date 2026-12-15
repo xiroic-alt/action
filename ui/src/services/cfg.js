@@ -1,5 +1,4 @@
 // Agent 客户端配置：/userdisk/agent/cfg.json
-// 只用 bilinet 的 readFile/writeFile（系统 fs JSAPI 没有写入接口）。
 import { bilinet } from './native.js'
 
 const DIR = '/userdisk/agent'
@@ -9,8 +8,10 @@ export const DEFAULTS = {
   token: '',
   model: '',
   permission: 'auto',
+  workspace: 'agent-ws',
+  customModels: [],
   lastSession: '',
-  timeout: 600,
+  timeout: 600
 }
 
 export function loadCfg() {
@@ -29,8 +30,10 @@ export function saveCfg(cfg) {
     token: String(cfg.token || '').trim(),
     model: String(cfg.model || '').trim(),
     permission: String(cfg.permission || 'auto').trim(),
+    workspace: String(cfg.workspace || 'agent-ws').trim(),
+    customModels: Array.isArray(cfg.customModels) ? cfg.customModels.slice(0, 30) : [],
     lastSession: String(cfg.lastSession || '').trim(),
-    timeout: Number(cfg.timeout) || DEFAULTS.timeout,
+    timeout: Number(cfg.timeout) || DEFAULTS.timeout
   }
   try {
     bilinet.mkdirs(DIR)

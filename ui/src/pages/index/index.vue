@@ -3,65 +3,86 @@
     <div class="bar">
       <text class="title">Agent</text>
       <text class="status" :style="{ color: statusColor }">{{ status }}</text>
-      <text class="model">cfg={{ cfgState }} len={{ visibleText.length }}</text>
+      <div class="chip" @click="panel = 'model'"><text class="chipText">{{ modelLabel }}</text></div>
+      <div class="chip" @click="panel = 'permission'"><text class="chipText">{{ cfg.permission }}</text></div>
+      <div class="chip" @click="panel = 'pen'"><text class="chipText">笔:{{ penLabel }}</text></div>
       <div class="spacer"></div>
       <div class="btn btnSmall" @click="openMore"><text class="btn-text">更多</text></div>
       <div class="btn btnSmall" @click="openSettings"><text class="btn-text">设置</text></div>
     </div>
 
     <div class="body">
-      <div v-if="settings">
-        <text class="label">网关地址（点按编辑）</text>
-        <div class="field" @click="editUrl"><text class="valText">{{ form.url || 'http://IP:端口' }}</text></div>
-        <text class="label">访问令牌（点按编辑）</text>
-        <div class="field" @click="editToken"><text class="valText">{{ form.token ? form.token.slice(0, 12) + '…' : 'Bearer token' }}</text></div>
+      <!-- 模型选择 -->
+      <div v-if="panel === 'model'">
+        <div class="row"><text class="label">选择模型</text><div class="btn btnSmall" @click="addModel"><text class="btn-text">添加</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <text class="line" @click="pickModel('')">{{ cfg.model ? '' : '✓ ' }}默认（网关配置）</text>
+        <text v-for="(m, i) in allModels" :key="i" class="line" @click="pickModel(m)">{{ cfg.model === m ? '✓ ' : '' }}{{ m }}</text>
+      </div>
+
+      <!-- 权限模式 -->
+      <div v-if="panel === 'permission'">
+        <div class="row"><text class="label">Agent 权限模式</text><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <text v-for="(pm, i) in permissions" :key="i" class="line" @click="pickPermission(pm)">{{ cfg.permission === pm ? '✓ ' : '' }}{{ pm }}{{ pm === 'plan' ? '（只读计划）' : '' }}{{ pm === 'accept-edits' ? '（自动接受编辑）' : '' }}</text>
+      </div>
+
+      <!-- 笔端执行授权 -->
+      <div v-if="panel === 'pen'">
+        <div class="row"><text class="label">笔上执行权限</text><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <text class="line" @click="pickPen('off')">{{ penMode === 'off' ? '✓ ' : '' }}关闭（Agent 不能在笔上执行）</text>
+        <text class="line" @click="pickPen('auto')">{{ penMode === 'auto' ? '✓ ' : '' }}自动执行</text>
+        <text class="line" @click="pickPen('review')">{{ penMode === 'review' ? '✓ ' : '' }}审核（每条确认）</text>
+        <text class="hint">命令以 root 运行，请只在你信任的任务里开启。</text>
+      </div>
+
+      <!-- 待审核命令 -->
+      <div v-if="panel === 'review'">
+        <text class="label">笔上待执行命令</text>
+        <text class="line">{{ pendingCmd }}</text>
         <div class="row">
-          <div class="btn btnSmall" @click="cycleModel"><text class="btn-text">模型</text></div>
-          <text class="val">{{ form.model || '默认' }}</text>
-          <div class="btn btnSmall" @click="cyclePermission"><text class="btn-text">权限</text></div>
-          <text class="val">{{ form.permission }}</text>
-        </div>
-        <div class="row">
-          <div class="btn btnSmall" @click="applySettings"><text class="btn-text">保存</text></div>
-          <div class="btn btnSmall" @click="settings = false"><text class="btn-text">返回</text></div>
-          <div class="btn btnSmall" @click="loadWorkspace('')"><text class="btn-text">工作区</text></div>
+          <div class="btn btnPrimary" @click="approveCmd"><text class="btn-text">允许</text></div>
+          <div class="btn btnDanger" @click="rejectCmd"><text class="btn-text">拒绝</text></div>
         </div>
       </div>
 
+      <!-- 任务历史 -->
       <div v-if="panel === 'tasks'">
-        <div class="row">
-          <text class="label">最近任务</text>
-          <div class="btn btnSmall" @click="loadTasks"><text class="btn-text">刷新</text></div>
-          <div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div>
-        </div>
-        <text v-for="(t, i) in tasks" :key="i" class="line" @click="showTask(t)">{{ t.status }} · {{ t.task }}</text>
+        <div class="row"><text class="label">历史任务</text><div class="btn btnSmall" @click="loadTasks"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <text v-for="(t, i) in tasks" :key="i" class="line" @click="showTask(t)">{{ t.status === 'running' ? '▶ ' : '' }}{{ t.status }} · {{ t.task }}</text>
         <text v-if="!tasks.length" class="hint">暂无任务</text>
       </div>
 
+      <!-- 工作区 -->
+      <div v-if="panel === 'workspaces'">
+        <div class="row"><text class="label">工作区</text><div class="btn btnSmall" @click="addWorkspace"><text class="btn-text">新建</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <text v-for="(w, i) in workspaces" :key="i" class="line" @click="pickWorkspace(w)">{{ cfg.workspace === w.name ? '✓ ' : '' }}{{ w.name }}（{{ w.files }} 项）</text>
+      </div>
+
+      <!-- 工作区文件 -->
       <div v-if="panel === 'files'">
-        <div class="row">
-          <text class="label">工作区 /{{ wsPath }}</text>
-          <div class="btn btnSmall" @click="wsUp"><text class="btn-text">上级</text></div>
-          <div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div>
-        </div>
+        <div class="row"><text class="label">/{{ cfg.workspace }}/{{ wsPath }}</text><div class="btn btnSmall" @click="wsUp"><text class="btn-text">上级</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
         <text v-for="(e, i) in wsEntries" :key="i" class="line" @click="openEntry(e)">{{ e.dir ? '[目录] ' : '' }}{{ e.name }}{{ e.dir ? '' : ' ' + e.size + 'B' }}</text>
       </div>
 
       <div v-if="panel === 'file'">
-        <div class="row">
-          <text class="label">{{ filePath }}</text>
-          <div class="btn btnSmall" @click="panel = 'files'"><text class="btn-text">返回</text></div>
-        </div>
-        <text class="line">{{ fileText }}</text>
+        <div class="row"><text class="label">{{ filePath }}</text><div class="btn btnSmall" @click="panel = 'files'"><text class="btn-text">返回</text></div></div>
+        <scroller class="out" scroll-direction="vertical"><text class="line">{{ fileText }}</text></scroller>
       </div>
 
-      <scroller v-if="!settings && !panel" class="out" scroll-direction="vertical">
+      <!-- 设置 -->
+      <div v-if="panel === 'settings'">
+        <div class="row"><text class="label">网关</text><div class="btn btnSmall" @click="editUrl"><text class="btn-text">{{ form.url }}</text></div></div>
+        <div class="row"><text class="label">令牌</text><div class="btn btnSmall" @click="editToken"><text class="btn-text">{{ form.token ? form.token.slice(0, 10) + '…' : '未设置' }}</text></div></div>
+        <div class="row"><div class="btn btnPrimary" @click="applySettings"><text class="btn-text">保存</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+      </div>
+
+      <!-- 主输出 -->
+      <scroller v-if="!panel" class="out" scroll-direction="vertical">
         <text class="hint">{{ hint }}</text>
         <text class="line">{{ visibleText }}</text>
       </scroller>
     </div>
 
-    <div v-if="!settings && !panel" class="foot">
+    <div v-if="!panel" class="foot">
       <div class="input" @click="editTask"><text class="valText">{{ task || '点这里输入任务…' }}</text></div>
       <div v-if="busy" class="btn btnDanger" @click="stop"><text class="btn-text">停止</text></div>
       <div v-if="!busy" class="btn btnPrimary" @click="send"><text class="btn-text">发送</text></div>
@@ -72,40 +93,44 @@
 <script>
 import { loadCfg, saveCfg } from '../../services/cfg.js'
 import { createIME } from '../../services/ime.js'
-import { startTask, pollTask, stopTask, listModels, listTasks, listWorkspace, readFile } from '../../services/agent.js'
+import {
+  startTask, pollTask, stopTask, listModels, listTasks,
+  listWorkspaces, createWorkspace, listWorkspace, readFile,
+  setPenMode, penPoll, penResult
+} from '../../services/agent.js'
 
 export default {
   data() {
     return {
-      settings: false,
+      panel: '',
       busy: false,
       task: '',
       status: '就绪',
-      hint: '点右上角「设置」填网关与令牌，然后输入任务发送',
-      form: { url: '', token: '', model: '', permission: 'auto' },
-      cfg: { url: '', token: '', timeout: 600 },
-      cfgState: 'no',
+      hint: '点右上角「设置」填网关与令牌；顶部可切换模型、权限与笔上执行授权',
+      form: { url: '', token: '' },
+      cfg: { url: '', token: '', model: '', permission: 'auto', workspace: 'agent-ws', customModels: [] },
+      cfgOk: false,
       models: [],
-      modelIndex: -1,
       permissions: ['auto', 'accept-edits', 'plan', 'ask'],
-      permissionIndex: 0,
-      taskId: '',
-      seq: 0,
-      tools: [],
-      answer: '',
-      visibleText: '',
-      resume: '',
-      lastSession: '',
-      timer: null,
-      usage: '',
-      panel: '',
+      workspaces: [],
       tasks: [],
       wsPath: '',
       wsEntries: [],
       filePath: '',
       fileText: '',
+      taskId: '',
+      seq: 0,
+      tools: [],
+      answer: '',
+      visibleText: '',
+      usage: '',
       currentTaskLabel: '',
-      ime: null
+      timer: null,
+      ime: null,
+      penMode: 'off',
+      penTimer: null,
+      pendingCmd: '',
+      pendingId: ''
     }
   },
   computed: {
@@ -113,73 +138,131 @@ export default {
       if (this.busy) return '#8ab4f8'
       if (this.status === '就绪' || this.status === '已保存') return '#9aa0a6'
       return this.status.indexOf('失败') === 0 ? '#f28b82' : '#81c995'
-    }
-  },
-  onShow() {
-    // 每次页面显示都重读配置；cfg 里带 smoke 且还没跑过时自动发一条
-    this.cfg = loadCfg()
-    this.cfgState = this.cfg && this.cfg.token ? 'ok' : 'empty'
-    if (this.cfg.smoke && !this.busy && !this.visibleText) {
-      this.task = String(this.cfg.smoke)
-      setTimeout(() => this.send(), 800)
+    },
+    modelLabel() {
+      if (!this.cfg.model) return '默认模型'
+      return this.cfg.model.length > 22 ? this.cfg.model.slice(-22) : this.cfg.model
+    },
+    allModels() {
+      const list = this.models.slice()
+      ;(this.cfg.customModels || []).forEach((m) => { if (list.indexOf(m) < 0) list.push(m) })
+      return list
+    },
+    penLabel() {
+      return this.penMode === 'off' ? '关' : this.penMode === 'auto' ? '自动' : '审核'
     }
   },
   created() {
-    try {
-      this.ime = createIME()
-    } catch (e) {
-      this.ime = null
-    }
-    this.cfg = loadCfg()
-    this.cfgState = this.cfg && this.cfg.token ? 'ok' : 'empty'
-    this.form.url = this.cfg.url
-    this.form.token = this.cfg.token
-    this.form.model = this.cfg.model || ''
-    this.form.permission = this.cfg.permission || 'auto'
-    this.lastSession = this.cfg.lastSession || ''
-    if (!this.cfg.token) this.settings = true
-    this.refreshModels()
-    if (this.cfg.smoke) {
-      this.task = String(this.cfg.smoke)
-      setTimeout(() => this.send(), 1200)
-    }
+    try { this.ime = createIME() } catch (e) { this.ime = null }
+    this.reload()
+  },
+  onShow() {
+    this.reload()
   },
   methods: {
+    reload() {
+      this.cfg = loadCfg()
+      this.cfgOk = !!(this.cfg.token)
+      this.form.url = this.cfg.url
+      this.form.token = this.cfg.token
+      if (!this.cfgOk) this.panel = 'settings'
+      this.refreshModels()
+      this.resumeRunning()
+      this.startPenPoll()
+    },
     async refreshModels() {
       try {
         const data = await listModels(this.cfg)
-        this.models = (data.models || []).slice(0, 8)
-      } catch (e) {
-        this.models = []
-      }
+        this.models = (data.models || []).slice(0, 20)
+      } catch (e) { this.models = [] }
+    },
+    async resumeRunning() {
+      try {
+        const data = await listTasks(this.cfg, this.cfg.workspace)
+        this.tasks = (data.tasks || []).slice(0, 12)
+        const running = this.tasks.find((t) => t.status === 'running')
+        if (running && !this.busy) {
+          this.taskId = running.id
+          this.currentTaskLabel = running.task
+          this.busy = true
+          this.status = '云端运行中'
+          this.setText('▶ ' + running.task)
+          this.poll()
+        }
+      } catch (e) {}
     },
     openMore() {
       this.panel = 'tasks'
       this.loadTasks()
+      this.loadWorkspaces()
     },
+    openSettings() { this.panel = 'settings' },
     async loadTasks() {
       try {
-        const data = await listTasks(this.cfg)
+        const data = await listTasks(this.cfg, this.cfg.workspace)
         this.tasks = (data.tasks || []).slice(0, 12)
-      } catch (e) {
-        this.status = '任务列表失败'
-      }
+      } catch (e) { this.status = '任务列表失败' }
+    },
+    async loadWorkspaces() {
+      try {
+        const data = await listWorkspaces(this.cfg)
+        this.workspaces = data.workspaces || []
+      } catch (e) {}
     },
     showTask(t) {
-      this.task = t.task
       this.panel = ''
       this.answer = t.text || ''
       this.setText('任务 ' + t.id + '（' + t.status + '）')
+      if (t.status === 'running' && !this.busy) {
+        this.taskId = t.id
+        this.currentTaskLabel = t.task
+        this.busy = true
+        this.poll()
+      }
+    },
+    pickModel(m) {
+      this.cfg.model = m
+      this.persist()
+      this.panel = ''
+    },
+    pickPermission(pm) {
+      this.cfg.permission = pm
+      this.persist()
+      this.panel = ''
+    },
+    async addModel() {
+      if (!this.ime) return
+      const text = await this.ime.open({ text: '', placeholder: '模型 ID，如 deepseek-ai/deepseek-v4.1-flash', maxlength: 120 })
+      if (!text) return
+      const list = (this.cfg.customModels || []).slice()
+      if (list.indexOf(text) < 0) list.push(text)
+      this.cfg.customModels = list
+      this.cfg.model = text
+      this.persist()
+      this.panel = ''
+    },
+    pickWorkspace(w) {
+      this.cfg.workspace = w.name
+      this.persist()
+      this.panel = 'files'
+      this.loadWorkspace('')
+    },
+    async addWorkspace() {
+      if (!this.ime) return
+      const name = await this.ime.open({ text: '', placeholder: '新工作区名称（字母数字）', maxlength: 40 })
+      if (!name) return
+      try {
+        await createWorkspace(this.cfg, name)
+        await this.loadWorkspaces()
+      } catch (e) { this.status = '新建失败' }
     },
     async loadWorkspace(rel) {
       try {
-        const data = await listWorkspace(this.cfg, rel)
+        const data = await listWorkspace(this.cfg, this.cfg.workspace, rel)
         this.wsPath = data.path === '.' ? '' : (data.path || '')
         this.wsEntries = (data.entries || []).slice(0, 100)
         this.panel = 'files'
-      } catch (e) {
-        this.status = '读取工作区失败'
-      }
+      } catch (e) { this.status = '读取工作区失败' }
     },
     openEntry(e) {
       const rel = (this.wsPath ? this.wsPath + '/' : '') + e.name
@@ -188,74 +271,107 @@ export default {
     },
     async openFile(rel) {
       try {
-        const data = await readFile(this.cfg, rel)
+        const data = await readFile(this.cfg, this.cfg.workspace, rel)
         this.filePath = rel
         this.fileText = data.text || ''
         this.panel = 'file'
-      } catch (e) {
-        this.status = '读取文件失败'
-      }
+      } catch (e) { this.status = '读取文件失败' }
     },
     wsUp() {
       const parts = this.wsPath.split('/').filter((x) => x)
       parts.pop()
       this.loadWorkspace(parts.join('/') || '.')
     },
+    persist() {
+      const saved = saveCfg(this.cfg)
+      if (saved) { this.cfg = saved; this.status = '已保存' }
+      else this.status = '保存失败'
+    },
     async editTask() {
-      if (!this.ime) {
-        this.status = '无输入法'
-        return
-      }
+      if (!this.ime) { this.status = '无输入法'; return }
       try {
         const text = await this.ime.open({ text: this.task, placeholder: '输入任务', maxlength: 2000 })
         if (text !== null && text !== undefined) this.task = text
-      } catch (e) {
-        this.status = '输入失败'
-      }
+      } catch (e) { this.status = '输入失败' }
     },
     async editUrl() {
       if (!this.ime) return
-      try {
-        const text = await this.ime.open({ text: this.form.url, placeholder: '网关地址', maxlength: 200 })
-        if (text !== null && text !== undefined) this.form.url = text
-      } catch (e) {}
+      const text = await this.ime.open({ text: this.form.url, placeholder: '网关地址', maxlength: 200 })
+      if (text) this.form.url = text
     },
     async editToken() {
       if (!this.ime) return
-      try {
-        const text = await this.ime.open({ text: '', placeholder: '粘贴或输入令牌', maxlength: 200 })
-        if (text !== null && text !== undefined && text) this.form.token = text
-      } catch (e) {}
-    },
-    openSettings() {
-      this.form.url = this.cfg.url
-      this.form.token = this.cfg.token
-      this.form.model = this.cfg.model || ''
-      this.settings = true
-    },
-    cycleModel() {
-      if (!this.models.length) return
-      this.modelIndex = (this.modelIndex + 1) % (this.models.length + 1)
-      this.form.model = this.modelIndex === this.models.length ? '' : this.models[this.modelIndex]
-    },
-    cyclePermission() {
-      this.permissionIndex = (this.permissionIndex + 1) % this.permissions.length
-      this.form.permission = this.permissions[this.permissionIndex]
+      const text = await this.ime.open({ text: '', placeholder: '粘贴令牌', maxlength: 200 })
+      if (text) this.form.token = text
     },
     applySettings() {
-      const saved = saveCfg({
-        url: this.form.url, token: this.form.token, model: this.form.model,
-        permission: this.form.permission, timeout: this.cfg.timeout, lastSession: this.lastSession
-      })
-      if (!saved) {
-        this.status = '保存失败'
-        return
-      }
+      const saved = saveCfg({ url: this.form.url, token: this.form.token, model: this.cfg.model,
+        permission: this.cfg.permission, workspace: this.cfg.workspace,
+        customModels: this.cfg.customModels, lastSession: this.cfg.lastSession })
+      if (!saved) { this.status = '保存失败'; return }
       this.cfg = saved
-      this.cfgState = 'ok'
-      this.settings = false
+      this.cfgOk = true
+      this.panel = ''
       this.status = '已保存'
       this.refreshModels()
+    },
+    async pickPen(mode) {
+      try {
+        await setPenMode(this.cfg, mode)
+        this.penMode = mode
+        this.panel = ''
+        this.status = '笔执行：' + this.penLabel
+        this.startPenPoll()
+      } catch (e) { this.status = '设置失败' }
+    },
+    startPenPoll() {
+      if (this.penTimer) clearTimeout(this.penTimer)
+      this.penTimer = setTimeout(() => this.penLoop(), 1500)
+    },
+    async penLoop() {
+      if (!this.cfgOk) return
+      try {
+        const data = await penPoll(this.cfg, 3)
+        if (data.mode && data.mode !== this.penMode) this.penMode = data.mode
+        if (data.command) {
+          if (this.penMode === 'auto') {
+            await this.runPenCommand(data.command)
+          } else if (this.penMode === 'review') {
+            this.pendingId = data.command.id
+            this.pendingCmd = data.command.cmd
+            this.panel = 'review'
+          }
+        }
+      } catch (e) {}
+      this.penTimer = setTimeout(() => this.penLoop(), 800)
+    },
+    async runPenCommand(cmd) {
+      let out = ''
+      let code = 0
+      try {
+        out = String(await bilinetExec(cmd.cmd)).slice(0, 60000)
+      } catch (e) {
+        out = '执行失败: ' + (e && e.message ? e.message : e)
+        code = 1
+      }
+      try { await penResult(this.cfg, cmd.id, out, code) } catch (e) {}
+    },
+    async approveCmd() {
+      const id = this.pendingId
+      const cmd = this.pendingCmd
+      this.panel = ''
+      this.pendingId = ''
+      this.pendingCmd = ''
+      if (id) await this.runPenCommand({ id: id, cmd: cmd })
+    },
+    async rejectCmd() {
+      const id = this.pendingId
+      this.panel = ''
+      this.pendingId = ''
+      this.pendingCmd = ''
+      if (id) {
+        try { await penResult(this.cfg, id, '用户拒绝了该命令', 1) } catch (e) {}
+      }
     },
     plain(text) {
       return String(text || '')
@@ -285,7 +401,8 @@ export default {
         task: task,
         model: this.cfg.model || '',
         permission: this.cfg.permission || 'auto',
-        resume: this.resume && this.lastSession ? this.lastSession : ''
+        workspace: this.cfg.workspace || '',
+        resume: this.cfg.lastSession || ''
       }).then((id) => {
         this.taskId = id
         this.poll()
@@ -307,8 +424,7 @@ export default {
             this.answer = st.text || ''
             this.setText('▶ ' + this.currentTaskLabel)
           }
-          if (st.sessionId && st.sessionId !== this.lastSession) {
-            this.lastSession = st.sessionId
+          if (st.sessionId && st.sessionId !== this.cfg.lastSession) {
             this.cfg.lastSession = st.sessionId
           }
           if (st.status === 'done' || st.status === 'failed') {
@@ -316,6 +432,7 @@ export default {
             this.status = st.status === 'done' ? '完成' : ('失败：' + st.exitCode)
             if (st.meta && st.meta.output_tokens) this.usage = st.meta.output_tokens + ' tokens'
             this.setText('▶ ' + this.currentTaskLabel)
+            this.persist()
             return
           }
           this.poll()
@@ -334,20 +451,29 @@ export default {
     }
   }
 }
+
+// bilinet.exec 在本工程里是同步返回输出的；单独包一层便于替换
+import { bilinet } from '../../services/native.js'
+function bilinetExec(cmd) {
+  const wrapped = String(cmd) + '\n__EXIT=$?\necho "__PEN_EXIT:$__EXIT"'
+  const out = bilinet.exec(wrapped)
+  return out
+}
 </script>
 
 <style>
 .page { width: 960px; height: 266px; background-color: #101418; position: relative; }
-.bar { position: absolute; left: 0; top: 0; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 12px; padding-right: 12px; }
-.title { color: #e8eaed; font-size: 16px; font-weight: bold; margin-right: 8px; }
-.status { font-size: 12px; margin-right: 8px; }
-.model { font-size: 12px; color: #7f8896; }
+.bar { position: absolute; left: 0; top: 0; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 10px; padding-right: 10px; }
+.title { color: #e8eaed; font-size: 15px; font-weight: bold; margin-right: 8px; }
+.status { font-size: 12px; margin-right: 6px; }
+.chip { height: 22px; padding-left: 8px; padding-right: 8px; margin-right: 6px; border-radius: 11px; background-color: #1f242c; justify-content: center; align-items: center; }
+.chipText { color: #c7cdd6; font-size: 11px; }
 .spacer { flex: 1; }
-.body { position: absolute; left: 12px; top: 36px; width: 936px; height: 176px; }
-.line { color: #dfe3e8; font-size: 14px; line-height: 20px; }
-.hint { color: #79808a; font-size: 14px; }
-.out { width: 936px; height: 176px; }
-.foot { position: absolute; left: 0; top: 216px; width: 960px; flex-direction: row; align-items: center; height: 46px; padding-left: 10px; padding-right: 10px; }
+.body { position: absolute; left: 10px; top: 34px; width: 940px; height: 186px; }
+.out { width: 940px; height: 186px; }
+.line { color: #dfe3e8; font-size: 14px; line-height: 19px; }
+.hint { color: #79808a; font-size: 13px; }
+.foot { position: absolute; left: 0; top: 220px; width: 960px; flex-direction: row; align-items: center; height: 44px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }
 .btnSmall { height: 26px; padding-left: 10px; padding-right: 10px; }
