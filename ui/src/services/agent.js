@@ -119,3 +119,9 @@ export async function clearTasks(cfg) {
       ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
   } catch (e) {}
 }
+
+export async function listSessions(cfg) {
+  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/sessions', 15,
+    ['Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}

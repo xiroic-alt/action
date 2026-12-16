@@ -8,7 +8,7 @@
       <div class="chip" @click="cycleReasoning"><text class="chipText">思:{{ cfg.reasoning || 'auto' }}</text></div>
       <div class="chip" @click="panel = 'pen'"><text class="chipText">笔:{{ penLabel }}</text></div>
       <div class="spacer"></div>
-      <div class="btn btnSmall" @click="openMore"><text class="btn-text">更多</text></div>
+      <div class="btn btnSmall" @click="openMore"><text class="btn-text">会话</text></div>
       <div class="btn btnSmall" @click="openSettings"><text class="btn-text">设置</text></div>
     </div>
 
@@ -68,9 +68,9 @@
         <scroller class="out" scroll-direction="vertical">
           <text class="you">你：{{ detail.task }}</text>
           <div v-for="(m, i) in detail.timeline || []" :key="i">
-            <text v-if="m.kind === 'thinking'" class="think">{{ m.text }}</text>
-            <text v-else-if="m.kind === 'tool_use'" class="tool">⚙ {{ m.name }}  {{ m.input }}</text>
-            <text v-else-if="m.kind === 'tool_result'" class="toolout">{{ (m.out || '').slice(0, 400) }}</text>
+            <text v-if="m.kind === 'thinking'" class="think" @click="toggleDetail(i)">{{ m._open ? m.text : '💭 思考 ' + (m.text || '').length + ' 字（点开）' }}</text>
+            <text v-else-if="m.kind === 'tool_use'" class="tool" @click="toggleDetail(i)">{{ m._open ? '⚙ ' + m.name + '  ' + m.input : '⚙ ' + m.name + ' ' + firstLine(m.input) + ' ▸' }}</text>
+            <text v-else-if="m.kind === 'tool_result'" class="toolout" @click="toggleDetail(i)">{{ m._open ? m.out : '↳ ' + firstLine(m.out) + ' …' }}</text>
             <text v-else class="line">{{ m.text }}</text>
           </div>
           <text v-if="!(detail.timeline || []).length" class="line">{{ detail.text || '（无回复）' }}</text>
@@ -87,6 +87,15 @@
             <text class="line">{{ (h.out || '').slice(0, 200) }}</text>
           </div>
           <text v-if="!penLog.length" class="hint">暂无执行记录</text>
+        </scroller>
+      </div>
+
+      <!-- 会话列表 -->
+      <div v-if="panel === 'sessions'">
+        <div class="row"><text class="label">会话</text><div class="btn btnSmall" @click="loadSessions"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <scroller class="out" scroll-direction="vertical">
+          <text v-for="(s, i) in sessions" :key="i" class="line" @click="pickSession(s)">{{ clock(s.updatedAt) }} · {{ s.count }} 条 · {{ s.preview }}</text>
+          <text v-if="!sessions.length" class="hint">暂无会话</text>
         </scroller>
       </div>
 
@@ -119,9 +128,9 @@
         <text v-if="!timeline.length" class="hint">{{ hint }}</text>
         <div v-for="(m, i) in timeline" :key="i">
           <text v-if="m.kind === 'user'" class="you">你：{{ m.text }}</text>
-          <text v-else-if="m.kind === 'thinking'" class="think">{{ m.text }}</text>
-          <text v-else-if="m.kind === 'tool_use'" class="tool">⚙ {{ m.name }}  {{ m.input }}</text>
-          <text v-else-if="m.kind === 'tool_result'" class="toolout">{{ (m.out || '').slice(0, 500) }}</text>
+          <text v-else-if="m.kind === 'thinking'" class="think" @click="toggleItem(i, timeline)">{{ m._open ? m.text : '💭 思考 ' + (m.text || '').length + ' 字（点开）' }}</text>
+          <text v-else-if="m.kind === 'tool_use'" class="tool" @click="toggleItem(i, timeline)">{{ m._open ? '⚙ ' + m.name + '  ' + m.input : '⚙ ' + m.name + ' ' + firstLine(m.input) + ' ▸' }}</text>
+          <text v-else-if="m.kind === 'tool_result'" class="toolout" @click="toggleItem(i, timeline)">{{ m._open ? m.out : '↳ ' + firstLine(m.out) + ' …' }}</text>
           <text v-else class="line">{{ m.text }}</text>
         </div>
         <text v-if="sessionLabel" class="meta">{{ sessionLabel }}</text>
@@ -144,7 +153,7 @@ import { createIME } from '../../services/ime.js'
 import {
   startTask, pollTask, stopTask, listModels, listTasks,
   listWorkspaces, createWorkspace, listWorkspace, readFile,
-  setPenMode, penPoll, penResult, penHistory, clearTasks, archiveTask, deleteTask
+  setPenMode, penPoll, penResult, penHistory, clearTasks, archiveTask, deleteTask, listSessions
 } from '../../services/agent.js'
 
 export default {
@@ -177,6 +186,7 @@ export default {
       lastTask: '',
       sessionLabel: '',
       penLog: [],
+      sessions: [],
       timeline: [],
       taskFilter: '0',
       usage: '',
@@ -264,9 +274,22 @@ export default {
       } catch (e) {}
     },
     openMore() {
+      this.panel = 'sessions'
+      this.loadSessions()
+    },
+    async loadSessions() {
+      try {
+        const data = await listSessions(this.cfg)
+        this.sessions = data.sessions || []
+      } catch (e) { this.sessions = [] }
+    },
+    pickSession(s) {
+      if (s.sessionId) {
+        this.cfg.lastSession = s.sessionId
+        this.persist()
+      }
       this.panel = 'tasks'
       this.loadTasks()
-      this.loadWorkspaces()
     },
     openSettings() { this.panel = 'settings' },
     cycleReasoning() {
@@ -367,6 +390,22 @@ export default {
       if (!this.lastTask) return
       this.task = this.lastTask
       this.send()
+    },
+    firstLine(s) {
+      const t = String(s || '').replace(/\s+/g, ' ').trim()
+      return t.length > 60 ? t.slice(0, 60) : t
+    },
+    toggleItem(i, list) {
+      const m = list[i]
+      if (!m) return
+      list[i] = Object.assign({}, m, { _open: !m._open })
+    },
+    toggleDetail(i) {
+      const list = this.detail.timeline || []
+      const m = list[i]
+      if (!m) return
+      list[i] = Object.assign({}, m, { _open: !m._open })
+      this.detail = Object.assign({}, this.detail, { timeline: list })
     },
     pushMsg(role, text) {
       // 时间线：用户消息直接入列
