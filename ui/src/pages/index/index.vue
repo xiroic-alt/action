@@ -1,7 +1,7 @@
 <template>
   <div class="page">
     <div class="topline">
-      <text class="title">Agent</text>
+      <text class="title">Agent v{{ appVer }}</text>
       <text class="status" :style="{ color: statusColor }">{{ status }}</text>
     </div>
     <div class="bar">
@@ -172,6 +172,7 @@ import {
 export default {
   data() {
     return {
+      appVer: '0.6.7',
       panel: '',
       busy: false,
       task: '',
