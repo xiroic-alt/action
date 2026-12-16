@@ -724,6 +724,7 @@ function runShell(cmd) {
 .think { color: #9aa0a6; font-size: 12px; font-style: italic; line-height: 18px; }
 .tool { color: #f6c177; font-size: 12px; line-height: 18px; }
 .toolout { color: #7f8896; font-size: 12px; line-height: 17px; }
+.quick { height: 22px; justify-content: center; padding-left: 4px; padding-right: 4px; }
 .foot { position: absolute; left: 0; top: 212px; width: 960px; flex-direction: row; align-items: center; height: 44px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }
