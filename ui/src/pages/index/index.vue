@@ -131,7 +131,14 @@
 
       <!-- 主输出 -->
       <scroller v-if="!panel" class="out" scroll-direction="vertical">
-        <text v-if="!timeline.length" class="hint">{{ hint }}</text>
+        <div v-if="!timeline.length">
+          <text class="hint">{{ hint }}</text>
+          <div class="row">
+            <div class="btn btnSmall" @click="quick("列出工作区文件")"><text class="btn-text">列工作区</text></div>
+            <div class="btn btnSmall" @click="quick("用 penexec 查看笔的磁盘占用")"><text class="btn-text">笔磁盘</text></div>
+            <div class="btn btnSmall" @click="quick("读取 note.txt 并总结")"><text class="btn-text">读文件</text></div>
+          </div>
+        </div>
         <div v-for="(m, i) in timeline" :key="i">
           <text v-if="m.kind === 'user'" class="you">你：{{ m.text }}</text>
           <text v-else-if="m.kind === 'thinking'" class="think" @click="toggleItem(i, timeline)">{{ m._open ? m.text : '💭 思考 ' + (m.text || '').length + ' 字（点开）' }}</text>
@@ -316,6 +323,10 @@ export default {
       this.loadTasks()
     },
     openSettings() { this.panel = 'settings' },
+    quick(text) {
+      this.task = text
+      this.send()
+    },
     cycleReasoning() {
       const list = ['auto', 'off', 'low', 'medium', 'high', 'max']
       const i = list.indexOf(this.cfg.reasoning || 'auto')
