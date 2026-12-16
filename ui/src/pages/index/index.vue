@@ -259,7 +259,10 @@ export default {
     },
     startKeepAwake() {
       if (this.awakeTimer) clearInterval(this.awakeTimer)
-      const tick = () => { try { bilinet.exec('/bin/hal-screen keep') } catch (e) {} }
+      // 必须异步：同步 exec 遇到 hal-screen 偶发不返回会把 QuickJS 主线程永久冻死
+      const tick = () => {
+        try { bilinet.execAsync('/bin/timeout 3 /bin/hal-screen keep') } catch (e) {}
+      }
       tick()
       this.awakeTimer = setInterval(tick, 20000)
     },
@@ -578,7 +581,7 @@ export default {
       this.penTimer = setTimeout(() => this.penLoop(), 1200)
     },
     async runPenCommand(cmd) {
-      const r = runShell(cmd.cmd)
+      const r = await runShell(cmd.cmd)
       try { await penResult(this.cfg, cmd.id, r.out.slice(0, 60000), r.code) } catch (e) {}
     },
     async approveCmd() {
@@ -680,9 +683,9 @@ export default {
   }
 }
 
-// bilinet.exec 有 512 字节且禁止换行的限制，长命令/多行脚本要先落盘再执行
+// 同步 exec 会阻塞主线程，这里全部用异步 + 落盘结果
 import { bilinet } from '../../services/native.js'
-function runShell(cmd) {
+async function runShell(cmd) {
   const stamp = String(Date.now())
   const script = '/tmp/pen-' + stamp + '.sh'
   const outFile = '/tmp/pen-' + stamp + '.out'
@@ -691,17 +694,17 @@ function runShell(cmd) {
   } catch (e) {
     return { out: '写入脚本失败: ' + (e && e.message ? e.message : e), code: 1 }
   }
-  let code = 0
+  const codeFile = '/tmp/pen-' + stamp + '.code'
   try {
-    const marker = String(bilinet.exec('/bin/sh ' + script + ' > ' + outFile + ' 2>&1; echo "__PEN_EXIT:$?"') || '')
-    const m = /__PEN_EXIT:(\d+)/.exec(marker)
-    code = m ? Number(m[1]) : 0
+    await bilinet.execAsync('/bin/sh ' + script + ' > ' + outFile + ' 2>&1; echo $? > ' + codeFile)
   } catch (e) {
     return { out: '执行失败: ' + (e && e.message ? e.message : e), code: 1 }
   }
   let out = ''
+  let code = 0
   try { out = String(bilinet.readFile(outFile) || '') } catch (e) {}
-  try { bilinet.exec('rm -f ' + script + ' ' + outFile) } catch (e) {}
+  try { code = Number(String(bilinet.readFile(codeFile) || '0').trim()) || 0 } catch (e) {}
+  try { bilinet.execAsync('rm -f ' + script + ' ' + outFile + ' ' + codeFile) } catch (e) {}
   return { out: out, code: code }
 }
 </script>

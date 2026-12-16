@@ -31,7 +31,7 @@ export async function pollTask(cfg, id, from) {
 
 export async function stopTask(cfg, id) {
   try {
-    await bilinet.exec('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/task?id=' + id + "'" +
+    await bilinet.execAsync('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/task?id=' + id + "'" +
       ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
   } catch (e) {}
 }
@@ -56,7 +56,7 @@ export async function archiveTask(cfg, id, archived) {
 
 export async function deleteTask(cfg, id) {
   try {
-    await bilinet.exec('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/tasks/item?id=' + id + "'" +
+    await bilinet.execAsync('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/tasks/item?id=' + id + "'" +
       ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
   } catch (e) {}
   return { ok: true }
@@ -115,7 +115,7 @@ export async function penHistory(cfg) {
 
 export async function clearTasks(cfg) {
   try {
-    await bilinet.exec('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/tasks' + "'" +
+    await bilinet.execAsync('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/tasks' + "'" +
       ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
   } catch (e) {}
 }
