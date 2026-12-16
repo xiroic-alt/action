@@ -1,8 +1,10 @@
 <template>
   <div class="page">
-    <div class="bar">
+    <div class="topline">
       <text class="title">Agent</text>
       <text class="status" :style="{ color: statusColor }">{{ status }}</text>
+    </div>
+    <div class="bar">
       <div class="chip" @click="panel = 'model'"><text class="chipText">{{ modelLabel }}</text></div>
       <div class="chip" @click="panel = 'permission'"><text class="chipText">{{ cfg.permission }}</text></div>
       <div class="chip" @click="cycleReasoning"><text class="chipText">思:{{ cfg.reasoning || 'auto' }}</text></div>
@@ -244,6 +246,7 @@ export default {
       if (!this.cfgOk) this.panel = 'settings'
       this.refreshModels()
       this.resumeRunning()
+      this.restoreSession()
       this.startPenPoll()
       this.startKeepAwake()
     },
@@ -259,6 +262,23 @@ export default {
         this.models = (data.models || []).slice(0, 20)
         this.defaultModel = data.defaultModel || ''
       } catch (e) { this.models = [] }
+    },
+    async restoreSession() {
+      if (!this.cfgOk || !this.cfg.lastSession || this.timeline.length) return
+      try {
+        const data = await listTasks(this.cfg, 'all')
+        const mine = (data.tasks || [])
+          .filter((t) => t.sessionId && t.sessionId === this.cfg.lastSession)
+          .sort((a, b) => a.startedAt - b.startedAt)
+        if (!mine.length) return
+        const tl = []
+        mine.forEach((t) => {
+          tl.push({ kind: 'user', text: t.task })
+          ;(t.timeline || []).forEach((x) => tl.push(x))
+        })
+        this.timeline = tl
+        this.sessionLabel = '继续会话 ' + String(this.cfg.lastSession).slice(0, 8)
+      } catch (e) {}
     },
     async resumeRunning() {
       try {
@@ -677,14 +697,15 @@ function runShell(cmd) {
 
 <style>
 .page { width: 960px; height: 266px; background-color: #101418; position: relative; padding-top: 0; }
-.bar { position: absolute; left: 0; top: 26px; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 10px; padding-right: 10px; }
+.topline { position: absolute; left: 10px; top: 2px; width: 940px; flex-direction: row; align-items: center; height: 22px; }
+.bar { position: absolute; left: 0; top: 24px; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 10px; padding-right: 10px; }
 .title { color: #e8eaed; font-size: 15px; font-weight: bold; margin-right: 8px; }
 .status { font-size: 12px; margin-right: 6px; }
 .chip { height: 22px; padding-left: 8px; padding-right: 8px; margin-right: 6px; border-radius: 11px; background-color: #1f242c; justify-content: center; align-items: center; }
 .chipText { color: #c7cdd6; font-size: 11px; }
 .spacer { flex: 1; }
-.body { position: absolute; left: 10px; top: 58px; width: 940px; height: 150px; }
-.out { width: 940px; height: 150px; }
+.body { position: absolute; left: 10px; top: 56px; width: 940px; height: 152px; }
+.out { width: 940px; height: 152px; }
 .line { color: #dfe3e8; font-size: 14px; line-height: 19px; }
 .hint { color: #79808a; font-size: 13px; }
 .you { color: #8ab4f8; font-size: 13px; line-height: 19px; margin-top: 2px; }
