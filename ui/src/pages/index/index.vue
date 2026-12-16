@@ -5,6 +5,7 @@
       <text class="status" :style="{ color: statusColor }">{{ status }}</text>
       <div class="chip" @click="panel = 'model'"><text class="chipText">{{ modelLabel }}</text></div>
       <div class="chip" @click="panel = 'permission'"><text class="chipText">{{ cfg.permission }}</text></div>
+      <div class="chip" @click="cycleReasoning"><text class="chipText">思:{{ cfg.reasoning || 'auto' }}</text></div>
       <div class="chip" @click="panel = 'pen'"><text class="chipText">笔:{{ penLabel }}</text></div>
       <div class="spacer"></div>
       <div class="btn btnSmall" @click="openMore"><text class="btn-text">更多</text></div>
@@ -46,19 +47,33 @@
 
       <!-- 任务历史：显示发送内容 -->
       <div v-if="panel === 'tasks'">
-        <div class="row"><text class="label">历史记录（点开可续聊）</text><div class="btn btnSmall" @click="loadPenLog"><text class="btn-text">执行记录</text></div><div class="btn btnSmall" @click="doClearTasks"><text class="btn-text">清空</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
-        <text v-for="(t, i) in tasks" :key="i" class="line" @click="openTask(t)">{{ clock(t.startedAt) }} · {{ t.status === 'running' ? '运行中' : (t.status === 'done' ? '完成' : '失败') }} · {{ t.task }}</text>
-        <text v-if="!tasks.length" class="hint">暂无记录</text>
+        <div class="row"><text class="label">历史（{{ taskFilterLabel }}）</text>
+          <div class="btn btnSmall" @click="cycleFilter"><text class="btn-text">筛选</text></div>
+          <div class="btn btnSmall" @click="loadPenLog"><text class="btn-text">执行记录</text></div>
+          <div class="btn btnSmall" @click="loadTasks"><text class="btn-text">刷新</text></div>
+          <div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <scroller class="out" scroll-direction="vertical">
+          <text v-for="(t, i) in tasks" :key="i" class="line" @click="openTask(t)">{{ t.archive ? '［归档］' : '' }}{{ clock(t.startedAt) }} · {{ t.status === 'running' ? '运行中' : (t.status === 'done' ? '完成' : '失败') }} · {{ t.task }}</text>
+          <text v-if="!tasks.length" class="hint">暂无记录</text>
+        </scroller>
       </div>
 
       <!-- 单条记录详情：完整问答 + 续聊 -->
       <div v-if="panel === 'detail'">
         <div class="row"><text class="label">{{ clock(detail.startedAt) }} · {{ detail.status }}</text><div class="spacer"></div>
           <div class="btn btnSmall btnPrimary" @click="continueTask"><text class="btn-text">继续这条</text></div>
+          <div class="btn btnSmall" @click="toggleArchive"><text class="btn-text">{{ detail.archive ? '取消归档' : '归档' }}</text></div>
+          <div class="btn btnSmall btnDanger" @click="removeTask"><text class="btn-text">删除</text></div>
           <div class="btn btnSmall" @click="panel = 'tasks'"><text class="btn-text">返回</text></div></div>
         <scroller class="out" scroll-direction="vertical">
           <text class="you">你：{{ detail.task }}</text>
-          <text class="line">{{ detail.text || '（无回复）' }}</text>
+          <div v-for="(m, i) in detail.timeline || []" :key="i">
+            <text v-if="m.kind === 'thinking'" class="think">{{ m.text }}</text>
+            <text v-else-if="m.kind === 'tool_use'" class="tool">⚙ {{ m.name }}  {{ m.input }}</text>
+            <text v-else-if="m.kind === 'tool_result'" class="toolout">{{ (m.out || '').slice(0, 400) }}</text>
+            <text v-else class="line">{{ m.text }}</text>
+          </div>
+          <text v-if="!(detail.timeline || []).length" class="line">{{ detail.text || '（无回复）' }}</text>
           <text class="meta">{{ detail.model || '' }} · {{ detail.tokens || 0 }} tokens · {{ detail.workspace || '' }}</text>
         </scroller>
       </div>
@@ -101,9 +116,12 @@
 
       <!-- 主输出 -->
       <scroller v-if="!panel" class="out" scroll-direction="vertical">
-        <text v-if="!history.length" class="hint">{{ hint }}</text>
-        <div v-for="(m, i) in history" :key="i">
-          <text v-if="m.role === 'user'" class="you">你：{{ m.text }}</text>
+        <text v-if="!timeline.length" class="hint">{{ hint }}</text>
+        <div v-for="(m, i) in timeline" :key="i">
+          <text v-if="m.kind === 'user'" class="you">你：{{ m.text }}</text>
+          <text v-else-if="m.kind === 'thinking'" class="think">{{ m.text }}</text>
+          <text v-else-if="m.kind === 'tool_use'" class="tool">⚙ {{ m.name }}  {{ m.input }}</text>
+          <text v-else-if="m.kind === 'tool_result'" class="toolout">{{ (m.out || '').slice(0, 500) }}</text>
           <text v-else class="line">{{ m.text }}</text>
         </div>
         <text v-if="sessionLabel" class="meta">{{ sessionLabel }}</text>
@@ -126,7 +144,7 @@ import { createIME } from '../../services/ime.js'
 import {
   startTask, pollTask, stopTask, listModels, listTasks,
   listWorkspaces, createWorkspace, listWorkspace, readFile,
-  setPenMode, penPoll, penResult, penHistory, clearTasks
+  setPenMode, penPoll, penResult, penHistory, clearTasks, archiveTask, deleteTask
 } from '../../services/agent.js'
 
 export default {
@@ -138,7 +156,7 @@ export default {
       status: '就绪',
       hint: '点右上角「设置」填网关与令牌；顶部可切换模型、权限与笔上执行授权',
       form: { url: '', token: '' },
-      cfg: { url: '', token: '', model: '', permission: 'auto', workspace: 'agent-ws', customModels: [] },
+      cfg: { url: '', token: '', model: '', permission: 'auto', reasoning: 'auto', workspace: 'agent-ws', customModels: [] },
       cfgOk: false,
       models: [],
       defaultModel: '',
@@ -159,6 +177,8 @@ export default {
       lastTask: '',
       sessionLabel: '',
       penLog: [],
+      timeline: [],
+      taskFilter: '0',
       usage: '',
       currentTaskLabel: '',
       timer: null,
@@ -186,6 +206,9 @@ export default {
       const list = this.models.slice()
       ;(this.cfg.customModels || []).forEach((m) => { if (list.indexOf(m) < 0) list.push(m) })
       return list
+    },
+    taskFilterLabel() {
+      return this.taskFilter === 'all' ? '全部' : this.taskFilter === '1' ? '已归档' : '未归档'
     },
     penLabel() {
       return this.penMode === 'off' ? '关' : this.penMode === 'auto' ? '自动' : '审核'
@@ -246,6 +269,36 @@ export default {
       this.loadWorkspaces()
     },
     openSettings() { this.panel = 'settings' },
+    cycleReasoning() {
+      const list = ['auto', 'off', 'low', 'medium', 'high', 'max']
+      const i = list.indexOf(this.cfg.reasoning || 'auto')
+      this.cfg.reasoning = list[(i + 1) % list.length]
+      this.persist()
+    },
+    cycleFilter() {
+      const list = ['0', '1', 'all']
+      const i = list.indexOf(this.taskFilter)
+      this.taskFilter = list[(i + 1) % list.length]
+      this.loadTasks()
+    },
+    async toggleArchive() {
+      if (!this.detail || !this.detail.id) return
+      try {
+        await archiveTask(this.cfg, this.detail.id, !this.detail.archive)
+        this.detail.archive = !this.detail.archive
+        this.status = this.detail.archive ? '已归档' : '已取消归档'
+        this.loadTasks()
+      } catch (e) { this.status = '归档失败' }
+    },
+    async removeTask() {
+      if (!this.detail || !this.detail.id) return
+      try {
+        await deleteTask(this.cfg, this.detail.id)
+        this.status = '已删除'
+        this.panel = 'tasks'
+        this.loadTasks()
+      } catch (e) { this.status = '删除失败' }
+    },
     async loadPenLog() {
       try {
         const data = await penHistory(this.cfg)
@@ -260,8 +313,8 @@ export default {
     },
     async loadTasks() {
       try {
-        const data = await listTasks(this.cfg, this.cfg.workspace)
-        this.tasks = (data.tasks || []).slice(0, 12)
+        const data = await listTasks(this.cfg, this.taskFilter)
+        this.tasks = (data.tasks || []).slice(0, 50)
       } catch (e) { this.status = '任务列表失败' }
     },
     async loadWorkspaces() {
@@ -316,8 +369,14 @@ export default {
       this.send()
     },
     pushMsg(role, text) {
-      this.history.push({ role: role, text: String(text || '') })
-      if (this.history.length > 40) this.history.splice(0, this.history.length - 40)
+      // 时间线：用户消息直接入列
+      this.timeline.push({ kind: 'user', text: String(text || '') })
+      if (this.timeline.length > 200) this.timeline.splice(0, this.timeline.length - 200)
+    },
+    applyTimeline(items) {
+      // 服务端时间线替换（保留本地 user 条目）
+      const users = this.timeline.filter((m) => m.kind === 'user')
+      this.timeline = users.concat(items || [])
     },
     pickModel(m) {
       this.cfg.model = m
@@ -472,16 +531,7 @@ export default {
         .replace(/`([^`]+)`/g, '$1')
     },
     setText() {
-      // 会话记录：最后一条 agent 消息跟着流式正文更新
-      const body = this.plain(this.answer) + (this.usage ? '\n\n' + this.usage : '')
-      const tools = this.tools.length ? '\n工具：' + this.tools.join(', ') : ''
-      if (this.history.length && this.history[this.history.length - 1].role === 'agent' && this.streaming) {
-        this.history[this.history.length - 1].text = body + tools
-      } else {
-        this.history.push({ role: 'agent', text: body + tools })
-        this.streaming = true
-      }
-      this.visibleText = body
+      this.visibleText = this.plain(this.answer)
     },
     send() {
       const task = String(this.task || '').trim()
@@ -503,6 +553,7 @@ export default {
         model: this.cfg.model || '',
         permission: this.cfg.permission || 'auto',
         workspace: this.cfg.workspace || '',
+        reasoning: this.cfg.reasoning || 'auto',
         resume: this.cfg.lastSession || ''
       }).then((id) => {
         this.taskId = id
@@ -521,6 +572,7 @@ export default {
           const st = await pollTask(this.cfg, this.taskId, this.seq)
           if (st.events && st.events.length) this.seq += st.events.length
           if (st.tools && st.tools.length) this.tools = st.tools
+          if (st.timeline && st.timeline.length) this.applyTimeline(st.timeline)
           if (st.text !== this.answer) {
             this.answer = st.text || ''
             this.setText()
@@ -594,6 +646,9 @@ function runShell(cmd) {
 .hint { color: #79808a; font-size: 13px; }
 .you { color: #8ab4f8; font-size: 13px; line-height: 19px; margin-top: 2px; }
 .meta { color: #6b7280; font-size: 11px; margin-top: 4px; }
+.think { color: #9aa0a6; font-size: 12px; font-style: italic; line-height: 18px; }
+.tool { color: #f6c177; font-size: 12px; line-height: 18px; }
+.toolout { color: #7f8896; font-size: 12px; line-height: 17px; }
 .foot { position: absolute; left: 0; top: 220px; width: 960px; flex-direction: row; align-items: center; height: 44px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }

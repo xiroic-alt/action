@@ -41,10 +41,25 @@ export async function listModels(cfg) {
   return JSON.parse(raw)
 }
 
-export async function listTasks(cfg, ws) {
-  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/tasks' + (ws ? '?ws=' + encodeURIComponent(ws) : ''), 15,
+export async function listTasks(cfg, archived) {
+  const raw = await bilinet.httpGetAsync(cfg.url + '/v1/tasks?archived=' + encodeURIComponent(archived || '0'), 15,
     ['Authorization: Bearer ' + cfg.token])
   return JSON.parse(raw)
+}
+
+export async function archiveTask(cfg, id, archived) {
+  const raw = await bilinet.httpPostAsync(cfg.url + '/v1/tasks/archive',
+    JSON.stringify({ id: id, archived: archived !== false }), 15,
+    ['Content-Type: application/json', 'Authorization: Bearer ' + cfg.token])
+  return JSON.parse(raw)
+}
+
+export async function deleteTask(cfg, id) {
+  try {
+    await bilinet.exec('curl -sS -m 5 -X DELETE ' + "'" + cfg.url + '/v1/tasks/item?id=' + id + "'" +
+      ' -H ' + "'" + 'Authorization: Bearer ' + cfg.token + "'")
+  } catch (e) {}
+  return { ok: true }
 }
 
 export async function listWorkspaces(cfg) {
