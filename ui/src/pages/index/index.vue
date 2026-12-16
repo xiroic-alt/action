@@ -92,7 +92,11 @@
 
       <!-- 会话列表 -->
       <div v-if="panel === 'sessions'">
-        <div class="row"><text class="label">会话</text><div class="btn btnSmall" @click="loadSessions"><text class="btn-text">刷新</text></div><div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
+        <div class="row"><text class="label">会话</text>
+          <div class="btn btnSmall" @click="loadSessions"><text class="btn-text">刷新</text></div>
+          <div class="btn btnSmall" @click="panel = 'tasks'; loadTasks()"><text class="btn-text">全部记录</text></div>
+          <div class="btn btnSmall" @click="panel = 'workspaces'; loadWorkspaces()"><text class="btn-text">工作区</text></div>
+          <div class="btn btnSmall" @click="panel = ''"><text class="btn-text">返回</text></div></div>
         <scroller class="out" scroll-direction="vertical">
           <text v-for="(s, i) in sessions" :key="i" class="line" @click="pickSession(s)">{{ clock(s.updatedAt) }} · {{ s.count }} 条 · {{ s.preview }}</text>
           <text v-if="!sessions.length" class="hint">暂无会话</text>
