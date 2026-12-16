@@ -676,15 +676,15 @@ function runShell(cmd) {
 </script>
 
 <style>
-.page { width: 960px; height: 266px; background-color: #101418; position: relative; }
-.bar { position: absolute; left: 0; top: 0; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 10px; padding-right: 10px; }
+.page { width: 960px; height: 266px; background-color: #101418; position: relative; padding-top: 0; }
+.bar { position: absolute; left: 0; top: 26px; width: 960px; flex-direction: row; align-items: center; height: 34px; padding-left: 10px; padding-right: 10px; }
 .title { color: #e8eaed; font-size: 15px; font-weight: bold; margin-right: 8px; }
 .status { font-size: 12px; margin-right: 6px; }
 .chip { height: 22px; padding-left: 8px; padding-right: 8px; margin-right: 6px; border-radius: 11px; background-color: #1f242c; justify-content: center; align-items: center; }
 .chipText { color: #c7cdd6; font-size: 11px; }
 .spacer { flex: 1; }
-.body { position: absolute; left: 10px; top: 34px; width: 940px; height: 186px; }
-.out { width: 940px; height: 186px; }
+.body { position: absolute; left: 10px; top: 58px; width: 940px; height: 150px; }
+.out { width: 940px; height: 150px; }
 .line { color: #dfe3e8; font-size: 14px; line-height: 19px; }
 .hint { color: #79808a; font-size: 13px; }
 .you { color: #8ab4f8; font-size: 13px; line-height: 19px; margin-top: 2px; }
@@ -692,7 +692,7 @@ function runShell(cmd) {
 .think { color: #9aa0a6; font-size: 12px; font-style: italic; line-height: 18px; }
 .tool { color: #f6c177; font-size: 12px; line-height: 18px; }
 .toolout { color: #7f8896; font-size: 12px; line-height: 17px; }
-.foot { position: absolute; left: 0; top: 220px; width: 960px; flex-direction: row; align-items: center; height: 44px; padding-left: 10px; padding-right: 10px; }
+.foot { position: absolute; left: 0; top: 212px; width: 960px; flex-direction: row; align-items: center; height: 44px; padding-left: 10px; padding-right: 10px; }
 .input { flex: 1; height: 30px; background-color: #1c2128; color: #e8eaed; font-size: 14px; padding-left: 10px; padding-right: 10px; margin-right: 6px; border-radius: 6px; }
 .btn { height: 30px; padding-left: 12px; padding-right: 12px; margin-left: 6px; border-radius: 6px; background-color: #2a3039; justify-content: center; align-items: center; }
 .btnSmall { height: 26px; padding-left: 10px; padding-right: 10px; }
