@@ -1,0 +1,129 @@
+name: Build PenChat RK3562 AMR
+
+# 用 GitHub 托管 runner 构建 PenChat 的 RK3562 安装包。
+# 设备库、扫描模型、web-search 二进制来自 resources-0.4.1 release 资源包。
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: '构建后创建 Release 并上传 AMR'
+        type: boolean
+        default: false
+  push:
+    branches: [penchat-melon]
+    paths:
+      - 'native/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'package.json'
+      - '.github/workflows/build-penchat.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake meson ninja-build pkg-config patch perl \
+            libsqlite3-dev libssl-dev zlib1g-dev librsvg2-bin \
+            g++-12-aarch64-linux-gnu gcc-12-aarch64-linux-gnu \
+            libstdc++-12-dev-arm64-cross libgcc-12-dev-arm64-cross \
+            unzip zip curl ca-certificates
+          npm install -g aiot-vue-cli@1.0.32
+          npm ci
+
+      - name: Download Linaro toolchains
+        run: |
+          set -euo pipefail
+          mkdir -p .toolchains/aarch64 .toolchains/arm
+          curl -fsSL -o /tmp/linaro-aarch64.tar.gz \
+            "https://gitlab.com/firefly-linux/prebuilts/gcc/linux-x86/aarch64/gcc-linaro-6.3.1-2017.05-x86_64_aarch64-linux-gnu/-/archive/firefly/gcc-linaro-6.3.1-2017.05-x86_64_aarch64-linux-gnu-firefly.tar.gz"
+          tar xzf /tmp/linaro-aarch64.tar.gz -C .toolchains/aarch64 --strip-components=1
+          curl -fsSL -o /tmp/linaro-arm.tar.gz \
+            "https://gitlab.com/firefly-linux/prebuilts/gcc/linux-x86/arm/gcc-linaro-6.3.1-2017.05-x86_64_arm-linux-gnueabihf/-/archive/firefly/gcc-linaro-6.3.1-2017.05-x86_64_arm-linux-gnueabihf-firefly.tar.gz"
+          tar xzf /tmp/linaro-arm.tar.gz -C .toolchains/arm --strip-components=1
+          test -x .toolchains/aarch64/bin/aarch64-linux-gnu-g++
+          test -x .toolchains/arm/bin/arm-linux-gnueabihf-g++
+
+      - name: Download device resources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download resources-0.4.1 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'penchat-rk3562-resources.tar.gz' --dir /tmp/res
+          tar xzf /tmp/res/penchat-rk3562-resources.tar.gz -C /tmp/res
+          mkdir -p .deps/rk3562-libs .deps/http-system-rk3562/lib .deps/http-system-rk3562/include \
+                   assets/bin assets/web-search
+          cp /tmp/res/sqlite/libsqlite3.so.0.8.6 .deps/rk3562-libs/libsqlite3.so.0
+          cp /tmp/res/http-libs/libssl.so.1.1 /tmp/res/http-libs/libcrypto.so.1.1 /tmp/res/http-libs/libz.so.1 \
+             .deps/http-system-rk3562/lib/
+          cp /usr/include/zlib.h /usr/include/zconf.h .deps/http-system-rk3562/include/
+          cp /tmp/res/font/HarmonyOS_Sans_SC_Regular.ttf .deps/chinese.ttf
+          cp /tmp/res/web-search/bin/penchat-web-search assets/bin/
+          cp -a /tmp/res/web-search/assets/. assets/web-search/
+          # GCC 12 交叉编译器的研究目录布局（scanner-cxx.py 使用）
+          mkdir -p /tmp/scanner-cross/root/usr/bin \
+                   /tmp/scanner-cross/root/usr/lib/x86_64-linux-gnu \
+                   /tmp/scanner-cross/root/usr/aarch64-linux-gnu/include/c++ \
+                   /tmp/scanner-cross/root/usr/lib/gcc-cross/aarch64-linux-gnu
+          ln -sf /usr/bin/aarch64-linux-gnu-g++-12 /tmp/scanner-cross/root/usr/bin/
+          ln -sfn /usr/lib/x86_64-linux-gnu /tmp/scanner-cross/root/usr/lib/x86_64-linux-gnu/x86_64-linux-gnu
+          ln -sfn /usr/aarch64-linux-gnu/include/c++/12 /tmp/scanner-cross/root/usr/aarch64-linux-gnu/include/c++/12
+          ln -sfn /usr/lib/gcc-cross/aarch64-linux-gnu/12 /tmp/scanner-cross/root/usr/lib/gcc-cross/aarch64-linux-gnu/12
+
+      - name: Build native targets and stage package
+        env:
+          JSAPI_TOOLCHAIN_ROOT: ${{ github.workspace }}/.toolchains/aarch64
+          PENCHAT_CV1826_TOOLCHAIN: ${{ github.workspace }}/.toolchains/arm
+          PENCHAT_SCAN_BUNDLE: /tmp/res/scan-bundle
+          PENCHAT_SCAN_BOARD_LIBS: /tmp/res/board-libs
+          PENCHAT_SCAN_CROSS_ROOT: /tmp/scanner-cross
+          PENCHAT_ADB_SERIAL: unused
+        run: |
+          set -euo pipefail
+          bash scripts/build-lvgl.sh rk3562
+          bash scripts/build-scanner.sh rk3562
+          python3 scripts/stage-fonts.py
+          python3 scripts/stage-emoji.py
+          python3 scripts/stage-licenses.py
+          python3 scripts/prepare-scanner.py --stage
+          bash scripts/strip-production.sh
+          bash scripts/stage-native-libs.sh
+
+      - name: Package AMR
+        run: |
+          set -euo pipefail
+          rm -rf .falcon_ .falcon_tmp
+          aiot-cli -c -q -p
+          mkdir -p dist
+          PACKAGE=$(node -e 'const p=require("./package.json");process.stdout.write(`${p.appid}.${p.version.replace(/\./g,"_")}.amr`)')
+          cp "$PACKAGE" "dist/${PACKAGE%.amr}-rk3562.amr"
+          ls -la dist
+          sha256sum dist/*.amr
+
+      - name: Verify package
+        run: python3 tests/check_amr.py
+
+      - name: Upload AMR
+        uses: actions/upload-artifact@v4
+        with:
+          name: penchat-rk3562-amr
+          path: dist/*.amr
+          if-no-files-found: error
+          retention-days: 14

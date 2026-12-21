@@ -1,0 +1,92 @@
+{
+  "dependencies": [
+    {
+      "name": "libdrm",
+      "revision": "2.4.124",
+      "url": "https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz",
+      "sha256": "ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379"
+    },
+    {
+      "name": "lvgl",
+      "revision": "80ca777e37a2b176770726a02e07a6fb79ef0b39",
+      "url": "https://codeload.github.com/lvgl/lvgl/tar.gz/80ca777e37a2b176770726a02e07a6fb79ef0b39",
+      "sha256": "1c10f77b8e5e7776366d56de5645958f3312b3926b71a2a811d819fc0ad0cbaa"
+    },
+    {
+      "name": "md4c",
+      "revision": "60e8065cfccd5d7ac561115f9a9bfbdf811f5cc9",
+      "url": "https://codeload.github.com/mity/md4c/tar.gz/60e8065cfccd5d7ac561115f9a9bfbdf811f5cc9",
+      "sha256": "3d208ad4d176fd05e280e69f75ffa2542b3a0b11a73ae4f497e5eab38ba466b0"
+    },
+    {
+      "name": "microtex",
+      "revision": "0e3707f6dafebb121d98b53c64364d16fefe481d",
+      "url": "https://codeload.github.com/NanoMichael/MicroTeX/tar.gz/0e3707f6dafebb121d98b53c64364d16fefe481d",
+      "sha256": "47476269d29c41df322bce6bdd2daa7017cc50b9eda841b2bec1767dba28daa6",
+      "source_overlays": {
+        "manifest": "microtex-overlays.json",
+        "sha256": "3d73af8a3578473f0477e76f6c24c5327be5a9caa05e930475fdfc6ff21ad55e"
+      }
+    },
+    {
+      "name": "tinyxml2",
+      "revision": "9.0.0",
+      "url": "https://codeload.github.com/leethomason/tinyxml2/tar.gz/refs/tags/9.0.0",
+      "sha256": "cc2f1417c308b1f6acc54f88eb70771a0bf65f76282ce5c40e54cfe52952702c"
+    },
+    {
+      "name": "cairo",
+      "revision": "1.18.4",
+      "url": "https://cairographics.org/releases/cairo-1.18.4.tar.xz",
+      "sha256": "445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb"
+    },
+    {
+      "name": "pixman",
+      "revision": "0.44.2",
+      "url": "https://cairographics.org/releases/pixman-0.44.2.tar.gz",
+      "sha256": "6349061ce1a338ab6952b92194d1b0377472244208d47ff25bef86fc71973466"
+    },
+    {
+      "name": "freetype",
+      "revision": "2.13.3",
+      "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz",
+      "sha256": "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289"
+    },
+    {
+      "name": "json",
+      "revision": "v3.11.3",
+      "url": "https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.11.3",
+      "sha256": "0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406"
+    },
+    {
+      "name": "webp",
+      "revision": "v1.5.0",
+      "url": "https://codeload.github.com/webmproject/libwebp/tar.gz/refs/tags/v1.5.0",
+      "sha256": "668c9aba45565e24c27e17f7aaf7060a399f7f31dba6c97a044e1feacb930f37"
+    },
+    {
+      "name": "miniz",
+      "revision": "293d4db1b7d0ffee9756d035b9ac6f7431ef8492",
+      "url": "https://codeload.github.com/richgel999/miniz/tar.gz/293d4db1b7d0ffee9756d035b9ac6f7431ef8492",
+      "sha256": "27d99216e9127d1678085639f3059f6907a02c044e8a38392a39f96163ddbbf0"
+    },
+    {
+      "name": "libpinyinime",
+      "revision": "cda375cfa4aafa1791f42a628d4888eba0a3db36",
+      "url": "https://codeload.github.com/RobinNotBad/libpinyinime/tar.gz/cda375cfa4aafa1791f42a628d4888eba0a3db36",
+      "sha256": "02a218692babca26bcf9332e01892c9dc2fd4d5a4019da6286cfb7ef5957f0e2"
+    },
+    {
+      "name": "curl",
+      "revision": "curl-8_17_0",
+      "url": "https://curl.se/download/curl-8.17.0.tar.xz",
+      "sha256": "955f6e729ad6b3566260e8fef68620e76ba3c31acf0a18524416a185acf77992"
+    },
+    {
+      "name": "openssl-headers",
+      "revision": "OpenSSL_1_1_1w",
+      "url": "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/OpenSSL_1_1_1w",
+      "sha256": "2130e8c2fb3b79d1086186f78e59e8bc8d1a6aedf17ab3907f4cb9ae20918c41"
+    }
+  ]
+}

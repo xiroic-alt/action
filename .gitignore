@@ -1,0 +1,58 @@
+node_modules/
+.DS_Store
+._*
+.falcon_/
+.falcon_tmp/
+.codex_tmp/
+.toolchains/
+.work/
+dist/
+libs/
+*.amr
+native/*/build/
+native/*/build-host/
+native/*/out/
+*.o
+*.pyc
+__pycache__/
+.env
+.env.*
+!.env.example
+*.log
+
+# Keep large research and device captures outside this source repository.
+research/
+datasets/
+
+.deps/
+build/
+assets/bin/
+assets/microtex/
+assets/fonts/
+assets/emoji/
+assets/licenses/
+
+assets/scanner/
+.deps
+
+# Native output is always rebuilt from source.
+*.so
+*.so.*
+*.a
+
+assets/pinyin/
+
+# Private feedback queues and diagnostic rings
+.feedback/
+
+# Native updater packages, tickets, cached notes and unpublished release staging.
+.updates/
+
+# Local prototype delivery archives; source and archive index remain tracked.
+/docs/archives/*.zip
+
+# Target-specific generated Edge Search worker runtime and notices
+/assets/web-search/
+
+# Generated downgrade bootstrap package descriptor
+/assets/rescue/

@@ -1,0 +1,163 @@
+{
+  "source_commit": "21bfd280fbb97969ff7883d107aeaa8f21982fc7",
+  "files": {
+    "engine/include/pen_stream/dark_paper.hpp": "ca91433e0274bf7b5248a102868e553325708d2d023a6eb29446c7ca336558a9",
+    "engine/include/pen_stream/stream.hpp": "a8e8aa423537bbdcb9d91fb2e0b259fc4e5e76b787c5c3f3fe1156cadf2d0ea9",
+    "engine/include/rknn/rknn_api.h": "c48e11a6f41b451a5fd1e4ad774ea60252d3d94f78bee9b21ea3d21b21deba9a",
+    "engine/src/canvas.cpp": "be90f755d2ba811034697ff7e7491be54a7554495233babc1a364b48d1b45982",
+    "engine/src/geometry.cpp": "c000d303ebc84aa9696b658dae838499c0e0fb9152814e539b70d84625132842",
+    "engine/src/geometry_decoder.cpp": "044f6de680b4514277b3691ad972facef29d48038a83423e312e2dfb5c932766",
+    "engine/src/geometry_decoder.hpp": "055c87481ee716559b58f22adf997d7a1a0e9bd96d118e65ca434ce2ab8b8fdd",
+    "engine/src/internal.hpp": "a32102ee68a953052c1fa8ba20ef2916a4b1d477b58b4497e8a549692ad9cea1",
+    "engine/src/photo_cpu.hpp": "93853dd21d8d654c230e525149912be6a0e2408160ec9f586aa7a362068231b0",
+    "engine/src/resize_compat.cpp": "cd379a3215484087753ef6d929c7e60d9b2db5e22daa589c67a5b58495a3fa82",
+    "engine/src/rknn.cpp": "0012ef4a069673647aa6106f6aae151ac88fee3ef915755a89772fcc406ea442",
+    "engine/src/stream.cpp": "b299dfa42a645dfe78cacc92881d0e7002af5f393b7a61735810bd8d0d614a34",
+    "engine/tests/fake_runtime.cpp": "2d7f7780a3faa239bb39c7e152a06a218554559a1f3b5f540602314a666a2da8",
+    "engine/tests/test_adapter.cpp": "90d08f0fad9d704c7664f7c6c017638b7c9f24bc28fdff18bd3086de41e84cc0",
+    "engine/tests/test_stream.cpp": "248e5990d942ca45f92d2adbb26e62ded2c8305356288785372b2fda7c62bbab",
+    "tests/replay.cpp": "64bf9a8a5f051fcdda11f6760607e5caacc7e3af6ed0ffb3c9645d18d8ce043e",
+    "tests/test_memory.cpp": "ec8a65107315dcdb57ab6b24426f7fa310720b1f23b1b7f8cf8ec445cea82cf8",
+    "tests/selection_golden.cpp": "ae11c32603f89a5a6236d374208c03a544729fba0b295731cd24f6dc43f6a5c3",
+    "tests/selection-golden.txt": "0d5ae0d70cf984cf8e2ace5f689fd64ac38999d9cb264bc6cbaef8b19fb72758",
+    "tests/compare_golden.cmake": "573372f0ce094fbf76b02cfeec037510c9bd5b7454b4f169af8a5fd7f3919875",
+    "src/memory_policy.hpp": "ad5ca5cb32d7debc4e0009a89f8d892ca6ee4b520de4c4b0790f5362f6077886",
+    "src/runtime_io.hpp": "1920f786a5faf268e9f14a21274690b8c280fa5006a234d1a9c251e4f857ef94",
+    "src/runtime_guard.cpp": "2866a54afd4e71a58e84e8362392cc462cbadebda95cdcd85f32514a30c50fb9",
+    "src/main.cpp": "87be29dc189394d000043b9267ad8ebd470a2f6f6727ca5a7ffefdde9c264f1a",
+    "runtime-symbols.list": "868ca8503bbdbfab6029fe3fca3aceb20e76b4908f63be8bfdcf0f9c9ac92951",
+    "tests/test_runtime_io.cpp": "726a9a9e417ad3520743a286ae755f0c857a7b164d74b7b9ea22525c31fd7d05",
+    "src/hardware.cpp": "55f645b2a54766fb07322e0364d5101280a91865c16ba7344a51753ede2860a6",
+    "src/hardware.hpp": "30a232cf4eb87a720a4c909685b4c8af62c2111e32f0311015b39e293a7f9369",
+    "engine/src/geometry_quality.cpp": "d513e838a60c818614d77b72322161e1e4b9d919a294c76ca5c45d4faa531a41",
+    "tests/test_geometry_quality.cpp": "b66e7c45a3d0832c64ab3d8114147c6d395d192c6de0af23aaaf6855e2ab7086",
+    "src/profile.hpp": "6dfa7dce9391dd5ee35e336cf10259877a69518d8db1d24f79cacdb82529363e",
+    "src/sequence_gap.hpp": "31845a54cf97b3093835573e75234083f6b80f6422510b973c7b92c9135dc7f3",
+    "src/start_policy.hpp": "84731aa2289b27561adfbb69db1169f3413a630c51366d020bfbd43164b45152",
+    "engine/include/cvi/runtime_abi.hpp": "97d39be74967f3c2f6ca12ad91220a211ffc5ecd3eff5fa8caafdf05c66da121",
+    "engine/src/cvi.cpp": "2f96936294c0144eecb355349f7b56c3b847731af588befbe63a3200e8cbe56c",
+    "engine/tests/fake_cvi_runtime.cpp": "352cca4828a9b3622921bd26ff7eca73b33e76da26fe8c7a60bc5f6788b5bfb2",
+    "engine/tests/test_cvi_adapter.cpp": "c3b0dec66cdd413db803e17db6ecc5e0aa67ac33c9075a438140ed7942a10887",
+    "tests/cvi_replay.cpp": "9f86b4f4334a48037c1c9ba9cff5026c0f7ea635468d4f78a928ba78a0364575",
+    "engine/src/bounded.hpp": "357f1c76489ea0fc2356306e7ec2d9d762dbd135193651acdc9f9a656e3b939a",
+    "src/cvi_capture.cpp": "27b694826ba2afdb144932ecc071baf9abb9288917d300b8bf205cf927f3dd92",
+    "src/cvi_capture.hpp": "1c5de5736713b6ddabe02956c0267388fe36f50b29c437aa2bad4c3697897405",
+    "src/cvi_media_link.c": "7ca99e7bf029ea714df8ad19d63ab835821dc53f19bd04efef973068e9544e85",
+    "cvi-runtime-symbols.list": "468ac2df68529c88b94b55f67f7a85903817762e166439add84df2a8044ea0c3",
+    "src/capture_timing.hpp": "5cd7b37fcc28365f8ae70ae519d1741b4af37f98cb3182cabc5e795bf7a0db6b",
+    "src/capture_stream.hpp": "cba323febdb31065dfd3b2c8148a2f73002baa69f09e8c5fe31ac0af88e9f609",
+    "src/board_config.hpp": "6089b06c69068ebfd8a7c4cd295b3861c97d1a82cbb34241f5c0faa26c0689cf",
+    "src/optical_config.hpp": "e736e413ecc77f5663fbaab9ad071e730252dcc197fa617a1113758226950326",
+    "src/platform_inference.hpp": "723911d10f3ea0304bec2471ce9d2e14c01fe5e27ba00d1b3b765df62c584ec0",
+    "src/platform_inference.cpp": "130a8c74554b870110eb47372aabe609c8d383cee990f43d3318be08a7553f3c",
+    "src/scan_platform.hpp": "1d972b23211f8b6646037e0c7dda026a101da08ff425d970b2b3070e1a484a58",
+    "src/scan_platform.cpp": "48ec230fa510263746226124f32d810eeb6c7c47b6a2bf2cb233ee9f56df7b80",
+    "src/hardware_ops.hpp": "8342f7ab134bd63e4401af11fa0c02c0ca9db7b892556556ecdcbe9f1c08732b",
+    "src/rk_capture.cpp": "d0dab4d88649b20a3e0699bcadceabfe57e96d06f08c1c0845af2be8cb194c89",
+    "CMakeLists.txt": "657f84651fc827689e570554138cfac8a63cd9aaea14b56f369545c12e849a98",
+    "src/cvi_startup.hpp": "d318117bde0cb6f0dad41348d2b227b014eb7be3d393274131f6f455a4b58409",
+    "src/capture_owner.hpp": "9787070779126f9ca472b94d849bb76f2784bebe6676513d064c7b6396fc5555",
+    "tests/test_capture_contract.cpp": "b196033a0b94d151ac923c761c6d8b2d5cd20b67b319fad40a548802561738cd",
+    "tests/test_canvas_rows.cpp": "fbd6eaee44192abf19b4422db2d3a703247366acd36b033c9fac26427ff9601a",
+    "src/png.hpp": "c29f406d344d6b670b3a97f996ff20d97d05d71f29d4c8a2636fc4a6fc38fc82",
+    "src/png.cpp": "189c1756dc35b71fbde4e850ec71f47d2cb605960b2167596ec9c00d673093d4"
+  },
+  "resources": {
+    "pintu_32.rknn": {
+      "sha256": "276e806fee39e6fce57f1cb39ac9742710bc324b85bbecde328d6d75c1c56b6a",
+      "source": "models/rknn/pintu_32.rknn"
+    },
+    "demo_gain.json": {
+      "sha256": "73b4f4c5165c7305734519cef9f7664678ce8ebbc4fa0def8b430ab3687ba617",
+      "source": "resources/illumination/demo_gain.json"
+    },
+    "demo_gain_160x288.f32": {
+      "sha256": "ec4f17e90781fd9b67b5ca0c8d9fed450dbb5890a19ebfa3979809553bc52ec8",
+      "source": "resources/illumination/demo_gain_160x288.f32"
+    },
+    "y07-sc2356.json": {
+      "root": "project",
+      "source": "calibration/y07-sc2356.json",
+      "sha256": "c1c7b467d6f01cf12577795217c200d7cce55fd9a0a964eac5aba232055df033"
+    }
+  },
+  "runtime": {
+    "libopencv_core.so.3.4": {
+      "root": "bundle",
+      "source": "third_party/opencv-arm/lib/libopencv_core.so.3.4.3",
+      "sha256": "18223b35f27e5134333dbafc95d3b3c508274d0159f1c9d9d78156da6963530c"
+    },
+    "libopencv_imgproc.so.3.4": {
+      "root": "bundle",
+      "source": "third_party/opencv-arm/lib/libopencv_imgproc.so.3.4.3",
+      "sha256": "4ce7050a29306313fa45f80da76f83bb7e64d98bb94e290052d0253b5d681dee"
+    },
+    "libpng16.so.16": {
+      "root": "board",
+      "source": "libpng16.so.16.37.0",
+      "sha256": "03366d21709a4f146b381e9aad452d7a9819316ca3f7cdcaddc00fc8dcf13451"
+    },
+    "libz.so.1": {
+      "root": "board",
+      "source": "libz.so.1.2.11",
+      "sha256": "3703d76eb1a8f5bbbbec471a33d9efa827bfcfbb86e56f430130e69de406a007"
+    },
+    "libstdc++.so.6": {
+      "root": "board",
+      "source": "libstdc++.so.6.0.29",
+      "sha256": "77280d912c04c9ee9eaea6f38442a223a348886e5ff06dddd3914b5fcb881036"
+    },
+    "librknnrt-rk3562.so": {
+      "root": "download",
+      "source": "v1.6.0/librknnrt.so",
+      "commit": "b25dadacc24b88eb7dfcaa47c9c525ecca89b319",
+      "url": "https://raw.githubusercontent.com/airockchip/rknn-toolkit2/b25dadacc24b88eb7dfcaa47c9c525ecca89b319/rknpu2/runtime/Linux/librknn_api/aarch64/librknnrt.so",
+      "sha256": "9c5e43179e83f82b3ec1f2c2f9b520559af23ab76327aca63500db30d63d6910"
+    }
+  },
+  "public_headers": {
+    "libpng": {
+      "url": "https://android.googlesource.com/platform/external/libpng",
+      "commit": "e092d5b1d64af9c37324c947e39a9860cc080575"
+    },
+    "zlib": {
+      "url": "https://android.googlesource.com/platform/external/zlib",
+      "commit": "f5ce96f26d2db8f4f3e64ce9ec231c19c7ee1041",
+      "sha256": {
+        "LICENSE": "942755efa272dbfbcd7afea7a38556801e36c16dcad002d572378367094a2593",
+        "zconf.h": "ded43a7e9adac7fd5ea33865932a12ef411d03d2d39e550958247d403f747f6d",
+        "zlib.h": "a60d7379ffdeee56f1b6ba4442657bcb49018604128e1b8e923bfb948ce3afef"
+      }
+    }
+  },
+  "png_source": {
+    "LICENSE": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b",
+    "example.c": "82b0815b6bde29198f8de1e4ebc1a6c681f34f137e4f9c187e578acb233f817c",
+    "png.c": "076016c5c68222b59b3634bf4730dbf5e0d11825fb077e1fcebfff1802e9b41f",
+    "png.h": "f8e248049a97831f5e9fb24ec0c7c6b7cacb3b3ba7303300b4f5b2b90bae3c40",
+    "pngconf.h": "0ba884e89c5bfa8f86ad9286fedc4d26bb6f51f0dba7aaaf67e70baa6fd17a30",
+    "pngdebug.h": "58941a11daeee436541b19684f711efc84354e9c36a3be274315a412be219e45",
+    "pngerror.c": "eff6d2c20c58c2ace633aae6e2a0cafefc0a81c1e8f7a3717b0afcd1266af6e3",
+    "pngget.c": "edee02d7d95d99a6ab94660c91d47b39f037f3ca3883f97eb7f8aff37a976661",
+    "pnginfo.h": "87cb3efc4dcf22b46f2a01225d5c6eea7722753d85cb4e6f69cc48bb61b7687c",
+    "pnglibconf.h": "2f3a206eca397c8bf969a39f6c5287120063477bf1faefc047a0ae01681ac9c4",
+    "pngmem.c": "9de067f559b202f63be02e26cc6bd6e320131727de5533eb51728b50af5c4b3b",
+    "pngpread.c": "408d18c3226201a1fc6433fae88b9b28c5a2def2462dceb5b6952a787ed77282",
+    "pngpriv.h": "cfd75ff2fad5095512437787dfbe178fe746c31c2f84d247796455fbee42de2f",
+    "pngread.c": "04da40a295a22c6b151b91a20940d2a6d0f98287dcc548a10e4af24b82a595a7",
+    "pngrio.c": "e82f31b39701aa872f9c38a66e98d3d58fa2c681e2d027543404d5e52312a92d",
+    "pngrtran.c": "13cded3e936938ebf42c75ddac7c853094d3b5fa614495ada1f81540d36cdb31",
+    "pngrutil.c": "60fccdea9db5574a3783deaa1c7e55c4eaf63a2cf1e2cc183dfa3644b4276fe2",
+    "pngset.c": "c05f540e61c84f448f0ebfdac21414f621788436ba83cff28b2624141b66a738",
+    "pngstruct.h": "47c8d2bdfe616d6316785a420512eabf8746bb1b56e7b2e8cb1b2aad3d75ec63",
+    "pngtest.c": "eec118620f24a6603523395cd1eb65d7ad71118d3a918bfca2b0af810074587f",
+    "pngtrans.c": "7897d8e254c4a4d5b4531217bf91383c4f82ad542458efa9530acf56c9b3b39b",
+    "pngusr.h": "6eb761d409de722dc911a31124f0c62766bff8e1d4c6acb2cb5c34902f9330c6",
+    "pngwio.c": "c598db8a3d4232c23418199c047a784a735307dd655486fcb7d4edc34b753418",
+    "pngwrite.c": "c8024698ffb538565afeb5615512dcc6e7205fcdae4f46afacc420e7cbda8cae",
+    "pngwtran.c": "81a5e4ea609250ecee20c8587aa429a3cb728d2197a1b96841a34807032fae60",
+    "pngwutil.c": "433a3451e9398d3dd6af4ae10727ac62692b150cf785de21c4c919eb16c729f5"
+  },
+  "png_version": "1.6.37",
+  "toolchain": "GCC12 C++17 headers plus board glibc 2.17 headers and normal GCC6 CRT; private board libstdc++ 6.0.29"
+}

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "license": "Apache-2.0",
+  "adapters": {
+    "native/compositor/composite.cpp": "33cce24a9f173fdd5da9b8346105e59e41aec1e043e68ad424a989addef3817e",
+    "native/compositor/composite.hpp": "9af2dfb69295907477560f9e46e53aed385e4565ea70a3dceaa91c041d5798b0",
+    "native/compositor/composite_wire.cpp": "cab65fdd3f1527841dad3127aebd9a41275ded63963012d942469daf1a63f34e",
+    "native/compositor/composite_wire.hpp": "65a4ab555f2accd34f44bb73cfe50320a4683f962ab7ab618dadc15485d49276",
+    "native/compositor/elf_slot.cpp": "ac4bea56b571204b2957f64edc346bccd0b5981cfa194439b89e2334587bf554",
+    "native/compositor/elf_slot.hpp": "8a3ba9d96fdfa1f62d1fa4d472c5622cbb4c92631eafb9f5ad47886ac53ffaea",
+    "native/compositor/presentation.hpp": "9401c60ba328f50f2231e1623bba9ec9d7f0e20717f094922ef16495096eb3ef",
+    "native/compositor/surface.cpp": "7e4c5e492da6c63e90c05b980c0865ae4ec3ae249d3f3fc67a0b627ad507f03a",
+    "native/compositor/surface.hpp": "3a36551a2bf0df07762f3d08f7635dd754a55fa836f36d16e3b23db141a0151c",
+    "native/camera/src/refresh_policy.hpp": "058f582f60e72db09edd198ef7f9ca8cf660e06ad41fbe00433be210305cae87",
+    "native/camera/src/display_surface.h": "d5bf822d57d351297b17f6187bb20220defec0f947f300386b65771cf4e79aae",
+    "native/compositor/firmware.hpp": "f58ba18ce932310aa6f1062c0e32b328c1bd97b859457f00945bb43068d80a0d"
+  },
+  "firmware_profiles": [
+    {
+      "id": "cvi-falcon-postfb-v1",
+      "reference_device": "S6 / CV1826 / Plum",
+      "module": "libfalcon.so",
+      "sha256": "11e46687d3c7301d3049d02d84144ee37e5a9994ca5ec1e9f5eaf278db92519b",
+      "symbol": "_ZN7greenui7post_fbEPvRKNS_4RectEii",
+      "bits": 32,
+      "machine": 40,
+      "pixels": "premultiplied-bgra32",
+      "geometry": "falcon-physical-once"
+    }
+  ]
+}
