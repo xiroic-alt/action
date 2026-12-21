@@ -77,6 +77,10 @@ jobs:
           cp /tmp/res/font/HarmonyOS_Sans_SC_Regular.ttf .deps/chinese.ttf
           cp /tmp/res/web-search/bin/penchat-web-search assets/bin/
           cp -a /tmp/res/web-search/assets/. assets/web-search/
+          # 扫描器链接需要无版本号的 OpenCV 链接名
+          ln -sf libopencv_core.so.3.4.3 /tmp/res/scan-bundle/third_party/opencv-arm/lib/libopencv_core.so
+          ln -sf libopencv_imgproc.so.3.4.3 /tmp/res/scan-bundle/third_party/opencv-arm/lib/libopencv_imgproc.so
+          ls -l /tmp/res/scan-bundle/third_party/opencv-arm/lib/
           # GCC 12 交叉编译器的研究目录布局（scanner-cxx.py 使用）
           mkdir -p /tmp/scanner-cross/root/usr/bin \
                    /tmp/scanner-cross/root/usr/lib/x86_64-linux-gnu \
