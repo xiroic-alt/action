@@ -94,7 +94,12 @@ jobs:
       - name: Prepare OpenCV headers for scanner
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/opencv.tar.gz https://github.com/opencv/opencv/archive/refs/tags/3.4.3.tar.gz
+          ok=0
+          for i in 1 2 3 4 5; do
+            curl -fsSL --retry 3 -o /tmp/opencv.tar.gz "https://codeload.github.com/opencv/opencv/tar.gz/refs/tags/3.4.3" && ok=1 && break
+            sleep 5
+          done
+          [ "$ok" = 1 ] || { echo "OpenCV 源码下载失败"; exit 1; }
           tar xzf /tmp/opencv.tar.gz -C /tmp
           DST=/tmp/res/scan-bundle/third_party/opencv-arm/include/opencv4/opencv2
           mkdir -p "$DST"
