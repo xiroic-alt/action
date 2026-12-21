@@ -120,6 +120,16 @@ jobs:
           [ -f "$DST/cvconfig.h" ] || printf '#ifndef OPENCV_CVCONFIG_H\n#define OPENCV_CVCONFIG_H\n#endif\n' > "$DST/cvconfig.h"
           ls "$DST" | head
 
+      - name: Prefetch build dependencies
+        run: |
+          set -euo pipefail
+          ok=0
+          for i in 1 2 3 4 5 6; do
+            python3 scripts/fetch-lvgl-deps.py && ok=1 && break
+            sleep 10
+          done
+          [ "$ok" = 1 ] || { echo "依赖下载失败"; exit 1; }
+
       - name: Build native targets and stage package
         env:
           JSAPI_TOOLCHAIN_ROOT: ${{ github.workspace }}/.toolchains/aarch64
