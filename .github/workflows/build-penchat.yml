@@ -101,6 +101,9 @@ jobs:
           ls "$DST" | head
 
       - name: Prepare cv1826-s rescue deps
+        env:
+          JSAPI_TOOLCHAIN_ROOT: ${{ github.workspace }}/.toolchains/aarch64
+          PENCHAT_CV1826_TOOLCHAIN: ${{ github.workspace }}/.toolchains/arm
         run: |
           set -euo pipefail
           # cv1826-s 的救援库需要 armhf 的 openssl 1.1 / zlib 和 arm 版 libcurl.a
