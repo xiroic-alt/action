@@ -132,6 +132,9 @@ jobs:
           set -euo pipefail
           # savannah 的 freetype 源站会 504，先从 GitHub 镜像取同一文件（哈希校验在脚本里）
           mkdir -p .deps/downloads
+          for f in libdrm pixman cairo; do
+            [ -f "/tmp/res/deps/$f.tar" ] && cp "/tmp/res/deps/$f.tar" ".deps/downloads/$f.tar"
+          done
           if [ ! -s .deps/downloads/freetype.tar ]; then
             curl -fsSL --retry 5 -o .deps/downloads/freetype.tar \
               "https://github.com/freetype/freetype/releases/download/VER-2-13-3/freetype-2.13.3.tar.xz" || true
