@@ -138,6 +138,8 @@ jobs:
           cp zlibx/lib/arm-linux-gnueabihf/libz.so.1 "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/lib/"
           cp /usr/include/zlib.h /usr/include/zconf.h "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/include/"
           cd "$GITHUB_WORKSPACE"
+          # build-http-deps 需要 .deps/openssl-headers（由 fetch-lvgl-deps.py 下载）
+          for i in 1 2 3 4 5; do python3 scripts/fetch-lvgl-deps.py && break; sleep 10; done
           bash scripts/build-http-deps.sh cv1826-s
 
       - name: Prefetch build dependencies
