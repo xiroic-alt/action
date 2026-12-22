@@ -178,6 +178,9 @@ jobs:
           sha256sum dist/*.amr
 
       - name: Verify package
+        env:
+          JSAPI_TOOLCHAIN_ROOT: ${{ github.workspace }}/.toolchains/aarch64
+          PENCHAT_CV1826_TOOLCHAIN: ${{ github.workspace }}/.toolchains/arm
         run: python3 tests/check_amr.py
 
       - name: Upload AMR
