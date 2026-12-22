@@ -133,9 +133,11 @@ jobs:
           curl -fsSL -o zlib.deb "https://deb.debian.org/debian/pool/main/z/zlib/$Z"
           rm -rf sslx zlibx && mkdir -p sslx zlibx
           dpkg-deb -x ssl.deb sslx && dpkg-deb -x zlib.deb zlibx
-          cp sslx/usr/lib/arm-linux-gnueabihf/libssl.so.1.1 sslx/usr/lib/arm-linux-gnueabihf/libcrypto.so.1.1 \
-             "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/lib/"
-          cp zlibx/lib/arm-linux-gnueabihf/libz.so.1 "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/lib/"
+          SSL_LIB=$(find sslx -name 'libssl.so.1.1' | head -1)
+          CRYPTO_LIB=$(find sslx -name 'libcrypto.so.1.1' | head -1)
+          Z_LIB=$(find zlibx -name 'libz.so.1' | head -1)
+          echo "libs: $SSL_LIB $CRYPTO_LIB $Z_LIB"
+          cp "$SSL_LIB" "$CRYPTO_LIB" "$Z_LIB" "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/lib/"
           cp /usr/include/zlib.h /usr/include/zconf.h "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/include/"
           cd "$GITHUB_WORKSPACE"
           # build-http-deps 需要 .deps/openssl-headers（由 fetch-lvgl-deps.py 下载）
