@@ -120,6 +120,26 @@ jobs:
           [ -f "$DST/cvconfig.h" ] || printf '#ifndef OPENCV_CVCONFIG_H\n#define OPENCV_CVCONFIG_H\n#endif\n' > "$DST/cvconfig.h"
           ls "$DST" | head
 
+      - name: Prepare cv1826-s rescue deps
+        run: |
+          set -euo pipefail
+          # cv1826-s 的救援库需要 armhf 的 openssl 1.1 / zlib 和 arm 版 libcurl.a
+          mkdir -p .deps/http-system-cv1826-s/lib .deps/http-system-cv1826-s/include .deps/cv1826-s-libs
+          cd /tmp
+          SSL=$(curl -fsSL https://deb.debian.org/debian/pool/main/o/openssl/ | grep -o 'libssl1\.1_[^"]*_armhf\.deb' | sort -u | tail -1)
+          Z=$(curl -fsSL https://deb.debian.org/debian/pool/main/z/zlib/ | grep -o 'zlib1g_[^"]*_armhf\.deb' | sort -u | tail -1)
+          echo "ssl=$SSL zlib=$Z"
+          curl -fsSL -o ssl.deb "https://deb.debian.org/debian/pool/main/o/openssl/$SSL"
+          curl -fsSL -o zlib.deb "https://deb.debian.org/debian/pool/main/z/zlib/$Z"
+          rm -rf sslx zlibx && mkdir -p sslx zlibx
+          dpkg-deb -x ssl.deb sslx && dpkg-deb -x zlib.deb zlibx
+          cp sslx/usr/lib/arm-linux-gnueabihf/libssl.so.1.1 sslx/usr/lib/arm-linux-gnueabihf/libcrypto.so.1.1 \
+             "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/lib/"
+          cp zlibx/lib/arm-linux-gnueabihf/libz.so.1 "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/lib/"
+          cp /usr/include/zlib.h /usr/include/zconf.h "$GITHUB_WORKSPACE/.deps/http-system-cv1826-s/include/"
+          cd "$GITHUB_WORKSPACE"
+          bash scripts/build-http-deps.sh cv1826-s
+
       - name: Prefetch build dependencies
         run: |
           set -euo pipefail
