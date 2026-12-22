@@ -91,32 +91,12 @@ jobs:
           ln -sfn /usr/aarch64-linux-gnu/include/c++/12 /tmp/scanner-cross/root/usr/aarch64-linux-gnu/include/c++/12
           ln -sfn /usr/lib/gcc-cross/aarch64-linux-gnu/12 /tmp/scanner-cross/root/usr/lib/gcc-cross/aarch64-linux-gnu/12
 
-      - name: Prepare OpenCV headers for scanner
+      - name: Check OpenCV headers
         run: |
           set -euo pipefail
-          ok=0
-          for i in 1 2 3 4 5; do
-            curl -fsSL --retry 3 -o /tmp/opencv.tar.gz "https://codeload.github.com/opencv/opencv/tar.gz/refs/tags/3.4.3" && ok=1 && break
-            sleep 5
-          done
-          [ "$ok" = 1 ] || { echo "OpenCV 源码下载失败"; exit 1; }
-          tar xzf /tmp/opencv.tar.gz -C /tmp
           DST=/tmp/res/scan-bundle/third_party/opencv-arm/include/opencv4/opencv2
-          mkdir -p "$DST"
-          cp -a /tmp/opencv-3.4.3/modules/core/include/opencv2/. "$DST/"
-          cp -a /tmp/opencv-3.4.3/modules/imgproc/include/opencv2/. "$DST/"
-          # 生成 cvconfig.h / opencv_modules.hpp（仅配置，不编译）
-          cmake -S /tmp/opencv-3.4.3 -B /tmp/opencv-build \
-            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
-            -DBUILD_LIST=core,imgproc -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF \
-            -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_OPENCL=OFF -DWITH_CUDA=OFF -DWITH_FFMPEG=OFF \
-            -DWITH_GSTREAMER=OFF -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_OPENEXR=OFF -DWITH_JASPER=OFF \
-            -DWITH_PNG=OFF -DWITH_JPEG=OFF -DWITH_ZLIB=OFF -DBUILD_ZLIB=OFF -DBUILD_JPEG=OFF \
-            -DBUILD_PNG=OFF -DBUILD_TIFF=OFF -DBUILD_WEBP=OFF -DBUILD_PROTOBUF=OFF \
-            -DBUILD_opencv_apps=OFF -DCV_TRACE=OFF >/tmp/opencv-cmake.log 2>&1 || echo "opencv configure failed (non-fatal)"
-          for f in cvconfig.h opencv_modules.hpp; do
-            [ -f /tmp/opencv-build/opencv2/$f ] && cp /tmp/opencv-build/opencv2/$f "$DST/" || true
-          done
+          test -f "$DST/core.hpp" || { echo "OpenCV headers missing from resources"; exit 1; }
+          test -f "$DST/imgproc.hpp" || { echo "OpenCV imgproc headers missing"; exit 1; }
           [ -f "$DST/cvconfig.h" ] || printf '#ifndef OPENCV_CVCONFIG_H\n#define OPENCV_CVCONFIG_H\n#endif\n' > "$DST/cvconfig.h"
           ls "$DST" | head
 
