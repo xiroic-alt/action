@@ -98,6 +98,7 @@ jobs:
           test -f "$DST/core.hpp" || { echo "OpenCV headers missing from resources"; exit 1; }
           test -f "$DST/imgproc.hpp" || { echo "OpenCV imgproc headers missing"; exit 1; }
           [ -f "$DST/cvconfig.h" ] || printf '#ifndef OPENCV_CVCONFIG_H\n#define OPENCV_CVCONFIG_H\n#endif\n' > "$DST/cvconfig.h"
+          [ -f "$DST/opencv_modules.hpp" ] || printf '#ifndef OPENCV_MODULES_HPP\n#define OPENCV_MODULES_HPP\n#define HAVE_OPENCV_CORE\n#define HAVE_OPENCV_IMGPROC\n#endif\n' > "$DST/opencv_modules.hpp"
           ls "$DST" | head
 
       - name: Prepare cv1826-s rescue deps
