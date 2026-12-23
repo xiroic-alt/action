@@ -258,6 +258,7 @@ class Worker {
   size_t gapDetailCount_ = 0;
   unsigned framesSinceGap_ = 16;
   int64_t lastRawTimestamp_ = 0;
+  int64_t lastPushedTimestamp_ = 0;
   std::string captureFailure_;
   std::atomic<int64_t> firstSelectedUs_{0}, firstBatchUs_{0};
   std::atomic<unsigned> warnings_{0};
@@ -464,6 +465,7 @@ class Worker {
     gapDetailCount_ = 0;
     framesSinceGap_ = 16;
     lastRawTimestamp_ = 0;
+    lastPushedTimestamp_ = 0;
     captureFailure_.clear();
     afterStop_ = 0;
     sourceCutoffUs_ = 0;
@@ -966,6 +968,14 @@ public:
         exposure_.settled.observe(paper);
         exposure_.settledAt = timestamp;
       }
+    }
+    // 高帧率传感器（MELON OV7251 ~110fps）按 maxFps 抽样送入引擎：
+    // 批次数量按比例减少（提速），32 帧窗口和 8 帧重叠的时间跨度也回到训练时的量级。
+    if (!mock_ && profile_.capture.maxFps > 0) {
+      const int64_t interval = 1000000 / profile_.capture.maxFps;
+      if (lastPushedTimestamp_ > 0 && timestamp - lastPushedTimestamp_ < interval)
+        return;
+      lastPushedTimestamp_ = timestamp;
     }
     const auto pushed=engine_->pushFrame(scan_,paper.y,paper.width,paper.height,paper.stride,sequence,timestamp);
 #ifdef SCANNER_DIAGNOSTIC_TRACE
