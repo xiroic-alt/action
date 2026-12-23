@@ -13,7 +13,9 @@ inline pen::stream::Config opticalConfig(const CaptureProfile &p, const std::str
   const auto region=sensorRegion(p);
   Config config;
   config.width=region.width; config.height=region.height;
-  config.rotation=p.optics.rotation==OpticalRotation::None?Rotation::None:Rotation::CounterClockwise90;
+  config.rotation=p.optics.rotation==OpticalRotation::None?Rotation::None:
+                   p.optics.rotation==OpticalRotation::HalfTurn?Rotation::HalfTurn:
+                   Rotation::CounterClockwise90;
   config.diagnosticAcceptAll=diagnostic;
   config.liftDarkPaper=p.optics.liftDarkPaper;
   auto k=std::make_shared<Calibration>();
@@ -24,7 +26,8 @@ inline pen::stream::Config opticalConfig(const CaptureProfile &p, const std::str
   } else {
     std::ifstream source(resources+"/"+p.optics.metadata);
     nlohmann::json j; source>>j;
-    const auto rotation=p.optics.rotation==OpticalRotation::None?"none":"counterclockwise90";
+    const auto rotation=p.optics.rotation==OpticalRotation::None?"none":
+                        p.optics.rotation==OpticalRotation::HalfTurn?"halfturn":"counterclockwise90";
     if (j.value("sensor_width",0)!=p.width || j.value("sensor_height",0)!=p.height ||
         j.value("rotation",std::string())!=rotation)
       throw std::runtime_error("scan calibration profile mismatch");
