@@ -15,7 +15,7 @@ enum class ScanLight { Gpio, LedClass, ConfiguredGpio };
 enum class CaptureFormat { Nv12, CviGray8 };
 enum class GpioOwnership { Retain, RestoreExisting, TrackExport };
 enum class KeyDiscovery { Fixed, NameAndCode };
-enum class OpticalRotation { None, CounterClockwise90, HalfTurn };
+enum class OpticalRotation { None, CounterClockwise90, HalfTurn, Clockwise90 };
 enum class CalibrationKind { SpatialMap, ConstantFile, Neutral };
 enum class RuntimeKind { SystemRknn, PrivateRknn, Cvi };
 enum class RuntimeCompatibility { None, Y02Dma091 };
@@ -167,8 +167,8 @@ inline const std::array<ProfileRegistration,6> &scanProfiles() {
       134,102,GpioOwnership::TrackExport,KeyDiscovery::NameAndCode};
     melon.homeName="adc-keys";
     // X6 Pro 实机：逆时针 90° 会横置、不旋转会上下颠倒导致拼接错位，取 180°。
-    // 实机确认：当前输出上下颠倒，再翻 180° 才正 → 传感器原生方向即为正向，不旋转。
-    melon.optics={OpticalRotation::None,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
+    // X6 Pro 实机：逆时针 90° 上下颠倒，顺时针 90° 才正（同为竖幅工作帧，模型输入不变形）。
+    melon.optics={OpticalRotation::Clockwise90,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
     CaptureProfile s6{"s6-pag7920","pag7920",320,240};
     s6.platform=PlatformKind::Cvi;
     s6.capture={StartupPolicy::CviPipeline,ScanBoundary::TimestampWindow,NodePolicy::Fixed,{},CaptureFormat::CviGray8};
