@@ -10,7 +10,7 @@ for profile in ('s6', 'orange', 'y02', 'melon'):
         worker = Scanner(directory, profile=profile)
         try:
             started = worker.press()
-            expected = 'none' if profile in ('s6', 'melon') else 'counterclockwise90'
+            expected = 'none' if profile == 's6' else ('clockwise90' if profile == 'melon' else 'counterclockwise90')
             assert started['sensor_rotation'] == expected, started
             worker.frames(40 if profile == 's6' else 1)
             worker.release()
