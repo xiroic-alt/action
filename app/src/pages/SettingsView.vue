@@ -105,7 +105,7 @@ import { uid, exportSessionMarkdown } from "../lib/service";
 
 export default {
   name: "SettingsView",
-  components: { MdButton, MdChip },
+  components: { MdButton, MdChip , Settings},
   props: {
     settings: { type: Object, required: true },
     providers: { type: Array, default: () => [] },
