@@ -84,7 +84,7 @@ import { appState, openDrawer, closeDrawer, showModal, closeModal, toast } from 
 
 export default {
   name: "PenChatRoot",
-  components: { ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, MdButton, MdTextField , Settings},
+  components: { ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, MdButton, MdTextField },
   data() {
     return {
       page: "chat", subArg: null as any, viewStack: [] as { page: string; arg?: any }[],
