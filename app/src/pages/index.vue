@@ -77,10 +77,10 @@ import SubPages from "./SubPages.vue";
 import ScanView from "./ScanView.vue";
 import OnboardingView from "./OnboardingView.vue";
 
-import type { Provider, ModelConfig, Preset, Settings, ChatSession, Msg } from "./lib/types";
-import { getDb, loadSettings, saveSettings, loadProviders, saveProviderFull, loadPresets, loadSession, saveSession, deleteSessionRow, listSessions, loadMessages, saveMsg, deleteMessagesFrom } from "./lib/db";
-import { uid, runChatTurn, quickComplete, compressSession, archiveSessionBefore, findModel, estimateTokens, exportSessionMarkdown } from "./lib/service";
-import { appState, openDrawer, closeDrawer, showModal, closeModal, toast } from "./lib/state";
+import type { Provider, ModelConfig, Preset, Settings, ChatSession, Msg } from "../lib/types";
+import { getDb, loadSettings, saveSettings, loadProviders, saveProviderFull, loadPresets, loadSession, saveSession, deleteSessionRow, listSessions, loadMessages, saveMsg, deleteMessagesFrom } from "../lib/db";
+import { uid, runChatTurn, quickComplete, compressSession, archiveSessionBefore, findModel, estimateTokens, exportSessionMarkdown } from "../lib/service";
+import { appState, openDrawer, closeDrawer, showModal, closeModal, toast } from "../lib/state";
 
 export default {
   name: "PenChatRoot",
