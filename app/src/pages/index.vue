@@ -5,8 +5,9 @@
     </template>
 
     <MdTopAppBar :title="headerTitle" :subtitle="subtitleText">
+      <MdChip :label="presetShortLabel" tone="default" @click="cyclePreset" />
       <MdChip :label="modelChipLabel" tone="primary" @click="cycleModel" />
-      <MdChip :label="scanning ? '扫描中' : '笔尖扫'" :tone="scanning ? 'amber' : 'default'" @click="toggleScanListen" />
+      <MdChip label="笔尖扫" tone="default" @click="onScanButton" />
     </MdTopAppBar>
 
     <!-- 聊天视图 -->
@@ -14,14 +15,18 @@
       <scroller class="chatScroll" scrollDirection="vertical">
         <div v-for="m in messages" :key="m.id" :class="m.role === 'user' ? 'msgRowUser' : 'msgRowAi'">
           <div :class="m.role === 'user' ? 'bubbleUser' : 'bubbleAi'">
-            <text class="roleTag">{{ m.role === "user" ? "我" : "AI" }}</text>
-            <text v-if="m.imageUri" class="imageTag">[扫描图片]</text>
+            <text class="roleTag">{{ m.role === "user" ? "我" : ("AI · " + (m.model || "模型")) }}</text>
+            <!-- 思考过程放在回复框内，回复完成后保留，可点击折叠/展开 -->
+            <div v-if="m.reasoning" class="thinkBoxInMsg" @click="toggleReason(m.id)">
+              <text class="thinkTitle">{{ isExpanded(m.id) ? "▾ 思考过程（点击收起）" : "▸ 思考过程（点击展开）" }}</text>
+              <text v-if="isExpanded(m.id) || !m.text" class="thinkContent">{{ m.reasoning }}</text>
+            </div>
             <text class="msgText">{{ m.text || (busy && m.role === "assistant" ? "正在思考…" : "") }}</text>
+            <div v-if="m.role === 'assistant' && m.text && !busy" class="msgActions">
+              <text class="actionLink" @click="copyText(m.text)">复制</text>
+              <text class="actionLink" @click="regenerateFrom(m.id)">重新生成</text>
+            </div>
           </div>
-        </div>
-        <div v-if="reasoningText" class="reasonBox">
-          <text class="reasonLabel">思考过程</text>
-          <text class="reasonText" :lines="3">{{ reasoningText }}</text>
         </div>
       </scroller>
 
@@ -47,15 +52,15 @@
     <!-- 设置视图 -->
     <scroller v-else-if="tab === 'settings'" scrollDirection="vertical" class="pageScroller">
       <text class="secTitle">已保存 Provider（点名称切换）</text>
-      <div v-for="p in providers" :key="p.id" :style="p.id === activeProviderId ? 'background-color: #1E293B; border-radius: 8px; padding: 8px; margin: 4px 8px;' : 'background-color: #18181B; border-radius: 8px; padding: 8px; margin: 4px 8px;'" @click="selectProvider(p.id)">
+      <div v-for="p in providers" :key="p.id" class="providerBox" @click="selectProvider(p.id)">
         <div class="rowBetween">
           <text class="itemTitle">{{ p.name }} {{ p.id === activeProviderId ? '✓' : '' }}</text>
           <text class="itemMeta">{{ p.api === 'responses' ? 'Responses' : 'Chat' }}</text>
         </div>
         <text class="itemSub">{{ p.baseUrl }}</text>
-        <text class="itemSub">模型（点标签切换）：当前 {{ p.id === activeProviderId ? p.activeModel : '-' }}</text>
+        <text class="itemSub">当前模型：{{ p.activeModel }}（点下方标签切换）</text>
         <div class="chipWrap">
-          <MdChip v-for="m in p.models.slice(0, 8)" :key="m" :label="m.split('/').pop().slice(0, 14)" :selected="p.activeModel === m" @click="setModelForProvider(p.id, m)" />
+          <MdChip v-for="m in p.models.slice(0, 16)" :key="m" :label="m.split('/').pop().slice(0, 14)" :selected="p.activeModel === m" @click="setModelForProvider(p.id, m)" />
         </div>
       </div>
 
@@ -78,13 +83,30 @@
         <text v-if="settingsTip" class="itemSub">{{ settingsTip }}</text>
       </div>
 
-      <text class="secTitle">推理强度</text>
+      <text class="secTitle">预设（系统提示词）</text>
+      <div class="formBox">
+        <div class="chipWrap">
+          <MdChip v-for="pr in presets" :key="pr.id" :label="pr.name" :selected="pr.id === activePresetId" @click="selectPreset(pr.id)" />
+        </div>
+        <MdTextField :value="presetFormName" placeholder="预设名称" label="预设名称" @input="onPresetNameInput" />
+        <MdTextField :value="presetFormPrompt" placeholder="系统提示词内容（留空为普通对话）" label="提示词" :multiline="true" @input="onPresetPromptInput" />
+        <div class="btnRow">
+          <MdButton label="新建预设" variant="tonal" @click="newPresetForm" />
+          <MdButton label="保存预设" variant="filled" @click="savePresetForm" />
+          <MdButton v-if="activePresetId !== 'default'" label="删除预设" variant="outlined" @click="deletePresetForm" />
+        </div>
+      </div>
+
+      <text class="secTitle">推理强度与搜索</text>
       <div class="formBox">
         <div class="btnRow">
           <MdChip label="默认" :selected="effort === ''" @click="setEffort('')" />
           <MdChip label="低" :selected="effort === 'low'" @click="setEffort('low')" />
           <MdChip label="中" :selected="effort === 'medium'" @click="setEffort('medium')" />
           <MdChip label="高" :selected="effort === 'high'" @click="setEffort('high')" />
+        </div>
+        <div class="btnRow">
+          <MdChip :label="webSearch ? '联网搜索：开' : '联网搜索：关'" :selected="webSearch" @click="toggleWebSearch" />
         </div>
       </div>
 
@@ -99,9 +121,15 @@
       <div class="formBox">
         <MdButton label="新聊天" icon="md:add" variant="filled" @click="newChat" />
       </div>
-      <div v-for="s in sessions" :key="s.id" class="formBox" @click="openSession(s.id)">
-        <text class="itemTitle">{{ s.title }}</text>
-        <text class="itemSub">{{ s.messages.length }} 条消息</text>
+      <div v-for="s in sessions" :key="s.id" class="providerBox" @click="openSession(s.id)">
+        <div class="rowBetween">
+          <text class="itemTitle">{{ s.title }}</text>
+          <text class="itemMeta">{{ s.messages.length }} 条</text>
+        </div>
+        <text class="itemSub">长按或点右侧删除</text>
+        <div class="btnRow">
+          <MdButton label="删除" variant="outlined" @click="removeSession(s.id)" />
+        </div>
       </div>
       <text v-if="!sessions.length" class="secTitle">暂无历史会话</text>
     </scroller>
@@ -109,14 +137,15 @@
 </template>
 
 <script lang="ts">
-import { definePage, onScanResult, toast } from "@openfalcon/sdk";
+import { definePage, getClipboardText, onScanResult, setClipboardText, toast, writeTextSync, openIme } from "@openfalcon/sdk";
 import {
-  MdButton, MdCard, MdChip, MdEmptyState, MdNavRail, MdPromptBar, MdScaffold, MdScroller, MdTopAppBar, MdTextField,
+  MdButton, MdChip, MdNavRail, MdPromptBar, MdScaffold, MdTopAppBar, MdTextField,
 } from "@openfalcon/ui";
-import type { Provider, ChatSession, Msg } from "../lib/store";
+import type { Provider, ChatSession, Msg, Preset } from "../lib/store";
 import {
   loadProviders, saveProviders, loadActiveProviderId, saveActiveProviderId,
   loadSessions, saveSession, deleteSession, loadSettings, saveSettings,
+  loadPresets, savePresets, loadActivePresetId, saveActivePresetId,
 } from "../lib/store";
 import { streamChat, listModels } from "../lib/api";
 
@@ -127,11 +156,13 @@ function uid(prefix: string): string {
 export default definePage({
   name: "PenChatIndex",
   components: {
-    MdScaffold, MdNavRail, MdTopAppBar, MdScroller, MdCard, MdChip, MdButton,
-    MdPromptBar, MdTextField, MdEmptyState,
+    MdScaffold, MdNavRail, MdTopAppBar, MdChip, MdButton, MdPromptBar, MdTextField,
   },
   data() {
     const settings = loadSettings();
+    const presets = loadPresets();
+    const activePresetId = loadActivePresetId();
+    const curPreset = presets.find((p) => p.id === activePresetId) || presets[0];
     return {
       tab: "chat",
       navItems: [
@@ -144,14 +175,17 @@ export default definePage({
       sessions: loadSessions() as ChatSession[],
       sessionId: "",
       messages: [] as Msg[],
-      reasoningText: "",
+      expandedReason: {} as Record<string, boolean>,
       draft: "",
       busy: false,
-      scanning: false,
       effort: settings.effort || "",
+      webSearch: Boolean(settings.webSearch),
       abortController: null as any,
       offScan: null as null | (() => void),
-      listening: false,
+      presets: presets as Preset[],
+      activePresetId: curPreset ? curPreset.id : "default",
+      presetFormName: curPreset ? curPreset.name : "",
+      presetFormPrompt: curPreset ? curPreset.prompt : "",
       editingId: "",
       fetchingModels: false,
       settingsTip: "",
@@ -164,11 +198,17 @@ export default definePage({
     activeProvider(): Provider | null {
       return (this as any).providers.find((p: Provider) => p.id === (this as any).activeProviderId) || null;
     },
+    activePreset(): Preset | null {
+      return (this as any).presets.find((p: Preset) => p.id === (this as any).activePresetId) || null;
+    },
+    presetShortLabel(): string {
+      return (this as any).activePreset?.name || "默认预设";
+    },
     headerTitle(): string {
       if ((this as any).tab === "settings") return "设置";
       if ((this as any).tab === "history") return "历史会话";
       const s = (this as any).sessions.find((x: ChatSession) => x.id === (this as any).sessionId);
-      return s ? s.title.slice(0, 14) : "PenChat";
+      return s ? s.title.slice(0, 12) : "PenChat";
     },
     subtitleText(): string {
       return (this as any).activeProvider ? (this as any).activeProvider.name : "未配置模型";
@@ -191,13 +231,37 @@ export default definePage({
       const self = this as any;
       self.tab = key;
       if (key === "history") self.sessions = loadSessions();
-      if (key === "settings") self.loadFormForProvider(self.activeProvider);
+      if (key === "settings") {
+        self.loadFormForProvider(self.activeProvider);
+        self.syncPresetForm();
+      }
     },
-    onNameInput(v: string) { (this as any).form.name = v; },
-    onUrlInput(v: string) { (this as any).form.baseUrl = v; },
-    onKeyInput(v: string) { (this as any).form.apiKey = v; },
-    onModelsInput(v: string) { (this as any).form.modelsText = v; },
+    onNameInput(v: any) { (this as any).form.name = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onUrlInput(v: any) { (this as any).form.baseUrl = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onKeyInput(v: any) { (this as any).form.apiKey = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onModelsInput(v: any) { (this as any).form.modelsText = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onPresetNameInput(v: any) { (this as any).presetFormName = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onPresetPromptInput(v: any) { (this as any).presetFormPrompt = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     onInput(v: any) { (this as any).draft = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    isExpanded(id: string): boolean {
+      const exp = (this as any).expandedReason;
+      // 默认展开正在进行中的最后一条，其余完成后可折叠查看；默认全部展开以便完整查看
+      return exp[id] !== undefined ? Boolean(exp[id]) : true;
+    },
+    toggleReason(id: string) {
+      const self = this as any;
+      const map = Object.assign({}, self.expandedReason);
+      map[id] = !self.isExpanded(id);
+      self.expandedReason = map;
+    },
+    copyText(text: string) {
+      try {
+        setClipboardText(text);
+      } catch {
+        try { writeTextSync("data://clipboard.txt", text); } catch { /* ignore */ }
+      }
+      toast("已复制到剪贴板");
+    },
     loadFormForProvider(p: Provider | null) {
       const self = this as any;
       if (p) {
@@ -209,12 +273,12 @@ export default definePage({
       }
       self.settingsTip = "";
     },
+    resetForm() { (this as any).loadFormForProvider(null); },
     selectProvider(id: string) {
       const self = this as any;
       self.activeProviderId = id;
       saveActiveProviderId(id);
-      const p = self.activeProvider;
-      self.loadFormForProvider(p);
+      self.loadFormForProvider(self.activeProvider);
     },
     saveForm() {
       const self = this as any;
@@ -228,7 +292,7 @@ export default definePage({
         self.settingsTip = "请至少填写一个模型 ID";
         return;
       }
-      let id = self.editingId || uid("prov");
+      const id = self.editingId || uid("prov");
       const next: Provider = {
         id,
         name: f.name.trim() || f.baseUrl.slice(0, 16),
@@ -274,6 +338,7 @@ export default definePage({
         const models = await listModels(p);
         if (models.length) self.form.modelsText = models.join(", ");
         self.settingsTip = "获取到 " + models.length + " 个模型";
+        toast("获取到 " + models.length + " 个模型");
       } catch (e: any) {
         self.settingsTip = "拉取失败：" + (e?.message || String(e));
       } finally {
@@ -291,116 +356,154 @@ export default definePage({
       saveActiveProviderId(pid);
       toast("已切换到 " + model);
     },
-    resetForm() {
-      (this as any).loadFormForProvider(null);
-    },
     setEffort(v: string) {
       const self = this as any;
       self.effort = v;
-      saveSettings({ autoSendImage: true, effort: v });
+      saveSettings({ autoSendImage: true, effort: v, webSearch: self.webSearch });
+    },
+    toggleWebSearch() {
+      const self = this as any;
+      self.webSearch = !self.webSearch;
+      saveSettings({ autoSendImage: true, effort: self.effort, webSearch: self.webSearch });
+      toast(self.webSearch ? "已开启联网搜索参数" : "已关闭联网搜索");
     },
     cycleModel() {
       const self = this as any;
       const p: Provider | null = self.activeProvider;
       if (!p || p.models.length < 2) return;
       const idx = p.models.indexOf(p.activeModel);
-      const nextModel = p.models[(idx + 1) % p.models.length];
-      p.activeModel = nextModel;
+      p.activeModel = p.models[(idx + 1) % p.models.length];
       saveProviders(self.providers);
-      toast("已切换模型：" + nextModel);
+      toast("已切换模型：" + p.activeModel);
+    },
+    syncPresetForm() {
+      const self = this as any;
+      const p = self.presets.find((x: Preset) => x.id === self.activePresetId) || self.presets[0];
+      self.presetFormName = p ? p.name : "";
+      self.presetFormPrompt = p ? p.prompt : "";
+    },
+    selectPreset(id: string) {
+      const self = this as any;
+      self.activePresetId = id;
+      saveActivePresetId(id);
+      self.syncPresetForm();
+      toast("当前预设：" + (self.activePreset ? self.activePreset.name : id));
+    },
+    cyclePreset() {
+      const self = this as any;
+      if (!self.presets.length) return;
+      const idx = self.presets.findIndex((p: Preset) => p.id === self.activePresetId);
+      self.selectPreset(self.presets[(idx + 1) % self.presets.length].id);
+    },
+    newPresetForm() {
+      const self = this as any;
+      self.activePresetId = uid("preset");
+      self.presetFormName = "新预设";
+      self.presetFormPrompt = "";
+    },
+    savePresetForm() {
+      const self = this as any;
+      const id = self.activePresetId || uid("preset");
+      const item: Preset = {
+        id,
+        name: self.presetFormName.trim() || "未命名预设",
+        prompt: self.presetFormPrompt,
+      };
+      const list = self.presets.filter((p: Preset) => p.id !== id);
+      list.push(item);
+      self.presets = list;
+      self.activePresetId = id;
+      savePresets(list);
+      saveActivePresetId(id);
+      toast("预设已保存：" + item.name);
+    },
+    deletePresetForm() {
+      const self = this as any;
+      const list = self.presets.filter((p: Preset) => p.id !== self.activePresetId);
+      self.presets = list.length ? list : [{ id: "default", name: "默认预设", prompt: "" }];
+      self.activePresetId = "default";
+      savePresets(self.presets);
+      saveActivePresetId("default");
+      self.syncPresetForm();
+      toast("已删除预设");
     },
     newChat() {
       const self = this as any;
+      self.stopStreaming();
       self.sessionId = "";
       self.messages = [];
-      self.reasoningText = "";
+      self.draft = "";
       self.tab = "chat";
     },
     openSession(id: string) {
       const self = this as any;
       const s = self.sessions.find((x: ChatSession) => x.id === id);
       if (s) {
+        self.stopStreaming();
         self.sessionId = s.id;
         self.messages = s.messages.slice();
-        self.reasoningText = "";
+        if (s.presetId) {
+          self.activePresetId = s.presetId;
+          saveActivePresetId(s.presetId);
+        }
         self.tab = "chat";
       }
     },
+    removeSession(id: string) {
+      deleteSession(id);
+      (this as any).sessions = loadSessions();
+      if ((this as any).sessionId === id) (this as any).messages = [];
+    },
     clearSession() {
       const self = this as any;
+      self.stopStreaming();
       if (self.sessionId) deleteSession(self.sessionId);
       self.sessionId = "";
       self.messages = [];
       self.sessions = loadSessions();
-      self.reasoningText = "";
       toast("已清空当前会话");
     },
     startScanListener() {
       const self = this as any;
-      if (self.listening) return;
       self.offScan = onScanResult((ev) => {
         if (!ev || !ev.text) return;
-        if (self.scanning) {
-          self.scanning = false;
-          // 开启“笔尖扫”按钮时：识别结果作为问题发送
-          self.handleScanText(ev.text, ev.imagePath || "");
-        } else {
-          // 默认：结果填入输入框
-          self.draft = (self.draft ? self.draft + "\n" : "") + ev.text;
-          toast("扫描文字已填入输入框");
-        }
+        self.draft = (self.draft ? self.draft + "\n" : "") + ev.text;
+        toast("扫描文字已填入输入框");
       });
-      self.listening = true;
     },
     stopScanListener() {
       const self = this as any;
       if (self.offScan) self.offScan();
       self.offScan = null;
-      self.listening = false;
     },
-    async toggleScanListen() {
+    async onScanButton() {
       const self = this as any;
-      // 原厂固件下 OpenFalcon 只在 IME 打开时才捕获笔尖 OCR（宿主逻辑 isImeActive），
-      // 所以点“笔尖扫”直接打开官方输入法让用户在键盘里划扫。
-      self.scanning = true;
       toast("正在打开输入法，请在键盘内用笔尖划扫");
       try {
-        const { openIme } = await import("@openfalcon/sdk");
         const res = await openIme({
           text: self.draft || "",
           placeholder: "用笔尖扫描或输入",
           inputType: "text",
           keyboardMode: "pinyin26",
           maxLength: 2000,
-        });
+        } as any);
         if (res && res.text !== undefined) self.draft = res.text;
       } catch (e: any) {
         toast("打开输入法失败：" + (e?.message || String(e)));
-      } finally {
-        self.scanning = false;
       }
     },
     async onVoiceButton() {
-      // 语音同样优先走官方 IME 的麦克风；并尝试直接请求 asr 模块双保险
       const self = this as any;
       try {
-        const { getNativeModule } = await import("@openfalcon/sdk");
-        const asr = getNativeModule("asr");
-        if (asr && asr.start) {
-          await asr.start({});
-          toast("已开始语音输入，请说话…");
+        const mod = (globalThis as any).require ? (globalThis as any).require("asr") : null;
+        if (mod && mod.start) {
+          await mod.start({});
+          toast("已开始语音识别，请说话…");
         }
       } catch {
-        // 忽略，交给下方 openIme 语音兜底
+        // 交给官方输入法麦克风兜底
       }
-      await self.toggleScanListen();
-    },
-    onScanButton() {
-      (this as any).toggleScanListen();
-    },
-    handleScanText(text: string, imagePath: string) {
-      if (imagePath) text = "[扫描图片] " + text;
-      (this as any).sendQuestion(text);
+      await self.onScanButton();
     },
     onSubmit(v: any) {
       const val = typeof v === "string" ? v : (this as any).draft;
@@ -416,16 +519,26 @@ export default definePage({
       }
       self.busy = false;
     },
+    regenerateFrom(msgId: string) {
+      const self = this as any;
+      if (self.busy) return;
+      const idx = self.messages.findIndex((m: Msg) => m.id === msgId);
+      if (idx < 0) return;
+      // 找到该条 assistant 消息之前最近的一条 user 消息，截断其后内容重发
+      let uIdx = -1;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (self.messages[i].role === "user") { uIdx = i; break; }
+      }
+      if (uIdx < 0) return;
+      const question = self.messages[uIdx].text;
+      self.messages = self.messages.slice(0, uIdx);
+      self.sendQuestion(question);
+    },
     sendQuestion(text: string) {
       const self = this as any;
       const p: Provider | null = self.activeProvider;
-      if (!p) {
+      if (!p || !p.activeModel) {
         toast("请先到“设置”添加 Provider");
-        self.tab = "settings";
-        return;
-      }
-      if (!p.activeModel) {
-        toast("请在 Provider 中配置模型");
         self.tab = "settings";
         return;
       }
@@ -434,31 +547,39 @@ export default definePage({
       self.messages.push(userMsg);
 
       let sid = self.sessionId;
-      if (!sid) {
-        sid = uid("sess");
-        self.sessionId = sid;
-      }
+      if (!sid) sid = uid("sess");
+      self.sessionId = sid;
+
       const history = self.messages
         .filter((m: Msg) => m.status === "ok" && m.text)
         .map((m: Msg) => ({ role: m.role, text: m.text }));
 
-      const aiMsg: Msg = { id: uid("a"), role: "assistant", text: "", status: "ok", at: Date.now() };
+      const preset = self.activePreset;
+      const aiMsg: Msg = {
+        id: uid("a"), role: "assistant", text: "", reasoning: "",
+        model: p.activeModel, status: "ok", at: Date.now(),
+      };
       self.messages.push(aiMsg);
-      self.reasoningText = "";
+      const map = Object.assign({}, self.expandedReason);
+      map[aiMsg.id] = true;
+      self.expandedReason = map;
       self.busy = true;
 
       const AC = (globalThis as any).AbortController;
       const ctrl = AC ? new AC() : { signal: undefined, abort: () => {} };
       self.abortController = ctrl;
 
-      let lastMsg: Msg = aiMsg;
-      streamChat(p, history, { effort: self.effort, signal: ctrl.signal }, {
+      streamChat(p, history, {
+        effort: self.effort,
+        systemPrompt: preset ? preset.prompt : "",
+        webSearch: self.webSearch,
+        signal: ctrl.signal,
+      }, {
         onText: (delta) => {
-          self.messages = self.messages.map((m: Msg) => (m.id === lastMsg.id ? { ...m, text: m.text + delta } : m));
-          lastMsg = self.messages.find((m: Msg) => m.id === aiMsg.id) || lastMsg;
+          self.messages = self.messages.map((m: Msg) => (m.id === aiMsg.id ? { ...m, text: m.text + delta } : m));
         },
         onReasoning: (delta) => {
-          self.reasoningText = (self.reasoningText + delta).slice(-2000);
+          self.messages = self.messages.map((m: Msg) => (m.id === aiMsg.id ? { ...m, reasoning: (m.reasoning || "") + delta } : m));
         },
         onDone: () => {
           self.busy = false;
@@ -480,6 +601,8 @@ export default definePage({
         id: sid,
         title: old?.title || firstQuestion.slice(0, 24),
         updatedAt: Date.now(),
+        presetId: self.activePresetId,
+        model: self.activeProvider?.activeModel || "",
         messages: self.messages,
       };
       saveSession(s);
@@ -490,89 +613,84 @@ export default definePage({
 </script>
 
 <style>
-.pageScroller {
-  flex: 1;
-  height: 220px;
-  min-height: 0;
-  width: 100%;
-}
 .chatPage {
   display: flex;
   flex-direction: column;
   flex: 1;
-  flex: 1;
-  height: 220px;
+  height: 222px;
   min-height: 0;
-  width: 100%;
 }
 .chatScroll {
   flex: 1;
   height: 166px;
   min-height: 0;
-  padding: 6spx 12spx;
+  padding: 6px 12px;
 }
 .msgRowUser {
   display: flex;
   flex-direction: row;
   justify-content: flex-end;
-  margin-bottom: 6spx;
+  margin-bottom: 6px;
 }
 .msgRowAi {
   display: flex;
   flex-direction: row;
   justify-content: flex-start;
-  margin-bottom: 6spx;
+  margin-bottom: 6px;
 }
 .bubbleUser {
   max-width: 78%;
-  padding: 6spx 10spx;
-  border-radius: 12spx;
+  padding: 6px 10px;
+  border-radius: 12px;
   background-color: #2563EB;
 }
 .bubbleAi {
-  max-width: 84%;
-  padding: 6spx 10spx;
-  border-radius: 12spx;
+  max-width: 88%;
+  padding: 6px 10px;
+  border-radius: 12px;
   background-color: #27272A;
 }
 .roleTag {
-  font-size: 11spx;
+  font-size: 10px;
   color: #93C5FD;
-  margin-bottom: 2spx;
+  margin-bottom: 2px;
 }
-.imageTag {
-  font-size: 12spx;
-  color: #FBBF24;
+.thinkBoxInMsg {
+  background-color: #1E1B2E;
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin: 2px 0 6px 0;
+}
+.thinkTitle {
+  font-size: 11px;
+  color: #A78BFA;
+}
+.thinkContent {
+  font-size: 11px;
+  color: #C4B5FD;
+  line-height: 16px;
+  margin-top: 2px;
 }
 .msgText {
-  font-size: 14spx;
+  font-size: 13px;
   color: #F4F4F5;
-  line-height: 20spx;
+  line-height: 19px;
 }
-.reasonBox {
-  margin: 4spx 0 8spx 0;
-  padding: 6spx 10spx;
-  background-color: #1F1D2B;
-  border-radius: 8spx;
-}
-.reasonLabel {
-  font-size: 11spx;
-  color: #A78BFA;
-  margin-bottom: 2spx;
-}
-.reasonText {
-  font-size: 12spx;
-  color: #C4B5FD;
-  lines: 3;
-}
-.inputRow {
+.msgActions {
   display: flex;
   flex-direction: row;
-  padding: 4spx 10spx;
-  height: 50px;
+  gap: 14px;
+  margin-top: 4px;
 }
-.inputGrow {
+.actionLink {
+  font-size: 11px;
+  color: #93C5FD;
+}
+.pageScroller {
   flex: 1;
+  height: 220px;
+  min-height: 0;
+  width: 100%;
 }
 .rowBetween {
   display: flex;
@@ -586,8 +704,15 @@ export default definePage({
   color: #E4E4E7;
   padding: 10px 12px 4px 12px;
 }
+.providerBox {
+  background-color: #18181B;
+  border-radius: 8px;
+  padding: 8px;
+  margin: 4px 8px;
+  width: 860px;
+}
 .itemTitle {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: #FFFFFF;
 }
@@ -616,48 +741,12 @@ export default definePage({
   padding: 10px;
   margin: 4px 10px;
 }
-.cardHead {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  padding: 4px;
-}
-.titleRowBetween {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-.cardTitle {
-  font-size: 14px;
-  font-weight: 700;
-  color: #FFFFFF;
-}
-.cardSub {
-  font-size: 11px;
-  color: #A1A1AA;
-}
-.cardSub3 {
-  font-size: 12spx;
-  color: #D4D4D8;
-}
 .btnRow {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8spx;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-top: 4spx;
-}
-.tipBar {
-  padding: 4px 8px;
-}
-.tipText {
-  font-size: 12px;
-  color: #A1A1AA;
-}
-.topBarBtns {
-  padding: 6spx 8spx;
+  margin-top: 4px;
 }
 </style>
