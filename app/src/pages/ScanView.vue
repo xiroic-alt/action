@@ -1,3 +1,4 @@
+import { MdButton, MdChip, MdTextField } from "@openfalcon/ui";
 <template>
   <div class="scanRoot">
     <div class="header">
@@ -52,7 +53,7 @@
 </template>
 
 <script lang="ts">
-import { MdButton, MdChip, MdTextField, toast, onScanResult, recognizeImageFile } from "@openfalcon/sdk";
+import { toast, onScanResult, recognizeImageFile } from "@openfalcon/sdk";
 import { openIme } from "@openfalcon/sdk";
 
 function b64GrayToPngDataUrl(w: number, h: number, gray: Uint8Array): string {
