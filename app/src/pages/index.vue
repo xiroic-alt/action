@@ -1,864 +1,733 @@
 <template>
-  <MdScaffold :padded="false">
-    <template #rail>
-      <MdNavRail :items="navItems" :activeKey="tab" :showBack="false" @change="onTab" />
-    </template>
+  <div class="appRoot" @keyup.back="onBackPress" @touchstart="onRootTouchStart" @touchend="onRootTouchEnd">
+    <!-- 页面切换滑入容器 -->
+    <div class="pageViewport" :style="viewportStyle">
+      <ChatView
+        v-if="page === 'chat'"
+        :session="session" :messages="messages" :providers="providers" :activeProvider="activeProvider"
+        :presets="presets" :activePreset="activePreset" :draft="draft" :busy="busy" :compressing="compressing"
+        :streamHint="streamHint" :pendingImages="pendingImages" :settings="settings" :historyList="historyList"
+        :tokenPercent="tokenPercent"
+        @openDrawer="handleOpenDrawer" @closeDrawer="closeDrawer"
+        @closeAddMenu="closeAddMenu" @menuAction="onMenuAction"
+        @openSession="openSessionById" @historyOp="onHistoryOp"
+        @openSettings="nav('settings')" @archives="nav('archives')"
+        @balance="nav('settings', { balance: true })" @newChat="newChat"
+        @draft="onDraft" @submit="onSubmit" @stop="stopGenerate" @copy="doCopy"
+        @retry="retryMessage" @branch="branchAt" @editMsg="editMessage"
+        @switchRetry="switchRetry" @cycleModel="cycleModel" @cyclePreset="cyclePreset" @cycleEffort="cycleEffort"
+        @toggleWeb="toggleWeb" @compress="doCompress" @sessionInfo="nav('sessionInfo')"
+        @webSources="onOpenWebSources" @plot="onOpenPlot" @viewImage="onViewImage"
+        @scanStitch="page = 'scan'" @scanOcr="scanOcrModal" @scanText="onScanText"
+        @pickImage="pickImageToDraft" @imageGen="nav('imageGen')" @voice="onVoice"
+        @openOnboarding="page = 'onboarding'"
+        @removePending="removePending" @clearDraft="draft = ''; saveDraft()" />
+      <ModelsView v-else-if="page === 'models'" :providers="providers" @back="back" @reload="reloadData" @promptModal="showPromptModal" />
+      <SettingsView v-else-if="page === 'settings'" :settings="settings" :providers="providers" :sessions="historyList"
+        @back="back" @updateSettings="updateSettings" @gotoModels="nav('models')" @memory="nav('memory')"
+        @imageGen="nav('imageGen')" @presets="nav('presets')" @archives="nav('archives')"
+        @onboarding="page = 'onboarding'" />
+      <SubPages v-else-if="isSubPage(page)" :kind="page === 'presets' ? 'presets' : page" :arg="subArg" :settings="settings"
+        :providers="providers" :presets="presets" :activePresetId="activePresetId" :session="session" :messages="messages"
+        @back="back" @reloadPresets="reloadData" @usePreset="usePreset"
+        @updateSettings="updateSettings" @viewArchive="onViewArchive" @openSource="onOpenSource" @scalePlot="onScalePlot"
+        @toggleMemory="updateSettings({ memoryEnabled: $event })" />
+      <ScanView v-else-if="page === 'scan'" @close="stopScanAndBack" @done="onScanDone" @ocrText="onScanOcrText" />
+      <OnboardingView v-else-if="page === 'onboarding'" @done="finishOnboarding" />
+    </div>
 
-    <MdTopAppBar :title="headerTitle" :subtitle="subtitleText">
-      <MdChip :label="presetShortLabel" tone="default" @click="cyclePreset" />
-      <MdChip :label="modelChipLabel" tone="primary" @click="cycleModel" />
-      <MdChip label="笔尖扫" tone="default" @click="onScanButton" />
-    </MdTopAppBar>
-
-    <!-- 聊天视图 -->
-    <div v-if="tab === 'chat'" class="chatPage">
-      <scroller class="chatScroll" scrollDirection="vertical">
-        <div v-for="m in messages" :key="m.id" :class="m.role === 'user' ? 'msgRowUser' : 'msgRowAi'">
-          <div :class="m.role === 'user' ? 'bubbleUser' : 'bubbleAi'">
-            <text class="roleTag">{{ m.role === "user" ? "我" : ("AI · " + (m.model || "模型")) }}</text>
-            <div v-if="m.reasoning" class="thinkBoxInMsg" @click="toggleReason(m.id)">
-              <text class="thinkTitle">{{ isExpanded(m.id) ? "▾ 思考过程（点击收起）" : "▸ 思考过程（点击展开）" }}</text>
-              <text v-if="isExpanded(m.id) || !m.text" class="thinkContent">{{ m.reasoning }}</text>
-            </div>
-            <text class="msgText">{{ m.text || (busy && m.role === "assistant" ? "正在思考…" : "") }}</text>
-            <div v-if="m.role === 'assistant' && m.text && !busy" class="msgActions">
-              <text class="actionLink" @click="copyText(m.text)">复制</text>
-              <text class="actionLink" @click="regenerateFrom(m.id)">重新生成</text>
-            </div>
+    <!-- 全局弹窗（带缩放淡入动画） -->
+    <div v-if="modal" class="modalLayer" :style="{ opacity: modalOpacity }" @click="cancelModal">
+      <div class="modalCard" :style="{ transform: 'scale(' + modalScale + ')' }" @click.stop>
+        <text class="modalTitle">{{ modal.title }}</text>
+        <text v-if="modal.body" class="modalBody">{{ modal.body }}</text>
+        <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">
+          <MdTextField :value="modal.inputValue" :placeholder="modal.inputPlaceholder || '请输入…'" :inputType="modal.inputType || 'text'" @input="onModalInput" />
+          <div class="btnRowModal">
+            <MdButton label="输入法编辑" variant="tonal" @click="imeEditModal" />
           </div>
         </div>
-      </scroller>
-
-      <div class="inputRow">
-        <div class="inputGrow">
-          <MdPromptBar
-            :value="draft"
-            :placeholder="activeProvider ? '输入问题，或用笔尖扫描…' : '请先到设置添加 Provider'"
-            :streaming="busy"
-            :showScan="true"
-            :showMic="true"
-            :disabled="false"
-            @mic="onVoiceButton"
-            @input="onInput"
-            @submit="onSubmit"
-            @stop="stopStreaming"
-            @scan="onScanButton"
-          />
+        <!-- 选项列表型弹窗 -->
+        <scroller v-if="modal.options && modal.options.length" class="optScroller" scrollDirection="vertical">
+          <div v-for="(opt, i) in modal.options" :key="i" class="optItem" @click="chooseOption(opt)">
+            <text class="optText">{{ opt.label }}</text>
+          </div>
+        </scroller>
+        <div class="modalBtns">
+          <MdButton :label="modal.cancelText || '取消'" variant="outlined" @click="cancelModal" />
+          <MdButton v-if="!modal.options || !modal.options.length" :label="modal.confirmText || '确定'" :variant="modal.danger ? 'tonal' : 'filled'" @click="confirmModal" />
         </div>
       </div>
     </div>
 
-    <!-- 模型管理页（对齐原应用：唯一管理模型列表的页面） -->
-    <scroller v-else-if="tab === 'models'" scrollDirection="vertical" class="pageScroller">
-      <text class="secTitle">选择渠道（Provider）</text>
-      <div class="chipWrap topChips">
-        <MdChip v-for="p in providers" :key="p.id" :label="p.name" :selected="p.id === modelProviderId" @click="selectModelProvider(p.id)" />
-      </div>
-
-      <div class="formBox">
-        <div class="rowBetween">
-          <text class="itemTitle">{{ modelProvider ? modelProvider.name : '' }} 的模型</text>
-          <text class="itemMeta">已添加 {{ (modelProvider && modelProvider.models.length) || 0 }} 个</text>
-        </div>
-        <div class="btnRow">
-          <MdButton label="从网关获取候选" variant="tonal" :disabled="fetchingModels" @click="fetchCandidates" />
-        </div>
-        <text v-if="modelTip" class="itemSub">{{ modelTip }}</text>
-      </div>
-
-      <!-- 拉取到的候选模型：默认不添加，勾选后才加入 -->
-      <div v-if="candidates.length" class="formBox">
-        <div class="rowBetween">
-          <text class="itemTitle">网关候选（{{ candidates.length }}）· 勾选后点添加</text>
-          <MdChip :label="selectedCandidates.length ? '添加已选(' + selectedCandidates.length + ')' : '未选'" :selected="selectedCandidates.length > 0" @click="addSelectedCandidates" />
-        </div>
-        <MdTextField :value="candSearch" placeholder="搜索候选模型" label="搜索" @input="onCandSearchInput" />
-        <div class="btnRow">
-          <MdButton label="全选筛选" variant="outlined" @click="selectAllFilteredCand(true)" />
-          <MdButton label="取消全选" variant="outlined" @click="selectAllFilteredCand(false)" />
-          <MdButton label="关闭候选列表" variant="text" @click="clearCandidates" />
-        </div>
-        <div v-for="m in filteredCandidates" :key="m" class="candRow" @click="toggleCandidate(m)">
-          <text class="candCheck">{{ selectedMap[m] ? "☑" : "☐" }}</text>
-          <text class="candText">{{ m }}</text>
-          <text class="itemMeta">{{ isAlreadyAdded(m) ? "已添加" : "" }}</text>
-        </div>
-      </div>
-
-      <div class="formBox">
-        <text class="itemTitle">手动添加模型</text>
-        <MdTextField :value="newModelInput" placeholder="输入模型 ID，多个用逗号分隔" label="模型 ID" @input="onNewModelInput" />
-        <div class="btnRow">
-          <MdButton label="添加模型" variant="filled" icon="md:add" @click="addModelManually" />
-        </div>
-      </div>
-
-      <text class="secTitle">已添加的模型（点标签切换当前，按钮开关启用）</text>
-      <MdTextField :value="modelSearch" placeholder="筛选已添加模型…" label="筛选" @input="onModelSearchInput" />
-      <div v-for="m in filteredModels" :key="m" class="providerBox">
-        <div class="rowBetween">
-          <text :class="isModelEnabled(m) ? 'itemTitle' : 'itemSub'">{{ m }}</text>
-          <text class="itemMeta">{{ (modelProvider && modelProvider.activeModel === m) ? '★ 当前' : '' }}</text>
-        </div>
-        <div class="btnRow">
-          <MdButton label="设为当前" variant="tonal" @click="useModelOnPage(m)" />
-          <MdButton :label="isModelEnabled(m) ? '启用中' : '已停用'" :variant="isModelEnabled(m) ? 'filled' : 'outlined'" @click="toggleModelEnabled(m)" />
-          <MdButton label="移除" variant="outlined" @click="removeModelOnPage(m)" />
-        </div>
-      </div>
-      <text v-if="!filteredModels.length" class="secTitle">尚未添加模型，可点上方“从网关获取候选”勾选添加</text>
-    </scroller>
-
-    <!-- 设置视图（对齐原应用：管理渠道与密钥，密钥默认星号隐藏） -->
-    <scroller v-else-if="tab === 'settings'" scrollDirection="vertical" class="pageScroller">
-      <text class="secTitle">渠道列表（点卡片切换当前渠道）</text>
-      <div v-for="p in providers" :key="p.id" class="providerBox" @click="selectProvider(p.id)">
-        <div class="rowBetween">
-          <text class="itemTitle">{{ p.name }} {{ p.id === activeProviderId ? '✓' : '' }}</text>
-          <text class="itemMeta">{{ p.api === 'responses' ? 'Responses' : 'Chat' }}</text>
-        </div>
-        <text class="itemSub">Base URL：{{ p.baseUrl }}</text>
-        <text class="itemSub">API 密钥：{{ maskKey(p.apiKey) }}</text>
-        <text class="itemSub">当前模型：{{ p.activeModel }}（到“模型”页修改）</text>
-      </div>
-
-      <text class="secTitle">{{ editingId ? '编辑渠道' : '新增渠道' }}</text>
-      <div class="formBox">
-        <MdTextField :value="form.name" placeholder="名称（如 DeepSeek）" label="名称" @input="onNameInput" />
-        <MdTextField :value="form.baseUrl" placeholder="https://api.example.com/v1" label="Base URL" @input="onUrlInput" />
-        <div class="formBox">
-          <div class="rowBetween">
-            <text class="itemSub">API 密钥：{{ keyVisible ? form.apiKey : maskKey(form.apiKey) }}</text>
-            <MdChip :label="keyVisible ? '隐藏' : '显示'" @click="toggleKeyVisible" />
-          </div>
-          <div class="btnRow">
-            <MdButton label="修改密钥" variant="tonal" @click="promptEditKey" />
-            <MdButton v-if="form.apiKey" label="清除" variant="text" @click="form.apiKey = ''" />
-          </div>
-        </div>
-        <div class="btnRow">
-          <MdChip label="Chat" :selected="form.api === 'chat'" @click="form.api = 'chat'" />
-          <MdChip label="Responses" :selected="form.api === 'responses'" @click="form.api = 'responses'" />
-          <MdChip label="+ 新建渠道" @click="resetForm" />
-        </div>
-        <div class="btnRow">
-          <MdButton label="保存渠道" variant="filled" icon="md:check" @click="saveForm" />
-          <MdButton v-if="editingId" label="删除渠道" variant="outlined" @click="deleteCurrentProvider" />
-        </div>
-        <text v-if="settingsTip" class="itemSub">{{ settingsTip }}</text>
-      </div>
-
-      <text class="secTitle">预设（系统提示词）</text>
-      <div class="formBox">
-        <div class="chipWrap">
-          <MdChip v-for="pr in presets" :key="pr.id" :label="pr.name" :selected="pr.id === activePresetId" @click="selectPreset(pr.id)" />
-        </div>
-        <MdTextField :value="presetFormName" placeholder="预设名称" label="预设名称" @input="onPresetNameInput" />
-        <MdTextField :value="presetFormPrompt" placeholder="系统提示词内容" label="提示词" :multiline="true" @input="onPresetPromptInput" />
-        <div class="btnRow">
-          <MdButton label="新建预设" variant="tonal" @click="newPresetForm" />
-          <MdButton label="保存预设" variant="filled" @click="savePresetForm" />
-          <MdButton v-if="activePresetId !== 'default'" label="删除预设" variant="outlined" @click="deletePresetForm" />
-        </div>
-      </div>
-
-      <text class="secTitle">推理强度与联网</text>
-      <div class="formBox">
-        <div class="btnRow">
-          <MdChip label="默认" :selected="effort === ''" @click="setEffort('')" />
-          <MdChip label="低" :selected="effort === 'low'" @click="setEffort('low')" />
-          <MdChip label="中" :selected="effort === 'medium'" @click="setEffort('medium')" />
-          <MdChip label="高" :selected="effort === 'high'" @click="setEffort('high')" />
-        </div>
-        <div class="btnRow">
-          <MdChip :label="webSearch ? '联网搜索：开' : '联网搜索：关'" :selected="webSearch" @click="toggleWebSearch" />
-        </div>
-      </div>
-    </scroller>
-
-    <!-- 历史会话视图 -->
-    <scroller v-else scrollDirection="vertical" class="pageScroller">
-      <div class="formBox">
-        <MdButton label="新聊天" icon="md:add" variant="filled" @click="newChat" />
-      </div>
-      <div v-for="s in sessions" :key="s.id" class="providerBox" @click="openSession(s.id)">
-        <div class="rowBetween">
-          <text class="itemTitle">{{ s.title }}</text>
-          <text class="itemMeta">{{ s.messages.length }} 条</text>
-        </div>
-        <div class="btnRow">
-          <MdButton label="删除" variant="outlined" @click="removeSession(s.id)" />
-        </div>
-      </div>
-      <text v-if="!sessions.length" class="secTitle">暂无历史会话</text>
-    </scroller>
-  </MdScaffold>
+    <!-- Toast 浮层 -->
+    <div class="toastBox">
+      <div v-for="t in toastList" :key="t.id" class="toastItem"><text class="toastTxt">{{ t.text }}</text></div>
+    </div>
+  </div>
 </template>
 
 <script lang="ts">
-import { definePage, setClipboardText, onScanResult, toast, writeTextSync, openIme } from "@openfalcon/sdk";
-import {
-  MdButton, MdChip, MdNavRail, MdPromptBar, MdScaffold, MdTopAppBar, MdTextField,
-} from "@openfalcon/ui";
-import type { Provider, ChatSession, Msg, Preset } from "../lib/store";
-import {
-  loadProviders, saveProviders, loadActiveProviderId, saveActiveProviderId,
-  loadSessions, saveSession, deleteSession, loadSettings, saveSettings,
-  loadPresets, savePresets, loadActivePresetId, saveActivePresetId,
-  loadModelSync, saveModelSync, syncProvidersFromExternal,
-} from "../lib/store";
-import { streamChat, listModels } from "../lib/api";
+import { onScanResult, setClipboardText, pickFile, openIme } from "@openfalcon/sdk";
+import { MdButton, MdTextField } from "@openfalcon/ui";
+import ChatView from "./pages/ChatView.vue";
+import ModelsView from "./pages/ModelsView.vue";
+import SettingsView from "./pages/SettingsView.vue";
+import SubPages from "./pages/SubPages.vue";
+import ScanView from "./pages/ScanView.vue";
+import OnboardingView from "./pages/OnboardingView.vue";
 
-function uid(prefix: string): string {
-  return prefix + "_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
-}
+import type { Provider, ModelConfig, Preset, Settings, ChatSession, Msg } from "./lib/types";
+import { getDb, loadSettings, saveSettings, loadProviders, saveProviderFull, loadPresets, loadSession, saveSession, deleteSessionRow, listSessions, loadMessages, saveMsg, deleteMessagesFrom } from "./lib/db";
+import { uid, runChatTurn, quickComplete, compressSession, archiveSessionBefore, findModel, estimateTokens, exportSessionMarkdown } from "./lib/service";
+import { appState, openDrawer, closeDrawer, showModal, closeModal, toast } from "./lib/state";
 
-export default definePage({
-  name: "PenChatIndex",
-  components: {
-    MdScaffold, MdNavRail, MdTopAppBar, MdChip, MdButton, MdPromptBar, MdTextField,
-  },
+export default {
+  name: "PenChatRoot",
+  components: { ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, MdButton, MdTextField },
   data() {
-    const settings = loadSettings();
-    const presets = loadPresets();
-    const activePresetId = loadActivePresetId();
-    const curPreset = presets.find((p) => p.id === activePresetId) || presets[0];
     return {
-      tab: "chat",
-      navItems: [
-        { key: "chat", icon: "md:chat", label: "聊天" },
-        { key: "models", icon: "md:memory", label: "模型" },
-        { key: "history", icon: "md:history", label: "历史" },
-        { key: "settings", icon: "md:tune", label: "设置" },
-      ],
-      providers: syncProvidersFromExternal(loadProviders()) as Provider[],
-      activeProviderId: loadActiveProviderId(),
-      sessions: loadSessions() as ChatSession[],
-      sessionId: "",
+      page: "chat", subArg: null as any, viewStack: [] as { page: string; arg?: any }[],
+      settings: loadSettings(),
+      providers: [] as Provider[],
+      presets: [] as Preset[],
+      activePresetId: "default",
+      session: null as ChatSession | null,
       messages: [] as Msg[],
-      expandedReason: {} as Record<string, boolean>,
+      historyList: [] as ChatSession[],
       draft: "",
-      busy: false,
-      effort: settings.effort || "",
-      webSearch: Boolean(settings.webSearch),
-      abortController: null as any,
+      pendingImages: [] as string[],
+      busy: false, compressing: false, streamHint: "",
+      abortCtrl: null as any,
       offScan: null as null | (() => void),
-      presets: presets as Preset[],
-      activePresetId: curPreset ? curPreset.id : "default",
-      presetFormName: curPreset ? curPreset.name : "",
-      presetFormPrompt: curPreset ? curPreset.prompt : "",
-      editingId: "",
-      keyVisible: false,
-      fetchingModels: false,
-      settingsTip: "",
-      form: { name: "", baseUrl: "", apiKey: "", api: "chat" } as {
-        name: string; baseUrl: string; apiKey: string; api: "chat" | "responses";
-      },
-      modelProviderId: loadActiveProviderId() || (loadProviders()[0]?.id || ""),
-      modelSearch: "",
-      newModelInput: "",
-      modelTip: "",
-      modelSyncMap: loadModelSync(),
-      candidates: [] as string[],
-      candSearch: "",
-      selectedMap: {} as Record<string, boolean>,
+      pageTransitionX: 0, pageAnimTimer: null as any,
     };
   },
   computed: {
     activeProvider(): Provider | null {
-      return (this as any).providers.find((p: Provider) => p.id === (this as any).activeProviderId) || null;
+      const p = this.providers.find((x) => x.id === (this.session?.defaultProviderId || "")) || this.providers[0] || null;
+      if (p && this.session?.defaultModelId) {
+        const found = (p.modelConfigs || []).find((m) => m.name === this.session?.defaultModelId);
+        void found;
+      }
+      return p;
     },
-    activePreset(): Preset | null {
-      return (this as any).presets.find((p: Preset) => p.id === (this as any).activePresetId) || null;
+    activeModelConfig(): ModelConfig | null {
+      const p = this.activeProvider;
+      if (!p) return null;
+      const want = this.session?.defaultModelId;
+      return (p.modelConfigs || []).find((m) => m.name === want && m.enabled !== false)
+        || (p.modelConfigs || []).find((m) => m.enabled !== false) || null;
     },
-    presetShortLabel(): string {
-      return (this as any).activePreset?.name || "默认预设";
+    activePreset(): Preset | null { return this.presets.find((p) => p.id === this.activePresetId) || this.presets[0] || null; },
+    tokenPercent(): number {
+      const budget = this.activeModelConfig?.contextBudget || 16384;
+      const used = estimateTokens(this.messages.map((m) => m.text + (m.reasoning || "")).join("\n")) + estimateTokens(this.draft);
+      return Math.min(100, Math.round(used / budget * 100));
     },
-    headerTitle(): string {
-      if ((this as any).tab === "settings") return "设置";
-      if ((this as any).tab === "models") return "模型管理";
-      if ((this as any).tab === "history") return "历史会话";
-      const s = (this as any).sessions.find((x: ChatSession) => x.id === (this as any).sessionId);
-      return s ? s.title.slice(0, 12) : "PenChat";
-    },
-    subtitleText(): string {
-      return (this as any).activeProvider ? (this as any).activeProvider.name : "未配置模型";
-    },
-    modelChipLabel(): string {
-      return (this as any).activeProvider?.activeModel?.split("/").pop()?.slice(0, 12) || "无模型";
-    },
-    modelProvider(): Provider | null {
-      const self = this as any;
-      return self.providers.find((p: Provider) => p.id === self.modelProviderId) || null;
-    },
-    filteredModels(): string[] {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return [];
-      const q = String(self.modelSearch || "").toLowerCase().trim();
-      if (!q) return p.models.slice();
-      return p.models.filter((m: string) => m.toLowerCase().indexOf(q) >= 0);
-    },
-    filteredCandidates(): string[] {
-      const self = this as any;
-      const q = String(self.candSearch || "").toLowerCase().trim();
-      if (!q) return self.candidates.slice();
-      return self.candidates.filter((m: string) => m.toLowerCase().indexOf(q) >= 0);
-    },
-    selectedCandidates(): string[] {
-      const self = this as any;
-      const map = self.selectedMap || {};
-      return self.candidates.filter((m: string) => map[m]);
+    modal(): any { return appState.modal; },
+    modalScale(): number { return appState.modalScale; },
+    modalOpacity(): number { return appState.modalOpacity; },
+    toastList(): any[] { return appState.toastList; },
+    viewportStyle(): any {
+      return this.pageTransitionX ? { transform: `translateX(${this.pageTransitionX}px)` } : {};
     },
   },
   mounted() {
     const self = this as any;
-    if (!self.activeProviderId && self.providers.length) self.activeProviderId = self.providers[0].id;
+    self.reloadData();
+    // 首次从笔上原 PenChat SQLite 导入渠道与模型（只导入一次）
+    self.migrateFromLegacyPenChat();
+    self.providers = loadProviders();
+    if (!self.session) self.newChat(true);
+    if (!self.settings.onboarded) self.page = "onboarding";
     self.startScanListener();
+    self.viewReady();
   },
   beforeDestroy() {
-    (this as any).stopStreaming();
-    (this as any).stopScanListener();
+    if (this.offScan) this.offScan();
+    this.stopGenerate();
   },
   methods: {
-    maskKey(key: string): string {
-      if (!key) return "未设置";
-      if (key.length <= 8) return "••••••••";
-      return "••••••••" + key.slice(-4);
+    viewReady() {},
+    isSubPage(p: string): boolean {
+      return ["presets", "archives", "memory", "imageGen", "webSources", "webSource", "sessionInfo", "contextSummary", "plot", "imageViewer", "album", "archiveChat"].indexOf(p) >= 0;
     },
-    toggleKeyVisible() { (this as any).keyVisible = !(this as any).keyVisible; },
-    async promptEditKey() {
-      const self = this as any;
+    reloadData() {
+      this.providers = loadProviders();
+      this.presets = loadPresets();
+      this.historyList = listSessions(false);
+      if (!this.presets.find((p) => p.id === this.activePresetId)) this.activePresetId = this.presets[0]?.id || "default";
+    },
+    updateSettings(patch: Partial<Settings>) {
+      this.settings = { ...this.settings, ...patch };
+      saveSettings(this.settings);
+      if (this.settings.lastWebEnabled !== undefined) { this.settings.lastWebEnabled = Boolean(this.settings.lastWebEnabled); saveSettings(this.settings); }
+    },
+    migrateFromLegacyPenChat() {
+      // 若已配 Provider 则跳过；通过原生 require('sqlite3') 只读打开原 PenChat DB 拷贝渠道/模型/预设/设置
       try {
-        const res = await openIme({
-          text: "",
-          placeholder: "粘贴或输入新的 API 密钥（留空保持不变）",
-          inputType: "password",
-          keyboardMode: "default",
-          maxLength: 256,
-        } as any);
-        if (res && res.confirmed && typeof res.text === "string" && res.text.trim()) {
-          self.form.apiKey = res.text.trim();
-          toast("密钥已更新，点“保存渠道”生效");
+        if (loadProviders().length > 0) return;
+        // 优先迁移本应用旧版本 KV 中的配置（含用户已输入的 API Key）
+        try {
+          const kv = (globalThis as any).$falcon?.storage || (req("storage"));
+          const raw = kv && kv.getItemSync ? kv.getItemSync("ofpc.providers.v1") : null;
+          if (raw) {
+            const list = JSON.parse(raw);
+            if (Array.isArray(list) && list.length) {
+              for (const it of list) {
+                if (!it || !it.baseUrl) continue;
+                const mc: ModelConfig[] = (it.models || []).map((name: string) => ({
+                  id: "mc_" + String(it.id).slice(0, 8) + "_" + Math.random().toString(36).slice(2, 6), providerId: String(it.id), name: String(name),
+                  displayName: String(name).split("/").pop(), contextBudget: 16384, maxInputTokens: null, vision: false, reasoning: true,
+                  efforts: ["low", "medium", "high"], summary: true, disableReasoning: true, toolSupport: "auto", maxOutputTokens: null,
+                  enabled: (it.enabledModels || it.models || []).indexOf(name) >= 0, isDefault: it.activeModel === name, meta: {},
+                }));
+                saveProviderFull({
+                  id: String(it.id), name: String(it.name || it.baseUrl), api: it.api === "responses" ? "responses" : it.api === "anthropic" ? "anthropic" : "chat",
+                  baseUrl: String(it.baseUrl), apiKey: String(it.apiKey || ""), enabled: true, models: mc.map((m) => m.name),
+                  modelConfigs: mc, meta: { defaultEffort: "", balanceVendor: "", modelAdapter: "auto" },
+                });
+              }
+              if (loadProviders().length > 0) return;
+            }
+          }
+        } catch { }
+        const req = (globalThis as any).require;
+        if (!req) return;
+        const sq = req("sqlite3");
+        if (!sq || !sq.open) return;
+        const legacyPath = "/userdisk/miniapp/data/mini_app/pkg/8001865309000004/data/penchat.db";
+        const ldb = sq.open(legacyPath, { readonly: true });
+        const qAll = (sql: string) => {
+          const rows: any[] = [];
+          try { const st = ldb.prepare(sql); while (st.step()) { const r = st.row(); if (r) rows.push(r); } } catch { }
+          return rows;
+        };
+        const provs = qAll("SELECT * FROM providers WHERE enabled=1");
+        for (const r of provs) {
+          let meta: any = {};
+          try { meta = JSON.parse(r.metadata_json || "{}"); } catch { }
+          const mrows = qAll("SELECT * FROM model_configs WHERE provider_id='" + String(r.id).replace(/'/g, "") + "'");
+          const mc: ModelConfig[] = mrows.map((m: any) => {
+            let cap: any = {};
+            try { cap = JSON.parse(m.capabilities_json || "{}"); } catch { }
+            return {
+              id: m.id, providerId: m.provider_id, name: m.name, displayName: m.display_name || m.name,
+              contextBudget: cap.context_budget || 16384, maxInputTokens: cap.max_input_tokens || null,
+              vision: Boolean(cap.vision), reasoning: Boolean(cap.reasoning?.supported || m.reasoning),
+              efforts: (cap.reasoning?.levels && Object.keys(cap.reasoning.levels)) || ["low", "medium", "high"],
+              summary: true, disableReasoning: true, toolSupport: cap.tool_support || "auto",
+              maxOutputTokens: cap.max_output_tokens || null, enabled: Boolean(m.enabled), isDefault: Boolean(m.is_default), meta: {},
+            };
+          });
+          const defM = mc.find((x) => x.isDefault) || mc[0];
+          saveProviderFull({
+            id: String(r.id), name: String(r.name), api: (meta.api === "responses" ? "responses" : meta.api === "anthropic" ? "anthropic" : "chat"),
+            baseUrl: String(r.base_url), apiKey: String(r.api_key || ""), enabled: true,
+            models: mc.map((x) => x.name), modelConfigs: mc,
+            meta: { defaultEffort: meta.default_effort || "", balanceVendor: meta.balance_vendor || "", modelAdapter: meta.model_adapter || "auto" },
+          });
+          void defM;
         }
-      } catch (e: any) {
-        toast("打开输入法失败：" + (e?.message || String(e)));
+        // 导入模型启用状态（上次单独导出的模型配置种子已在 store 内处理，此处已含 model_configs）
+        ldb.close?.();
+      } catch (e) {
+        console.log("legacy import skipped", e);
       }
     },
-    onTab(key: string) {
-      const self = this as any;
-      self.tab = key;
-      if (key === "history") self.sessions = loadSessions();
-      if (key === "models") {
-        if (!self.modelProviderId) self.modelProviderId = self.activeProviderId || (self.providers[0] && self.providers[0].id) || "";
-        self.candidates = [];
-        self.selectedMap = {};
-      }
-      if (key === "settings") {
-        self.loadFormForProvider(self.activeProvider);
-        self.syncPresetForm();
-      }
+    // ---------- 会话操作 ----------
+    persistSession(): void {
+      if (!this.session) return;
+      const lastMsg = this.messages[this.messages.length - 1];
+      this.session.messageCount = this.messages.length;
+      this.session.previewText = (lastMsg?.text || "").slice(0, 80);
+      this.session.lastMessageAt = lastMsg?.createdAt || this.session.lastMessageAt;
+      this.session.updatedAt = Date.now();
+      if (this.messages.length === 0 && !this.session.pinnedAt) return; // 空会话不落库
+      if (this.session.title === "新聊天" && lastMsg && lastMsg.role === "user") this.session.title = lastMsg.text.slice(0, 22);
+      saveSession(this.session);
+      this.historyList = listSessions(false);
     },
-    onNameInput(v: any) { (this as any).form.name = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onUrlInput(v: any) { (this as any).form.baseUrl = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onCandSearchInput(v: any) { (this as any).candSearch = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onModelSearchInput(v: any) { (this as any).modelSearch = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onNewModelInput(v: any) { (this as any).newModelInput = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onPresetNameInput(v: any) { (this as any).presetFormName = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onPresetPromptInput(v: any) { (this as any).presetFormPrompt = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onInput(v: any) { (this as any).draft = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    isExpanded(id: string): boolean {
-      const exp = (this as any).expandedReason;
-      return exp[id] !== undefined ? Boolean(exp[id]) : true;
-    },
-    toggleReason(id: string) {
-      const self = this as any;
-      const map = Object.assign({}, self.expandedReason);
-      map[id] = !self.isExpanded(id);
-      self.expandedReason = map;
-    },
-    copyText(text: string) {
-      try { setClipboardText(text); } catch { /* ignore */ }
-      toast("已复制到剪贴板");
-    },
-    loadFormForProvider(p: Provider | null) {
-      const self = this as any;
-      self.keyVisible = false;
-      if (p) {
-        self.editingId = p.id;
-        self.form = { name: p.name, baseUrl: p.baseUrl, apiKey: p.apiKey, api: p.api };
-      } else {
-        self.editingId = "";
-        self.form = { name: "", baseUrl: "", apiKey: "", api: "chat" };
-      }
-      self.settingsTip = "";
-    },
-    resetForm() { (this as any).loadFormForProvider(null); },
-    selectProvider(id: string) {
-      const self = this as any;
-      self.activeProviderId = id;
-      saveActiveProviderId(id);
-      self.loadFormForProvider(self.activeProvider);
-    },
-    saveForm() {
-      const self = this as any;
-      const f = self.form;
-      if (!f.baseUrl.trim() || !f.apiKey.trim()) {
-        self.settingsTip = "请填写 Base URL 与 API Key";
-        return;
-      }
-      const id = self.editingId || uid("prov");
-      const old = self.providers.find((p: Provider) => p.id === id);
-      const next: Provider = {
-        id,
-        name: f.name.trim() || f.baseUrl.slice(0, 16),
-        baseUrl: f.baseUrl.trim(),
-        apiKey: f.apiKey.trim(),
-        api: f.api,
-        models: old ? old.models.slice() : [],
-        activeModel: old ? old.activeModel : "",
-        enabledModels: old && old.enabledModels ? old.enabledModels.slice() : undefined,
+    newChat(resetPreset: boolean) {
+      this.stopGenerate();
+      this.session = null;
+      this.messages = [];
+      this.draft = "";
+      this.pendingImages = [];
+      if (resetPreset) this.activePresetId = "default";
+      const defP = this.providers[0];
+      this.session = {
+        id: uid("sess"), title: "新聊天", status: "active", createdAt: Date.now(), updatedAt: Date.now(), lastMessageAt: Date.now(),
+        defaultProviderId: defP?.id || "", defaultModelId: (defP?.modelConfigs || []).find((m) => m.enabled && m.isDefault)?.name || (defP?.modelConfigs || []).find((m) => m.enabled)?.name || "",
+        messageCount: 0, previewText: "", pinnedAt: 0,
+        meta: { presetId: this.activePresetId },
       };
-      const list = self.providers.filter((p: Provider) => p.id !== id);
-      list.unshift(next);
-      self.providers = list;
-      self.activeProviderId = id;
-      self.editingId = id;
-      saveProviders(list);
-      saveActiveProviderId(id);
-      self.settingsTip = "渠道已保存（模型请到“模型”页管理）";
-      toast("渠道已保存");
+      appState.historyDrawerOpen = false; appState.addMenuOpen = false;
+      this.page = "chat";
     },
-    deleteCurrentProvider() {
-      const self = this as any;
-      if (!self.editingId) return;
-      const list = self.providers.filter((p: Provider) => p.id !== self.editingId);
-      self.providers = list;
-      if (self.activeProviderId === self.editingId) self.activeProviderId = list[0]?.id || "";
-      saveProviders(list);
-      saveActiveProviderId(self.activeProviderId);
-      self.loadFormForProvider(self.activeProvider);
-      self.settingsTip = "已删除";
+    openSessionById(id: string) {
+      this.stopGenerate();
+      const s = loadSession(id);
+      if (!s) return;
+      closeDrawer(() => {});
+      appState.historyDrawerOpen = false; appState.drawerX = -360;
+      this.session = s;
+      this.messages = loadMessages(id).filter((m) => m.activeBranch !== false);
+      if (s.meta?.presetId) this.activePresetId = s.meta.presetId;
+      this.page = "chat";
     },
-    // ---------- 模型页方法 ----------
-    selectModelProvider(pid: string) {
-      const self = this as any;
-      self.modelProviderId = pid;
-      self.candidates = [];
-      self.selectedMap = {};
-      self.modelTip = "";
-    },
-    clearCandidates() {
-      const self = this as any;
-      self.candidates = [];
-      self.selectedMap = {};
-    },
-    isAlreadyAdded(m: string): boolean {
-      const p = (this as any).modelProvider as Provider | null;
-      return Boolean(p && p.models.indexOf(m) >= 0);
-    },
-    toggleCandidate(m: string) {
-      const self = this as any;
-      const map = Object.assign({}, self.selectedMap);
-      map[m] = !map[m];
-      self.selectedMap = map;
-    },
-    selectAllFilteredCand(on: boolean) {
-      const self = this as any;
-      const map = Object.assign({}, self.selectedMap);
-      for (const m of self.filteredCandidates as string[]) {
-        if (!self.isAlreadyAdded(m)) map[m] = on;
+    onHistoryOp(op: { op: string; id: string }) {
+      const s = loadSession(op.id);
+      if (!s) return;
+      if (op.op === "pin") {
+        s.pinnedAt = s.pinnedAt ? 0 : Date.now(); saveSession(s); this.historyList = listSessions(false);
+      } else if (op.op === "rename") {
+        showModal({ title: "重命名会话", inputPlaceholder: "新标题", inputValue: s.title, onConfirm: (v: string) => { if (v.trim()) { s.title = v.trim(); saveSession(s); this.historyList = listSessions(false); } } });
+      } else if (op.op === "archive") {
+        s.status = "archived"; saveSession(s); this.historyList = listSessions(false); if (this.session?.id === s.id) this.newChat(true);
+        toast("已归档");
+      } else if (op.op === "delete") {
+        showModal({ title: "删除会话", body: `确定删除「${s.title}」？`, danger: true, onConfirm: () => { deleteSessionRow(s.id); this.historyList = listSessions(false); if (this.session?.id === s.id) this.newChat(true); toast("已删除"); } });
+      } else if (op.op === "export") {
+        this.exportOne(s);
       }
-      self.selectedMap = map;
     },
-    addSelectedCandidates() {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      const picked = self.selectedCandidates as string[];
-      if (!picked.length) {
-        self.modelTip = "请先勾选要添加的模型（不会自动添加全部）";
-        return;
-      }
-      for (const m of picked) {
-        if (p.models.indexOf(m) < 0) p.models.push(m);
-        if (!p.enabledModels) p.enabledModels = p.models.slice();
-        if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
-      }
-      if (!p.activeModel && p.models.length) p.activeModel = picked[0];
-      self.persistModelList(p);
-      self.modelTip = "已添加你勾选的 " + picked.length + " 个模型";
-      // 只把已添加的从候选列表移除，剩下的还能继续挑
-      self.candidates = self.candidates.filter((m: string) => picked.indexOf(m) < 0);
-      self.selectedMap = {};
-      toast("已添加 " + picked.length + " 个模型");
-    },
-    async fetchCandidates() {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      self.fetchingModels = true;
-      self.modelTip = "正在获取候选模型…";
+    exportOne(s: ChatSession) {
       try {
-        const models = await listModels(p);
-        self.candidates = models;
-        self.selectedMap = {};
-        self.candSearch = "";
-        self.modelTip = models.length
-          ? "获取到 " + models.length + " 个候选模型，请勾选后点“添加已选”（不会自动全部添加）"
-          : "网关返回 0 个模型";
-      } catch (e: any) {
-        self.modelTip = "拉取失败：" + (e?.message || String(e));
-      } finally {
-        self.fetchingModels = false;
+        const fs = (globalThis as any).require("fs");
+        const dir = "/userdisk/Favorite/PenChat/导出/聊天";
+        fs.mkdirSync(dir, { recursive: true });
+        const p = `${dir}/${s.title.replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 30)}-${s.id.slice(-5)}.md`;
+        fs.writeFileSync(p, exportSessionMarkdown(s, loadMessages(s.id)));
+        toast("已导出：" + p);
+      } catch (e: any) { toast("导出失败：" + (e?.message || e)); }
+    },
+    nav(page: string, arg?: any) {
+      appState.historyDrawerOpen = false; appState.drawerX = -360; appState.addMenuOpen = false;
+      this.viewStack.push({ page: this.page, arg: this.subArg });
+      this.page = page; this.subArg = arg || null;
+      this.animateEnter();
+    },
+    back() {
+      if (this.page === "scan") { this.page = "chat"; return; }
+      if (this.viewStack.length) {
+        const prev = this.viewStack.pop()!;
+        this.page = prev.page; this.subArg = prev.arg || null;
+      } else this.page = "chat";
+      this.animateEnter();
+    },
+    animateEnter() {
+      this.pageTransitionX = 80;
+      if (this.pageAnimTimer) clearInterval(this.pageAnimTimer);
+      let i = 0;
+      this.pageAnimTimer = setInterval(() => {
+        i++;
+        this.pageTransitionX = Math.round(80 * Math.max(0, 1 - i / 7));
+        if (i >= 7) { clearInterval(this.pageAnimTimer); this.pageTransitionX = 0; }
+      }, 20);
+    },
+    onBackPress() {
+      if (appState.modal) { closeModal(); return; }
+      if (this.page !== "chat") this.back();
+    },
+    onRootTouchStart(e: any) {
+      (this as any)._tx = e?.changedTouches?.[0]?.x || e?.touches?.[0]?.x || 0;
+    },
+    onRootTouchEnd(e: any) {
+      const sx = (this as any)._tx || 0;
+      const ex = e?.changedTouches?.[0]?.x || 0;
+      if (sx < 36 && ex - sx > 110) openDrawer();
+    },
+    handleOpenDrawer() { this.historyList = listSessions(false); openDrawer(); },
+    closeDrawer() { closeDrawer(); },
+    closeAddMenu() { appState.addMenuOpen = false; },
+
+    // ---------- 消息与工具 ----------
+    async onSubmit(text: string) {
+      const question = String(text || "").trim();
+      if ((!question && !this.pendingImages.length) || this.busy) return;
+      if (!this.session) this.newChat(true);
+      if (!this.activeModelConfig) { toast("请先在模型管理中添加并启用模型"); this.nav("models"); return; }
+
+      // 自动上下文压缩检查
+      const s = this.settings;
+      if (s.autoCompress && this.tokenPercent >= s.compressPercent) {
+        toast("上下文接近阈值，正在自动压缩…");
+        try { await this.doCompress(true); } catch (e: any) { toast("自动压缩失败：" + (e?.message || e)); }
       }
-    },
-    isModelEnabled(m: string): boolean {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return false;
-      const en: string[] = p.enabledModels || p.models;
-      return en.indexOf(m) >= 0;
-    },
-    persistModelList(p: Provider) {
-      const self = this as any;
-      if (!p.models.length) {
-        p.activeModel = "";
-        p.enabledModels = [];
-      } else {
-        if (!p.enabledModels) p.enabledModels = p.models.slice();
-        if (!p.enabledModels.length) p.enabledModels = p.models.slice(0, 1);
-        if (p.enabledModels.indexOf(p.activeModel) < 0) p.activeModel = p.enabledModels[0];
-      }
-      const list = self.providers.map((x: Provider) => (x.id === p.id ? p : x));
-      self.providers = list;
-      saveProviders(list);
-      const sync = Object.assign({}, self.modelSyncMap || {});
-      sync[p.id] = { models: p.models.slice(), enabledModels: (p.enabledModels || p.models).slice(), defaultModel: p.activeModel };
-      self.modelSyncMap = sync;
-      saveModelSync(sync);
-    },
-    toggleModelEnabled(m: string) {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      const en = (p.enabledModels || p.models.slice()).slice();
-      const idx = en.indexOf(m);
-      if (idx >= 0) { if (en.length > 1) en.splice(idx, 1); }
-      else en.push(m);
-      p.enabledModels = en;
-      self.persistModelList(p);
-    },
-    useModelOnPage(m: string) {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      if (!p.enabledModels) p.enabledModels = [];
-      if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
-      p.activeModel = m;
-      self.persistModelList(p);
-      self.activeProviderId = p.id;
-      saveActiveProviderId(p.id);
-      toast("已设为当前模型：" + m);
-    },
-    addModelManually() {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      const val = String(self.newModelInput || "").trim();
-      if (!p || !val) return;
-      const parts = val.split(",").map((s: string) => s.trim()).filter(Boolean);
-      let added = 0;
-      for (const m of parts) {
-        if (p.models.indexOf(m) < 0) { p.models.push(m); added++; }
-        if (!p.enabledModels) p.enabledModels = [];
-        if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
-      }
-      if (!p.activeModel && parts.length) p.activeModel = parts[0];
-      self.newModelInput = "";
-      self.persistModelList(p);
-      self.modelTip = "已添加 " + added + " 个模型";
-    },
-    removeModelOnPage(m: string) {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      p.models = p.models.filter((x: string) => x !== m);
-      p.enabledModels = (p.enabledModels || []).filter((x: string) => x !== m);
-      self.persistModelList(p);
-    },
-    setModelForProvider(pid: string, model: string) {
-      const self = this as any;
-      const p = self.providers.find((x: Provider) => x.id === pid);
-      if (!p) return;
-      p.activeModel = model;
-      self.activeProviderId = pid;
-      self.providers = self.providers.slice();
-      saveProviders(self.providers);
-      saveActiveProviderId(pid);
-      toast("已切换到 " + model);
-    },
-    setEffort(v: string) {
-      const self = this as any;
-      self.effort = v;
-      saveSettings({ autoSendImage: true, effort: v, webSearch: self.webSearch });
-    },
-    toggleWebSearch() {
-      const self = this as any;
-      self.webSearch = !self.webSearch;
-      saveSettings({ autoSendImage: true, effort: self.effort, webSearch: self.webSearch });
-      toast(self.webSearch ? "已开启联网搜索参数" : "已关闭联网搜索");
-    },
-    cycleModel() {
-      const self = this as any;
-      const p: Provider | null = self.activeProvider;
-      if (!p) return;
-      const pool = (p.enabledModels && p.enabledModels.length) ? p.enabledModels : p.models;
-      if (pool.length < 2) return;
-      const idx = pool.indexOf(p.activeModel);
-      p.activeModel = pool[(idx + 1) % pool.length];
-      saveProviders(self.providers);
-      toast("已切换模型：" + p.activeModel);
-    },
-    syncPresetForm() {
-      const self = this as any;
-      const p = self.presets.find((x: Preset) => x.id === self.activePresetId) || self.presets[0];
-      self.presetFormName = p ? p.name : "";
-      self.presetFormPrompt = p ? p.prompt : "";
-    },
-    selectPreset(id: string) {
-      const self = this as any;
-      self.activePresetId = id;
-      saveActivePresetId(id);
-      self.syncPresetForm();
-      toast("当前预设：" + (self.activePreset ? self.activePreset.name : id));
-    },
-    cyclePreset() {
-      const self = this as any;
-      if (!self.presets.length) return;
-      const idx = self.presets.findIndex((p: Preset) => p.id === self.activePresetId);
-      self.selectPreset(self.presets[(idx + 1) % self.presets.length].id);
-    },
-    newPresetForm() {
-      const self = this as any;
-      self.activePresetId = uid("preset");
-      self.presetFormName = "新预设";
-      self.presetFormPrompt = "";
-    },
-    savePresetForm() {
-      const self = this as any;
-      const id = self.activePresetId || uid("preset");
-      const item: Preset = { id, name: self.presetFormName.trim() || "未命名预设", prompt: self.presetFormPrompt };
-      const list = self.presets.filter((p: Preset) => p.id !== id);
-      list.push(item);
-      self.presets = list;
-      self.activePresetId = id;
-      savePresets(list);
-      saveActivePresetId(id);
-      toast("预设已保存：" + item.name);
-    },
-    deletePresetForm() {
-      const self = this as any;
-      const list = self.presets.filter((p: Preset) => p.id !== self.activePresetId);
-      self.presets = list.length ? list : [{ id: "default", name: "默认预设", prompt: "" }];
-      self.activePresetId = "default";
-      savePresets(self.presets);
-      saveActivePresetId("default");
-      self.syncPresetForm();
-      toast("已删除预设");
-    },
-    newChat() {
-      const self = this as any;
-      self.stopStreaming();
-      self.sessionId = "";
-      self.messages = [];
-      self.draft = "";
-      self.tab = "chat";
-    },
-    openSession(id: string) {
-      const self = this as any;
-      const s = self.sessions.find((x: ChatSession) => x.id === id);
-      if (s) {
-        self.stopStreaming();
-        self.sessionId = s.id;
-        self.messages = s.messages.slice();
-        if (s.presetId) { self.activePresetId = s.presetId; saveActivePresetId(s.presetId); }
-        self.tab = "chat";
-      }
-    },
-    removeSession(id: string) {
-      deleteSession(id);
-      (this as any).sessions = loadSessions();
-      if ((this as any).sessionId === id) (this as any).messages = [];
-    },
-    clearSession() {
-      const self = this as any;
-      self.stopStreaming();
-      if (self.sessionId) deleteSession(self.sessionId);
-      self.sessionId = "";
-      self.messages = [];
-      self.sessions = loadSessions();
-      toast("已清空当前会话");
-    },
-    startScanListener() {
-      const self = this as any;
-      self.offScan = onScanResult((ev) => {
-        if (!ev || !ev.text) return;
-        self.draft = (self.draft ? self.draft + "\n" : "") + ev.text;
-        toast("扫描文字已填入输入框");
+
+      const seq = this.messages.length + 1;
+      const imgs = this.pendingImages.slice();
+      const userMsg: Msg = {
+        id: uid("m"), sessionId: this.session!.id, seq, role: "user", status: "ok", createdAt: Date.now(),
+        text: question || "请分析这张图片", modelId: this.activeModelConfig!.name, meta: imgs.length ? { images: imgs } : {},
+      };
+      this.messages.push(userMsg);
+      saveMsg(userMsg);
+      this.draft = ""; this.pendingImages = [];
+      this.session.meta.presetId = this.activePresetId;
+
+      const aiMsg: Msg = {
+        id: uid("m"), sessionId: this.session!.id, seq: seq + 1, role: "assistant", status: "streaming", createdAt: Date.now(),
+        providerId: this.activeProvider?.id, modelId: this.activeModelConfig!.name,
+        text: "", reasoning: "", meta: {},
+      };
+      this.messages.push(aiMsg);
+      this.busy = true; this.streamHint = "正在思考…";
+      const AC = (globalThis as any).AbortController;
+      this.abortCtrl = AC ? new AC() : null;
+
+      const provider = this.activeProvider!;
+      const mc = this.activeModelConfig!;
+      const preset = this.settings.presetEnabled ? this.activePreset : null;
+
+      // 预设指定模型覆盖
+      let useModel = mc.name;
+      if (preset && preset.modelId && (preset.modelWhen === "always" || !this.session.defaultModelId)) useModel = preset.modelId;
+
+      await runChatTurn({
+        provider: { ...provider, activeModel: useModel } as any, modelName: useModel, modelCfg: mc,
+        providers: this.providers, history: this.messages.slice(0, -1).filter((m) => m.id !== aiMsg.id),
+        settings: this.settings, preset: this.activePresetId === "default" ? null : preset, session: this.session,
+        signal: this.abortCtrl?.signal,
+        callbacks: {
+          onUpdate: (t, r) => {
+            const idx = this.messages.findIndex((m) => m.id === aiMsg.id);
+            if (idx >= 0) this.messages.splice(idx, 1, { ...this.messages[idx], text: t, reasoning: r });
+            this.streamHint = r && !t ? "思考中…" : "生成中…";
+          },
+          onToolStatus: (st) => { this.streamHint = st; },
+          onDone: (res) => {
+            this.busy = false; this.streamHint = "";
+            const idx = this.messages.findIndex((m) => m.id === aiMsg.id);
+            if (idx >= 0) {
+              const updated: Msg = {
+                ...this.messages[idx], text: res.text, reasoning: res.reasoning, status: "ok",
+                meta: { ...this.messages[idx].meta, usage: res.usage, reasoningMs: res.reasoningMs, sources: res.sources, plots: res.plots, generatedImages: res.images, toolTrace: res.toolTrace },
+              };
+              this.messages.splice(idx, 1, updated);
+              saveMsg(updated);
+            }
+            this.persistSession();
+            this.autoTitleIfNeeded();
+          },
+          onError: (err, pText, pReason) => {
+            this.busy = false; this.streamHint = "";
+            const idx = this.messages.findIndex((m) => m.id === aiMsg.id);
+            if (idx >= 0) {
+              const updated: Msg = {
+                ...this.messages[idx], text: (pText || "") + (pText ? "\n\n" : "") + "❌ " + err.message, reasoning: pReason || "", status: "error",
+              };
+              this.messages.splice(idx, 1, updated);
+              saveMsg(updated);
+            }
+            this.persistSession();
+          },
+        },
       });
     },
-    stopScanListener() {
-      const self = this as any;
-      if (self.offScan) self.offScan();
-      self.offScan = null;
+    stopGenerate() {
+      if (this.abortCtrl) { try { this.abortCtrl.abort(); } catch { } }
+      this.busy = false; this.streamHint = "";
     },
-    async onScanButton() {
-      const self = this as any;
-      toast("正在打开输入法，请在键盘内用笔尖划扫");
-      try {
-        const res = await openIme({
-          text: self.draft || "", placeholder: "用笔尖扫描或输入", inputType: "text", keyboardMode: "pinyin26", maxLength: 2000,
-        } as any);
-        if (res && res.text !== undefined) self.draft = res.text;
-      } catch (e: any) {
-        toast("打开输入法失败：" + (e?.message || String(e)));
-      }
+    onDraft(v: string) { this.draft = v; },
+    saveDraft() { /* 草稿随内存保留 */ },
+    doCopy(text: string) {
+      try { setClipboardText(text); } catch { }
+      toast("已复制");
     },
-    async onVoiceButton() {
-      const self = this as any;
+    async autoTitleIfNeeded() {
+      if (!this.settings.autoTitle || !this.session || this.session.title !== "新聊天") return;
+      if (this.session.messageCount < 2) return;
+      const s = this.session;
       try {
-        const mod = (globalThis as any).require ? (globalThis as any).require("asr") : null;
-        if (mod && mod.start) {
-          await mod.start({});
-          toast("已开始语音识别，请说话…");
+        const title = await quickComplete(this.activeProvider!, this.activeModelConfig!.name, "根据用户首条消息起一个不超过12字的简短标题，只输出标题本身。", s.title, 64);
+        if (title.trim() && this.session?.id === s.id) {
+          s.title = title.trim().replace(/^["'“”]+|["'“”]+$/g, "").slice(0, 24);
+          saveSession(s); this.historyList = listSessions(false);
         }
       } catch { /* ignore */ }
-      await self.onScanButton();
     },
-    onSubmit(v: any) {
-      const val = typeof v === "string" ? v : (this as any).draft;
-      const text = String(val || (this as any).draft || "").trim();
-      if (!text) return;
-      (this as any).draft = "";
-      (this as any).sendQuestion(text);
-    },
-    stopStreaming() {
-      const self = this as any;
-      if (self.abortController) {
-        try { self.abortController.abort(); } catch { /* ignore */ }
-      }
-      self.busy = false;
-    },
-    regenerateFrom(msgId: string) {
-      const self = this as any;
-      if (self.busy) return;
-      const idx = self.messages.findIndex((m: Msg) => m.id === msgId);
-      if (idx < 0) return;
-      let uIdx = -1;
-      for (let i = idx - 1; i >= 0; i--) {
-        if (self.messages[i].role === "user") { uIdx = i; break; }
-      }
-      if (uIdx < 0) return;
-      const question = self.messages[uIdx].text;
-      self.messages = self.messages.slice(0, uIdx);
-      self.sendQuestion(question);
-    },
-    sendQuestion(text: string) {
-      const self = this as any;
-      const p: Provider | null = self.activeProvider;
-      if (!p || !p.activeModel) {
-        toast("当前渠道还没有选定模型，请到“模型”页添加并设为当前");
-        self.tab = "models";
-        return;
-      }
-      self.stopStreaming();
-      const userMsg: Msg = { id: uid("u"), role: "user", text, status: "ok", at: Date.now() };
-      self.messages.push(userMsg);
-      let sid = self.sessionId;
-      if (!sid) sid = uid("sess");
-      self.sessionId = sid;
-      const history = self.messages
-        .filter((m: Msg) => m.status === "ok" && m.text)
-        .map((m: Msg) => ({ role: m.role, text: m.text }));
-      const preset = self.activePreset;
-      const aiMsg: Msg = {
-        id: uid("a"), role: "assistant", text: "", reasoning: "", model: p.activeModel, status: "ok", at: Date.now(),
+    retryMessage(m: Msg) {
+      if (this.busy) return;
+      const doRetry = () => {
+        // 找到 m 对应的上一轮 user 问题，插入新候选回复
+        const msgs = this.messages;
+        const idx = msgs.findIndex((x) => x.id === m.id);
+        let uIdx = -1;
+        for (let i = idx - 1; i >= 0; i--) if (msgs[i].role === "user") { uIdx = i; break; }
+        if (uIdx < 0) return;
+        const gid = m.meta?.retryGroupId || "rg_" + m.id;
+        // 把原回复及其后回复移为非激活分支
+        for (let i = idx; i < msgs.length; i++) {
+          const mod = { ...msgs[i], activeBranch: false };
+          saveMsg(mod);
+        }
+        this.messages = msgs.slice(0, idx);
+        const aiMsg = { ...m, id: uid("m"), createdAt: Date.now(), text: "", reasoning: "", status: "streaming" as any, activeBranch: true, meta: { retryGroupId: gid, retryIndex: 2 } };
+        this.messages.push(aiMsg);
+        this.busy = true;
+        runChatTurn({
+          provider: this.activeProvider!, modelName: this.activeModelConfig?.name || m.modelId || "", modelCfg: this.activeModelConfig,
+          providers: this.providers, history: this.messages.slice(0, -1), settings: this.settings, preset: null, session: this.session,
+          callbacks: {
+            onUpdate: (t, r) => { const i = this.messages.findIndex((x) => x.id === aiMsg.id); if (i >= 0) this.messages.splice(i, 1, { ...this.messages[i], text: t, reasoning: r }); },
+            onToolStatus: (s) => { this.streamHint = s; },
+            onDone: (res) => {
+              this.busy = false;
+              const i = this.messages.findIndex((x) => x.id === aiMsg.id);
+              if (i >= 0) { const u = { ...this.messages[i], text: res.text, reasoning: res.reasoning, status: "ok" as any, meta: { ...this.messages[i].meta, sources: res.sources, plots: res.plots } }; this.messages.splice(i, 1, u); saveMsg(u); }
+              this.persistSession();
+            },
+            onError: (e) => { this.busy = false; toast("重试失败：" + e.message); },
+          },
+        });
       };
-      self.messages.push(aiMsg);
-      const map = Object.assign({}, self.expandedReason);
-      map[aiMsg.id] = true;
-      self.expandedReason = map;
-      self.busy = true;
-      const AC = (globalThis as any).AbortController;
-      const ctrl = AC ? new AC() : { signal: undefined, abort: () => {} };
-      self.abortController = ctrl;
+      if (this.settings.retryArchivePrompt) {
+        showModal({ title: "重试前保留副本？", body: "是否先为当前对话创建一份归档副本再重试？", onConfirm: () => { archiveSessionBefore(this.session!.id, "重试前副本"); doRetry(); } });
+        const origCancel = appState.modal?.onCancel;
+        appState.modal!.onCancel = () => { doRetry(); if (origCancel) origCancel(); };
+      } else doRetry();
+    },
+    switchRetry(info: { msg: Msg; dir: number }) {
+      const msgs = this.messages;
+      const m = info.msg;
+      const idx = msgs.findIndex((x) => x.id === m.id);
+      // 简化版：在 DB 中切换同一 retryGroup 的 active_branch
+      const group = getDb().all("SELECT id FROM messages WHERE json_extract(metadata_json,'$.retryGroupId')=?", [m.meta.retryGroupId]) as any[];
+      if (!group.length) return;
+      const curIdx = group.findIndex((g: any) => g.id === m.id);
+      const target = group[((curIdx < 0 ? 0 : curIdx) + info.dir + group.length) % group.length] || group[0];
 
-      streamChat(p, history, {
-        effort: self.effort,
-        systemPrompt: preset ? preset.prompt : "",
-        webSearch: self.webSearch,
-        signal: ctrl.signal,
-      }, {
-        onText: (delta) => {
-          self.messages = self.messages.map((m: Msg) => (m.id === aiMsg.id ? { ...m, text: m.text + delta } : m));
-        },
-        onReasoning: (delta) => {
-          self.messages = self.messages.map((m: Msg) => (m.id === aiMsg.id ? { ...m, reasoning: (m.reasoning || "") + delta } : m));
-        },
-        onDone: () => { self.busy = false; self.persistSession(sid, text); },
-        onError: (err) => {
-          self.busy = false;
-          self.messages = self.messages.map((m: Msg) =>
-            m.id === aiMsg.id ? { ...m, text: (m.text ? m.text + "\n\n" : "") + "❌ " + err.message, status: "error" } : m
-          );
-          self.persistSession(sid, text);
+      for (const g of group) getDb().run("UPDATE messages SET active_branch=? WHERE id=?", [g.id === target.id ? 1 : 0, g.id]);
+      this.messages = loadMessages(this.session!.id).filter((x) => x.activeBranch !== false);
+    },
+    editMessage(m: Msg) {
+      showModal({
+        title: "编辑并重发", body: "将重新发送该问题，覆盖其后对话（可在下方选项建归档副本）", inputPlaceholder: m.text, inputValue: m.text, hasInput: true, inputType: "text",
+        onConfirm: (val: string) => {
+          if (!val.trim() || !this.session) return;
+          if (this.settings.editMode !== "overwrite") archiveSessionBefore(this.session.id, "编辑前副本");
+          const seq = m.seq;
+          deleteMessagesFrom(this.session.id, seq);
+          this.messages = this.messages.filter((x) => x.seq < seq);
+          this.onSubmit(val.trim());
         },
       });
     },
-    persistSession(sid: string, firstQuestion: string) {
-      const self = this as any;
-      const old = self.sessions.find((s: ChatSession) => s.id === sid);
-      const s: ChatSession = {
-        id: sid,
-        title: old?.title || firstQuestion.slice(0, 24),
-        updatedAt: Date.now(),
-        presetId: self.activePresetId,
-        model: self.activeProvider?.activeModel || "",
-        messages: self.messages,
+    branchAt(m?: Msg) {
+      if (!this.session) return;
+      const targetMsg = m || this.messages[this.messages.length - 1];
+      if (!targetMsg) { toast("当前会话为空"); return; }
+      const seqLimit = targetMsg.seq;
+      const msgsToCopy = this.messages.filter((x) => x.seq <= seqLimit && x.activeBranch !== false);
+      const newId = uid("sess");
+      const src = this.session;
+      const ns: ChatSession = {
+        ...src, id: newId, title: `${src.title} · 分支`.slice(0, 40), status: "active", createdAt: Date.now(), updatedAt: Date.now(), pinnedAt: 0,
+        meta: { ...src.meta, branch: { root: src.id } },
       };
-      saveSession(s);
-      self.sessions = loadSessions();
+      saveSession(ns);
+      msgsToCopy.forEach((x, i) => saveMsg({ ...x, id: uid("m"), sessionId: newId, seq: i + 1 }));
+      this.historyList = listSessions(false);
+      this.openSessionById(newId);
+      toast("已创建分支会话");
+    },
+    async doCompress(silent = false) {
+      if (this.compressing || !this.session || !this.activeProvider || !this.activeModelConfig) return;
+      this.compressing = true;
+      try {
+        const res = await compressSession({ session: this.session, messages: this.messages, provider: this.activeProvider, modelName: this.activeModelConfig.name, settings: this.settings });
+        this.session.meta.compression = { summary: res.summary, coveredCount: res.coveredCount };
+        saveSession(this.session);
+        toast("上下文压缩完成，已生成压缩前副本");
+      } catch (e: any) {
+        if (!silent) toast("压缩失败：" + (e?.message || e));
+        throw e;
+      } finally { this.compressing = false; }
+    },
+    cycleModel() {
+      const p = this.activeProvider;
+      if (!p) return;
+      const pool = (p.modelConfigs || []).filter((m) => m.enabled);
+      if (pool.length < 2) { this.nav("models"); return; }
+      const idx = pool.findIndex((m) => m.name === this.activeModelConfig?.name);
+      const next = pool[(idx + 1) % pool.length];
+      this.session!.defaultModelId = next.name;
+      this.session!.defaultProviderId = p.id;
+      saveSession(this.session!);
+      toast("已切换模型：" + next.name);
+    },
+    cyclePreset() {
+      if (!this.presets.length) return;
+      const i = this.presets.findIndex((p) => p.id === this.activePresetId);
+      this.usePreset(this.presets[(i + 1) % this.presets.length].id);
+    },
+    usePreset(id: string) {
+      this.activePresetId = id;
+      if (this.session) { this.session.meta.presetId = id; saveSession(this.session); }
+    },
+    cycleEffort() {
+      if (!this.session) return;
+      const opts = ["default", "none", "low", "medium", "high", "max"];
+      const cur = this.session.meta.effort || "default";
+      const next = opts[(opts.indexOf(cur) + 1) % opts.length];
+      this.session.meta.effort = next;
+      saveSession(this.session);
+      toast("本次会话思考强度：" + next);
+    },
+    toggleWeb() {
+      if (!this.session) return;
+      const cur = this.session.meta.webSearch || "default";
+      const eff = cur === "default" ? (this.settings.newChatWeb === "on") : (cur === "on");
+      this.session.meta.webSearch = eff ? "off" : "on";
+      saveSession(this.session);
+      toast(this.session.meta.webSearch === "on" ? "本会话已开启联网搜索" : "本会话已关闭联网搜索");
+    },
+
+    // ---------- 菜单与工具入口 ----------
+    onMenuAction(act: string) {
+      appState.addMenuOpen = false;
+      switch (act) {
+        case "model":
+          showModal({
+            title: "选择模型", options: this.providers.flatMap((p) => (p.modelConfigs || []).filter((m) => m.enabled).map((m) => ({
+              label: `${p.name} / ${m.displayName || m.name}`, action: () => {
+                this.session!.defaultProviderId = p.id; this.session!.defaultModelId = m.name; saveSession(this.session!); toast("已切换到 " + m.name);
+              },
+            }))),
+          });
+          break;
+        case "preset":
+          showModal({
+            title: "会话预设", options: [...this.presets.map((p) => ({ label: p.name, action: () => { this.usePreset(p.id); toast("已切换预设：" + p.name); } })), { label: "管理预设…", action: () => this.nav("presets") }],
+          });
+          break;
+        case "effort":
+          showModal({
+            title: "思考强度", options: [
+              { label: "API 默认（不传参）", action: () => { this.setSessionEffort("api_default"); } },
+              { label: "关闭思考 (none)", action: () => this.setSessionEffort("none") },
+              { label: "低 (low)", action: () => this.setSessionEffort("low") },
+              { label: "中 (medium)", action: () => this.setSessionEffort("medium") },
+              { label: "高 (high)", action: () => this.setSessionEffort("high") },
+              { label: "最大 (max)", action: () => this.setSessionEffort("max") },
+            ],
+          });
+          break;
+        case "web": this.toggleWeb(); break;
+        case "compress": this.doCompress().catch(() => {}); break;
+        case "summary": this.nav("contextSummary"); break;
+        case "sessionInfo": this.nav("sessionInfo"); break;
+        case "scanStitch": this.page = "scan"; break;
+        case "camera": this.pickImageToDraft(); break; // OpenFalcon 无系统相机直拍 API，走系统图片/文件选择
+        case "album": this.pickImageToDraft(); break;
+        case "branch": this.branchAt(); break;
+        case "export": if (this.session) this.exportOne(this.session); else toast("当前是空会话"); break;
+        case "memoryPause":
+          if (this.session) { this.session.meta.memoryPaused = !this.session.meta.memoryPaused; saveSession(this.session); toast(this.session.meta.memoryPaused ? "已暂停本会话记忆" : "已恢复本会话记忆"); }
+          break;
+        case "keyboard": toast("点击输入框即可拉起系统官方拼音键盘"); break;
+      }
+    },
+    setSessionEffort(e: string) { if (this.session) { this.session.meta.effort = e; saveSession(this.session); } },
+    showPromptModal(opts: any) {
+      showModal({ ...opts, hasInput: true, onConfirm: (v: string) => opts.onConfirm && opts.onConfirm(v) });
+    },
+    scanOcrModal() { this.onScanText(); },
+    startScanListener() {
+      this.offScan = onScanResult((ev) => {
+        if (ev && ev.text) { this.draft = (this.draft ? this.draft + (this.settings.ocrMultiline ? "\n" : " ") : "") + ev.text; toast("扫描文字已填入输入框"); }
+      });
+    },
+    async onScanText() {
+      try {
+        const r = await openIme({ text: this.draft, placeholder: "在键盘内用笔尖划扫，或手动输入", keyboardMode: "pinyin26", maxLength: 4000 } as any);
+        if (r && r.text !== undefined) { this.draft = r.text; }
+      } catch (e: any) { toast("无法打开输入法：" + (e?.message || e)); }
+    },
+    async onVoice() {
+      try {
+        const req = (globalThis as any).require;
+        const asr = req ? req("asr") : null;
+        if (asr && asr.start) { await asr.start({ source: "penchat" }); toast("请说话…"); }
+      } catch { }
+      await this.onScanText();
+    },
+    async pickImageToDraft() {
+      try {
+        const r = await pickFile({ mimeType: "image/*", extensions: [".png", ".jpg", ".jpeg", ".webp"], title: "选择图片加入待发" } as any);
+        if (r && !r.canceled && r.uri) { this.pendingImages.push(r.uri); toast("已加入待发图片（共 " + this.pendingImages.length + " 张）"); }
+      } catch (e: any) { toast("选图失败：" + (e?.message || e)); }
+    },
+    removePending(i: number) { this.pendingImages.splice(i, 1); this.pendingImages = this.pendingImages.slice(); },
+    onScanDone(uri: string) {
+      this.page = "chat";
+      this.pendingImages.push(uri);
+      toast("扫描图已加入待发区");
+      if (this.settings.autoSendCaptured) this.onSubmit("请分析这张扫描内容");
+    },
+    onScanOcrText(text: string) { this.page = "chat"; this.draft = (this.draft ? this.draft + "\n" : "") + text; },
+    stopScanAndBack() { this.page = "chat"; },
+    onOpenWebSources(m: Msg) { this.nav("webSources", { sources: m.meta.sources || [] }); },
+    onOpenSource(s: any) {
+      this.page = "webSource"; this.subArg = s;
+      // 触发 SubPages 内部阅读
+      const view = this.$children.find((c: any) => c.$options.name === "SubPages") as any;
+      if (view) view.currentSource = s;
+    },
+    onOpenPlot(plot: any) { this.nav("plot", { plot }); },
+    onScalePlot(p: any) { this.subArg = { plot: p }; },
+    onViewImage(src: string) { this.nav("imageViewer", { src }); },
+    onViewArchive(s: ChatSession) {
+      this.viewStack.push({ page: "archives" });
+      this.page = "archiveChat"; this.subArg = s;
+    },
+    finishOnboarding() { this.updateSettings({ onboarded: true }); this.page = "chat"; },
+    // ---------- 弹窗交互 ----------
+    onModalInput(v: any) {
+      if (appState.modal) appState.modal.inputValue = typeof v === "string" ? v : (v?.target?.value ?? "");
+    },
+    async imeEditModal() {
+      if (!appState.modal) return;
+      try {
+        const r = await openIme({ text: appState.modal.inputValue || "", placeholder: appState.modal.inputPlaceholder || "", inputType: appState.modal.inputType || "text" } as any);
+        if (r && r.text !== undefined) appState.modal.inputValue = r.text;
+      } catch { }
+    },
+    confirmModal() {
+      const m = appState.modal;
+      closeModal();
+      if (m && m.onConfirm) setTimeout(() => { try { m.onConfirm(m.inputValue || ""); } catch (e: any) { toast("操作失败：" + e.message); } }, 140);
+    },
+    cancelModal() {
+      const m = appState.modal;
+      closeModal();
+      if (m && m.onCancel) setTimeout(() => { try { m.onCancel(); } catch { } }, 120);
+    },
+    chooseOption(opt: any) {
+      closeModal();
+      if (opt && opt.action) setTimeout(() => { try { opt.action(); } catch (e: any) { toast("失败：" + e.message); } }, 140);
     },
   },
-});
+};
 </script>
 
 <style>
-.chatPage { display: flex; flex-direction: column; flex: 1; height: 222px; min-height: 0; }
-.chatScroll { flex: 1; height: 166px; min-height: 0; padding: 6px 12px; }
-.msgRowUser { display: flex; flex-direction: row; justify-content: flex-end; margin-bottom: 6px; }
-.msgRowAi { display: flex; flex-direction: row; justify-content: flex-start; margin-bottom: 6px; }
-.bubbleUser { max-width: 78%; padding: 6px 10px; border-radius: 12px; background-color: #2563EB; }
-.bubbleAi { max-width: 88%; padding: 6px 10px; border-radius: 12px; background-color: #27272A; }
-.roleTag { font-size: 10px; color: #93C5FD; margin-bottom: 2px; }
-.thinkBoxInMsg { background-color: #1E1B2E; border-radius: 8px; padding: 4px 8px; margin: 2px 0 6px 0; }
-.thinkTitle { font-size: 11px; color: #A78BFA; }
-.thinkContent { font-size: 11px; color: #C4B5FD; line-height: 16px; margin-top: 2px; }
-.msgText { font-size: 13px; color: #F4F4F5; line-height: 19px; }
-.msgActions { display: flex; flex-direction: row; gap: 14px; margin-top: 4px; }
-.actionLink { font-size: 11px; color: #93C5FD; }
-.pageScroller { flex: 1; height: 220px; min-height: 0; width: 100%; }
-.rowBetween { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
-.secTitle { font-size: 13px; font-weight: 700; color: #E4E4E7; padding: 10px 12px 4px 12px; }
-.providerBox { background-color: #18181B; border-radius: 8px; padding: 8px; margin: 4px 8px; width: 860px; }
-.itemTitle { font-size: 14px; font-weight: 700; color: #FFFFFF; }
-.itemMeta { font-size: 11px; color: #93C5FD; }
-.itemSub { font-size: 11px; color: #A1A1AA; margin-top: 3px; }
-.chipWrap { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.topChips { padding: 0 10px 4px 10px; }
-.formBox { display: flex; flex-direction: column; width: 860px; background-color: #18181B; border-radius: 10px; padding: 10px; margin: 4px 10px; }
-.btnRow { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-.candRow { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 7px 6px; border-bottom-width: 1px; border-bottom-color: #27272A; }
-.candCheck { font-size: 15px; color: #93C5FD; width: 24px; }
-.candText { font-size: 13px; color: #F4F4F5; flex: 1; }
+.appRoot { width: 960px; height: 266px; background-color: #000000; position: relative; overflow: hidden; }
+.pageViewport { width: 960px; height: 266px; }
+.modalLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.6); z-index: 60; align-items: center; justify-content: center; }
+.modalCard { width: 560px; max-width: 620px; background-color: #1c1c20; border-radius: 16px; padding: 12px 14px; border-width: 1px; border-color: #383842; }
+.modalTitle { font-size: 15px; font-weight: 700; color: #ffffff; }
+.modalBody { font-size: 12px; color: #d4d4d8; line-height: 18px; margin-top: 5px; }
+.modalInputBox { margin-top: 8px; }
+.btnRowModal { margin-top: 4px; }
+.optScroller { max-height: 140px; margin-top: 8px; }
+.optItem { background-color: #27272e; border-radius: 8px; padding: 7px 10px; margin-bottom: 5px; }
+.optText { font-size: 13px; color: #e4e4e7; }
+.modalBtns { flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.toastBox { position: absolute; left: 320px; bottom: 14px; z-index: 100; align-items: center; }
+.toastItem { background-color: #2d2d35; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-width: 1px; border-color: #4b5563; }
+.toastTxt { font-size: 12px; color: #ffffff; }
 </style>
