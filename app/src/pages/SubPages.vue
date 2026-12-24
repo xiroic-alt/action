@@ -183,7 +183,8 @@ import { toast, pickFile, openIme, httpGet } from "@openfalcon/sdk";
 import { MdButton, MdChip, MdLinearProgress, MdSwitch, MdTextField } from "@openfalcon/ui";
 import PlotCard from "../components/PlotCard.vue";
 import { loadPresets, savePreset, deletePreset, getDb, loadMessages, saveSession, deleteSessionRow, addMemory, removeMemory, loadMemories } from "../lib/db";
-import { uid, estimateTokens, generateImage } from "../lib/service";
+import { uid, estimateTokens } from "../lib/service";
+import { generateImage } from "../lib/api";
 import type { Preset, Settings, ChatSession } from "../lib/types";
 
 export default {
