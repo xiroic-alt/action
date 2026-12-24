@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu
           aarch64-linux-gnu-gcc -O2 -fPIC -shared -I native native/scan_bridge.c -o /tmp/libjsapi_penchatscan.so
           aarch64-linux-gnu-readelf -d /tmp/libjsapi_penchatscan.so | grep NEEDED || true
           ls -l /tmp/libjsapi_penchatscan.so
