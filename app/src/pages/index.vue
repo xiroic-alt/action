@@ -49,6 +49,52 @@
       </div>
     </div>
 
+    <!-- 模型视图 -->
+    <scroller v-else-if="tab === 'models'" scrollDirection="vertical" class="pageScroller">
+      <text class="secTitle">选择 Provider（当前显示全部模型，可开关启用）</text>
+      <div class="chipWrap topChips">
+        <MdChip v-for="p in providers" :key="p.id" :label="p.name" :selected="p.id === modelProviderId" @click="selectModelProvider(p.id)" />
+      </div>
+
+      <div class="formBox">
+        <div class="rowBetween">
+          <text class="itemTitle">{{ modelProvider ? modelProvider.name : '未选择' }} · 模型</text>
+          <text class="itemMeta">已启用 {{ enabledCount }} / {{ (modelProvider && modelProvider.models.length) || 0 }}</text>
+        </div>
+        <MdTextField :value="modelSearch" placeholder="搜索模型 ID（如 qwen、deepseek）" label="搜索模型" @input="onModelSearchInput" />
+        <div class="btnRow">
+          <MdButton label="拉取最新模型" variant="tonal" :disabled="fetchingModels" @click="fetchModelsForPage" />
+          <MdButton label="全部启用" variant="outlined" @click="enableAllFiltered(true)" />
+          <MdButton label="全部停用" variant="outlined" @click="enableAllFiltered(false)" />
+        </div>
+        <text v-if="modelTip" class="itemSub">{{ modelTip }}</text>
+      </div>
+
+      <div class="formBox">
+        <text class="itemTitle">手动添加模型</text>
+        <div class="btnRow">
+          <div class="inputGrow">
+            <MdTextField :value="newModelInput" placeholder="输入模型 ID 后点添加" label="模型 ID" @input="onNewModelInput" />
+          </div>
+          <MdButton label="添加" variant="filled" @click="addModelManually" />
+        </div>
+      </div>
+
+      <text class="secTitle">模型列表（点左侧圆钮启用/停用，点“设为当前”立即切换）</text>
+      <div v-for="m in filteredModels" :key="m" class="providerBox">
+        <div class="rowBetween">
+          <text :class="isModelEnabled(m) ? 'itemTitle' : 'itemSub'">{{ m }}</text>
+          <text class="itemMeta">{{ (modelProvider && modelProvider.activeModel === m) ? '★ 当前模型' : '' }}</text>
+        </div>
+        <div class="btnRow">
+          <MdButton :label="isModelEnabled(m) ? '已启用' : '已停用'" :variant="isModelEnabled(m) ? 'filled' : 'outlined'" @click="toggleModelEnabled(m)" />
+          <MdButton label="设为当前" variant="tonal" @click="useModelOnPage(m)" />
+          <MdButton label="移除" variant="outlined" @click="removeModelOnPage(m)" />
+        </div>
+      </div>
+      <text v-if="!filteredModels.length" class="secTitle">无匹配模型</text>
+    </scroller>
+
     <!-- 设置视图 -->
     <scroller v-else-if="tab === 'settings'" scrollDirection="vertical" class="pageScroller">
       <text class="secTitle">已保存 Provider（点名称切换）</text>
@@ -60,7 +106,7 @@
         <text class="itemSub">{{ p.baseUrl }}</text>
         <text class="itemSub">当前模型：{{ p.activeModel }}（点下方标签切换）</text>
         <div class="chipWrap">
-          <MdChip v-for="m in p.models.slice(0, 16)" :key="m" :label="m.split('/').pop().slice(0, 14)" :selected="p.activeModel === m" @click="setModelForProvider(p.id, m)" />
+          <MdChip v-for="m in (p.enabledModels || p.models).slice(0, 16)" :key="m" :label="m.split('/').pop().slice(0, 14)" :selected="p.activeModel === m" @click="setModelForProvider(p.id, m)" />
         </div>
       </div>
 
@@ -146,6 +192,7 @@ import {
   loadProviders, saveProviders, loadActiveProviderId, saveActiveProviderId,
   loadSessions, saveSession, deleteSession, loadSettings, saveSettings,
   loadPresets, savePresets, loadActivePresetId, saveActivePresetId,
+  loadModelSync, saveModelSync, syncProvidersFromExternal,
 } from "../lib/store";
 import { streamChat, listModels } from "../lib/api";
 
@@ -167,10 +214,11 @@ export default definePage({
       tab: "chat",
       navItems: [
         { key: "chat", icon: "md:chat", label: "聊天" },
+        { key: "models", icon: "md:memory", label: "模型" },
         { key: "history", icon: "md:history", label: "历史" },
         { key: "settings", icon: "md:tune", label: "设置" },
       ],
-      providers: loadProviders() as Provider[],
+      providers: syncProvidersFromExternal(loadProviders()) as Provider[],
       activeProviderId: loadActiveProviderId(),
       sessions: loadSessions() as ChatSession[],
       sessionId: "",
@@ -186,6 +234,11 @@ export default definePage({
       activePresetId: curPreset ? curPreset.id : "default",
       presetFormName: curPreset ? curPreset.name : "",
       presetFormPrompt: curPreset ? curPreset.prompt : "",
+      modelProviderId: loadActiveProviderId() || (loadProviders()[0]?.id || ""),
+      modelSearch: "",
+      newModelInput: "",
+      modelTip: "",
+      modelSyncMap: loadModelSync(),
       editingId: "",
       fetchingModels: false,
       settingsTip: "",
@@ -206,12 +259,33 @@ export default definePage({
     },
     headerTitle(): string {
       if ((this as any).tab === "settings") return "设置";
+      if ((this as any).tab === "models") return "模型列表";
       if ((this as any).tab === "history") return "历史会话";
       const s = (this as any).sessions.find((x: ChatSession) => x.id === (this as any).sessionId);
       return s ? s.title.slice(0, 12) : "PenChat";
     },
     subtitleText(): string {
       return (this as any).activeProvider ? (this as any).activeProvider.name : "未配置模型";
+    },
+    modelProvider(): Provider | null {
+      const self = this as any;
+      return self.providers.find((p: Provider) => p.id === self.modelProviderId) || null;
+    },
+    filteredModels(): string[] {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return [];
+      const q = String(self.modelSearch || "").toLowerCase().trim();
+      const list = p.models.slice();
+      if (!q) return list;
+      return list.filter((m: string) => m.toLowerCase().indexOf(q) >= 0);
+    },
+    enabledCount(): number {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return 0;
+      const en: string[] = p.enabledModels || p.models;
+      return p.models.filter((m: string) => en.indexOf(m) >= 0).length;
     },
     modelChipLabel(): string {
       return (this as any).activeProvider?.activeModel?.split("/").pop()?.slice(0, 12) || "无模型";
@@ -231,6 +305,9 @@ export default definePage({
       const self = this as any;
       self.tab = key;
       if (key === "history") self.sessions = loadSessions();
+      if (key === "models") {
+        if (!self.modelProviderId) self.modelProviderId = self.activeProviderId || (self.providers[0] && self.providers[0].id) || "";
+      }
       if (key === "settings") {
         self.loadFormForProvider(self.activeProvider);
         self.syncPresetForm();
@@ -345,6 +422,115 @@ export default definePage({
         self.fetchingModels = false;
       }
     },
+    selectModelProvider(pid: string) {
+      (this as any).modelProviderId = pid;
+      (this as any).modelTip = "";
+    },
+    onModelSearchInput(v: any) { (this as any).modelSearch = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onNewModelInput(v: any) { (this as any).newModelInput = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    isModelEnabled(m: string): boolean {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return false;
+      const en: string[] = p.enabledModels || p.models;
+      return en.indexOf(m) >= 0;
+    },
+    persistModelList(p: Provider) {
+      const self = this as any;
+      // 若当前选中 provider 被停用了 activeModel，自动切到第一个启用的模型
+      if (p.enabledModels && p.enabledModels.length && p.enabledModels.indexOf(p.activeModel) < 0) {
+        p.activeModel = p.enabledModels[0];
+      }
+      const list = self.providers.map((x: Provider) => (x.id === p.id ? p : x));
+      self.providers = list;
+      saveProviders(list);
+      const sync = Object.assign({}, self.modelSyncMap || {});
+      sync[p.id] = { models: p.models.slice(), enabledModels: (p.enabledModels || p.models).slice(), defaultModel: p.activeModel };
+      self.modelSyncMap = sync;
+      saveModelSync(sync);
+    },
+    toggleModelEnabled(m: string) {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
+      const en = (p.enabledModels || p.models.slice()).slice();
+      const idx = en.indexOf(m);
+      if (idx >= 0) { if (en.length > 1) en.splice(idx, 1); }
+      else en.push(m);
+      p.enabledModels = en;
+      self.persistModelList(p);
+    },
+    enableAllFiltered(enable: boolean) {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
+      const en = (p.enabledModels || p.models.slice()).slice();
+      for (const m of self.filteredModels as string[]) {
+        const idx = en.indexOf(m);
+        if (enable && idx < 0) en.push(m);
+        else if (!enable && idx >= 0 && en.length > 1) en.splice(idx, 1);
+      }
+      p.enabledModels = en;
+      self.persistModelList(p);
+      self.modelTip = enable ? "已全部启用筛选出的模型" : "已全部停用筛选出的模型";
+    },
+    useModelOnPage(m: string) {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
+      if (p.enabledModels && p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
+      p.activeModel = m;
+      self.persistModelList(p);
+      self.activeProviderId = p.id;
+      saveActiveProviderId(p.id);
+      toast("已设为当前模型：" + m);
+    },
+    addModelManually() {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      const val = String(self.newModelInput || "").trim();
+      if (!p || !val) return;
+      const parts = val.split(",").map((s: string) => s.trim()).filter(Boolean);
+      for (const m of parts) {
+        if (p.models.indexOf(m) < 0) p.models.unshift(m);
+        if (!p.enabledModels) p.enabledModels = [];
+        if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
+      }
+      if (!p.activeModel) p.activeModel = parts[0];
+      self.newModelInput = "";
+      self.persistModelList(p);
+      self.modelTip = "已添加 " + parts.length + " 个模型";
+    },
+    removeModelOnPage(m: string) {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
+      p.models = p.models.filter((x: string) => x !== m);
+      p.enabledModels = (p.enabledModels || []).filter((x: string) => x !== m);
+      self.persistModelList(p);
+    },
+    async fetchModelsForPage() {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
+      self.fetchingModels = true;
+      self.modelTip = "正在拉取模型…";
+      try {
+        const models = await listModels(p);
+        if (models.length) {
+          p.models = models;
+          p.enabledModels = models.slice();
+          if (models.indexOf(p.activeModel) < 0) p.activeModel = models[0];
+          self.persistModelList(p);
+        }
+        self.modelTip = "拉取成功：共 " + models.length + " 个模型（默认全部启用，可单独停用）";
+        toast("获取到 " + models.length + " 个模型");
+      } catch (e: any) {
+        self.modelTip = "拉取失败：" + (e?.message || String(e));
+      } finally {
+        self.fetchingModels = false;
+      }
+    },
     setModelForProvider(pid: string, model: string) {
       const self = this as any;
       const p = self.providers.find((x: Provider) => x.id === pid);
@@ -370,9 +556,11 @@ export default definePage({
     cycleModel() {
       const self = this as any;
       const p: Provider | null = self.activeProvider;
-      if (!p || p.models.length < 2) return;
-      const idx = p.models.indexOf(p.activeModel);
-      p.activeModel = p.models[(idx + 1) % p.models.length];
+      if (!p) return;
+      const pool = (p.enabledModels && p.enabledModels.length) ? p.enabledModels : p.models;
+      if (pool.length < 2) return;
+      const idx = pool.indexOf(p.activeModel);
+      p.activeModel = pool[(idx + 1) % pool.length];
       saveProviders(self.providers);
       toast("已切换模型：" + p.activeModel);
     },
@@ -724,6 +912,9 @@ export default definePage({
   font-size: 11px;
   color: #A1A1AA;
   margin-top: 3px;
+}
+.topChips {
+  padding: 0 10px 4px 10px;
 }
 .chipWrap {
   display: flex;
