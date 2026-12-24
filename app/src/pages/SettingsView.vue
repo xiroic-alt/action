@@ -1,4 +1,3 @@
-import { MdButton, MdChip } from "@openfalcon/ui";
 <template>
   <div class="pageRoot">
     <div class="pageHeader">
@@ -96,6 +95,7 @@ import { MdButton, MdChip } from "@openfalcon/ui";
 </template>
 
 <script lang="ts">
+import { MdButton, MdChip } from "@openfalcon/ui";
 import { toast, openIme, pickFile, setKeepScreenOn } from "@openfalcon/sdk";
 import { httpGet, getGripHand, setGripHand, getRuntimeInfo } from "@openfalcon/sdk";
 import type { Settings, ChatSession, Provider } from "../lib/types";
@@ -105,7 +105,7 @@ import { uid, exportSessionMarkdown } from "../lib/service";
 
 export default {
   name: "SettingsView",
-  components: { MdButton, MdChip , Settings},
+  components: { MdButton, MdChip },
   props: {
     settings: { type: Object, required: true },
     providers: { type: Array, default: () => [] },
