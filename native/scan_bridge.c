@@ -144,7 +144,7 @@ static long json_num(const char *s, const char *key, long defv) {
     if (!p) return defv;
     p += strlen(pat);
     while (*p == ' ') p++;
-    return strtol(p, NULL, 10);
+    long v=0; int neg=0; if(*p=='-'){neg=1;p++;} while(*p>='0'&&*p<='9'){v=v*10+(*p-'0');p++;} return neg?-v:v;
 }
 
 // 提取 lease 中 guardian pid 数组并向处于 T 状态的 guardian 发 SIGCONT、关灯
@@ -157,7 +157,7 @@ static void recover_guardians_from_lease(const char *lease_json) {
     const char *p = g;
     while ((p = strstr(p, "\"pid\":")) != NULL && p < end) {
         p += 6;
-        int pid = atoi(p);
+        int pid = 0; while (*p >= '0' && *p <= '9') { pid = pid * 10 + (*p - '0'); p++; }
         if (pid > 1) {
             char stp[128], stb[256];
             snprintf(stp, sizeof(stp), "/proc/%d/stat", pid);
@@ -471,7 +471,11 @@ static JSModuleDef *scan_loader(JSContext *ctx, const char *module_name) {
     return m;
 }
 
+__attribute__((visibility("default")))
 void custom_init_jsapis(void) {
     memset(&g_events, 0, sizeof(g_events));
     registerCModuleLoader("penchatscan", scan_loader);
 }
+
+__attribute__((visibility("default")))
+void custom_init_jsmodules(void) { custom_init_jsapis(); }
