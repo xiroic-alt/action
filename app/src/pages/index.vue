@@ -32,7 +32,9 @@
             :placeholder="activeProvider ? '输入问题，或用笔尖扫描…' : '请先到设置添加 Provider'"
             :streaming="busy"
             :showScan="true"
+            :showMic="true"
             :disabled="false"
+            @mic="onVoiceButton"
             @input="onInput"
             @submit="onSubmit"
             @stop="stopStreaming"
@@ -43,7 +45,7 @@
     </div>
 
     <!-- 设置视图 -->
-    <MdScroller v-else-if="tab === 'settings'" direction="vertical">
+    <MdScroller v-else-if="tab === 'settings'" direction="vertical" class="pageScroller" style="height: 196spx; flex: 1">
       <MdCard variant="tonal" width="100%">
         <div class="cardHead">
           <text class="cardTitle">Provider 列表</text>
@@ -99,7 +101,7 @@
     </MdScroller>
 
     <!-- 历史会话视图 -->
-    <MdScroller v-else direction="vertical">
+    <MdScroller v-else direction="vertical" class="pageScroller" style="height: 196spx; flex: 1">
       <div class="btnRow topBarBtns">
         <MdButton label="新聊天" icon="md:add" variant="filled" @click="newChat" />
       </div>
@@ -352,14 +354,45 @@ export default definePage({
       self.offScan = null;
       self.listening = false;
     },
-    toggleScanListen() {
+    async toggleScanListen() {
       const self = this as any;
-      self.scanning = !self.scanning;
-      toast(self.scanning ? "已进入笔尖直发模式：按笔头扫描即发送" : "已切回笔尖填入输入框模式");
+      // 原厂固件下 OpenFalcon 只在 IME 打开时才捕获笔尖 OCR（宿主逻辑 isImeActive），
+      // 所以点“笔尖扫”直接打开官方输入法让用户在键盘里划扫。
+      self.scanning = true;
+      toast("正在打开输入法，请在键盘内用笔尖划扫");
+      try {
+        const { openIme } = await import("@openfalcon/sdk");
+        const res = await openIme({
+          text: self.draft || "",
+          placeholder: "用笔尖扫描或输入",
+          inputType: "text",
+          keyboardMode: "pinyin26",
+          maxLength: 2000,
+        });
+        if (res && res.text !== undefined) self.draft = res.text;
+      } catch (e: any) {
+        toast("打开输入法失败：" + (e?.message || String(e)));
+      } finally {
+        self.scanning = false;
+      }
+    },
+    async onVoiceButton() {
+      // 语音同样优先走官方 IME 的麦克风；并尝试直接请求 asr 模块双保险
+      const self = this as any;
+      try {
+        const { getNativeModule } = await import("@openfalcon/sdk");
+        const asr = getNativeModule("asr");
+        if (asr && asr.start) {
+          await asr.start({});
+          toast("已开始语音输入，请说话…");
+        }
+      } catch {
+        // 忽略，交给下方 openIme 语音兜底
+      }
+      await self.toggleScanListen();
     },
     onScanButton() {
-      const self = this as any;
-      toast("请将笔头贴近纸面划扫，识别文字会自动填入输入框");
+      (this as any).toggleScanListen();
     },
     handleScanText(text: string, imagePath: string) {
       if (imagePath) text = "[扫描图片] " + text;
@@ -453,6 +486,11 @@ export default definePage({
 </script>
 
 <style>
+.pageScroller {
+  flex: 1;
+  height: 196spx;
+  min-height: 0;
+}
 .chatPage {
   display: flex;
   flex-direction: column;
