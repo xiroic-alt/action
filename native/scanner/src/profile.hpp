@@ -166,9 +166,8 @@ inline const std::array<ProfileRegistration,6> &scanProfiles() {
       {"led_control","platform-led_control-event"},{"adc-keys","platform-adc-keys-event"},
       134,102,GpioOwnership::TrackExport,KeyDiscovery::NameAndCode};
     melon.homeName="adc-keys";
-    // X6 Pro 实机：逆时针 90° 会横置、不旋转会上下颠倒导致拼接错位，取 180°。
-    // X6 Pro 实机：逆时针 90° 上下颠倒，顺时针 90° 才正（同为竖幅工作帧，模型输入不变形）。
-    melon.optics={OpticalRotation::Clockwise90,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
+    // X6 Pro 实机确认：0°（不旋转）方向才正确；90°/180°/270° 都会横置或倒置。
+    melon.optics={OpticalRotation::None,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
     CaptureProfile s6{"s6-pag7920","pag7920",320,240};
     s6.platform=PlatformKind::Cvi;
     s6.capture={StartupPolicy::CviPipeline,ScanBoundary::TimestampWindow,NodePolicy::Fixed,{},CaptureFormat::CviGray8};
