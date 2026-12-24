@@ -1,4 +1,3 @@
-import { MdButton, MdChip, MdTextField } from "@openfalcon/ui";
 <template>
   <div class="scanRoot">
     <div class="header">
@@ -53,6 +52,7 @@ import { MdButton, MdChip, MdTextField } from "@openfalcon/ui";
 </template>
 
 <script lang="ts">
+import { MdButton, MdChip, MdTextField } from "@openfalcon/ui";
 import { toast, onScanResult, recognizeImageFile } from "@openfalcon/sdk";
 import { openIme } from "@openfalcon/sdk";
 
