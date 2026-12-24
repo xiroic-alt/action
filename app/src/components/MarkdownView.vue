@@ -1,3 +1,4 @@
+import { MdBlock } from "@openfalcon/ui";
 <template>
   <div class="mdWrap">
     <div v-for="(b, i) in blocks" :key="i" :style="wrapStyle">
