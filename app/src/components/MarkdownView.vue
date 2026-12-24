@@ -1,4 +1,3 @@
-import { MdBlock } from "@openfalcon/ui";
 <template>
   <div class="mdWrap">
     <div v-for="(b, i) in blocks" :key="i" :style="wrapStyle">
@@ -46,6 +45,7 @@ import { MdBlock } from "@openfalcon/ui";
 </template>
 
 <script lang="ts">
+import { MdBlock } from "@openfalcon/ui";
 import { parseMarkdown, type MdBlock } from "../lib/markdown";
 import { setClipboardText, toast } from "@openfalcon/sdk";
 
