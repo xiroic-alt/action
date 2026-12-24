@@ -1,15 +1,16 @@
 {
   "appName": "PenChat OF",
   "appid": "org.openpen.penchat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "icon": "icon.png",
   "openfalcon": {
     "minApiLevel": 2,
     "designHeight": 240,
     "openSource": true,
     "entry": "of_app/app.js",
-    "permissions": [
-      "dev.inspector"
+    "permissions": ["dev.inspector"],
+    "intents": [
+      { "actions": ["view", "share"], "extensions": [".md", ".txt"], "mimeTypes": ["text/*"], "page": "index", "label": "PenChat 导入" }
     ]
   }
 }
