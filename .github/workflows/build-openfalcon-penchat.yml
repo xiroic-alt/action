@@ -31,6 +31,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu
           aarch64-linux-gnu-gcc -O2 -fPIC -shared -I native native/scan_bridge.c -o /tmp/libjsapi_penchatscan.so
           aarch64-linux-gnu-readelf -d /tmp/libjsapi_penchatscan.so | grep NEEDED || true
+          aarch64-linux-gnu-readelf -V /tmp/libjsapi_penchatscan.so | grep GLIBC_ || true
+          ! aarch64-linux-gnu-readelf -V /tmp/libjsapi_penchatscan.so | grep -E "GLIBC_2\.(3[7-9]|[4-9][0-9])"
+          aarch64-linux-gnu-nm -D /tmp/libjsapi_penchatscan.so | grep custom_init_jsapis
           ls -l /tmp/libjsapi_penchatscan.so
 
       - name: Clone OpenFalcon-SDK monorepo
