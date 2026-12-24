@@ -1,6 +1,5 @@
 name: Build OpenFalcon PenChat AMR
 
-# 在 GitHub Actions 上完成全部依赖安装、原生/字节码打包与 .amr 构建。
 on:
   workflow_dispatch:
   push:
@@ -25,11 +24,19 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install aarch64 cross compiler and build native scan bridge
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          aarch64-linux-gnu-gcc -O2 -fPIC -shared -I native native/scan_bridge.c -o /tmp/libjsapi_penchatscan.so
+          aarch64-linux-gnu-readelf -d /tmp/libjsapi_penchatscan.so | grep NEEDED || true
+          ls -l /tmp/libjsapi_penchatscan.so
+
       - name: Clone OpenFalcon-SDK monorepo
         run: |
           set -euo pipefail
           git clone --depth 1 https://github.com/POSC-PMC/OpenFalcon-SDK /tmp/ofsdk
-          # 将本仓库 app/ 放进 SDK workspace，使 workspace:* 依赖直接解析
           rm -rf /tmp/ofsdk/templates/penchat-of
           cp -a app /tmp/ofsdk/templates/penchat-of
 
@@ -46,16 +53,22 @@ jobs:
           set -euo pipefail
           pnpm --filter penchat-of build
 
-      - name: Verify AMR
+      - name: Inject native scan bridge and pack final AMR
         working-directory: /tmp/ofsdk
         run: |
           set -euo pipefail
-          node packages/cli/bin/falcon.js verify templates/penchat-of/dist/org.openpen.penchat.amr
+          mkdir -p templates/penchat-of/dist/libs/arm64
+          cp /tmp/libjsapi_penchatscan.so templates/penchat-of/dist/libs/arm64/libjsapi_penchatscan.so
+          chmod 0644 templates/penchat-of/dist/libs/arm64/libjsapi_penchatscan.so
+          rm -f templates/penchat-of/dist/org.openpen.penchat.amr
+          mkdir -p out
+          node packages/cli/bin/falcon.js pack templates/penchat-of/dist out/org.openpen.penchat.amr
+          node packages/cli/bin/falcon.js verify out/org.openpen.penchat.amr
 
       - name: Upload AMR
         uses: actions/upload-artifact@v4
         with:
           name: penchat-openfalcon-amr
-          path: /tmp/ofsdk/templates/penchat-of/dist/org.openpen.penchat.amr
+          path: /tmp/ofsdk/out/org.openpen.penchat.amr
           if-no-files-found: error
           retention-days: 14
