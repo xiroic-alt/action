@@ -16,7 +16,6 @@
         <div v-for="m in messages" :key="m.id" :class="m.role === 'user' ? 'msgRowUser' : 'msgRowAi'">
           <div :class="m.role === 'user' ? 'bubbleUser' : 'bubbleAi'">
             <text class="roleTag">{{ m.role === "user" ? "我" : ("AI · " + (m.model || "模型")) }}</text>
-            <!-- 思考过程放在回复框内，回复完成后保留，可点击折叠/展开 -->
             <div v-if="m.reasoning" class="thinkBoxInMsg" @click="toggleReason(m.id)">
               <text class="thinkTitle">{{ isExpanded(m.id) ? "▾ 思考过程（点击收起）" : "▸ 思考过程（点击展开）" }}</text>
               <text v-if="isExpanded(m.id) || !m.text" class="thinkContent">{{ m.reasoning }}</text>
@@ -49,82 +48,102 @@
       </div>
     </div>
 
-    <!-- 模型视图 -->
+    <!-- 模型管理页（对齐原应用：唯一管理模型列表的页面） -->
     <scroller v-else-if="tab === 'models'" scrollDirection="vertical" class="pageScroller">
-      <text class="secTitle">选择 Provider（当前显示全部模型，可开关启用）</text>
+      <text class="secTitle">选择渠道（Provider）</text>
       <div class="chipWrap topChips">
         <MdChip v-for="p in providers" :key="p.id" :label="p.name" :selected="p.id === modelProviderId" @click="selectModelProvider(p.id)" />
       </div>
 
       <div class="formBox">
         <div class="rowBetween">
-          <text class="itemTitle">{{ modelProvider ? modelProvider.name : '未选择' }} · 模型</text>
-          <text class="itemMeta">已启用 {{ enabledCount }} / {{ (modelProvider && modelProvider.models.length) || 0 }}</text>
+          <text class="itemTitle">{{ modelProvider ? modelProvider.name : '' }} 的模型</text>
+          <text class="itemMeta">已添加 {{ (modelProvider && modelProvider.models.length) || 0 }} 个</text>
         </div>
-        <MdTextField :value="modelSearch" placeholder="搜索模型 ID（如 qwen、deepseek）" label="搜索模型" @input="onModelSearchInput" />
         <div class="btnRow">
-          <MdButton label="拉取最新模型" variant="tonal" :disabled="fetchingModels" @click="fetchModelsForPage" />
-          <MdButton label="全部启用" variant="outlined" @click="enableAllFiltered(true)" />
-          <MdButton label="全部停用" variant="outlined" @click="enableAllFiltered(false)" />
+          <MdButton label="从网关获取候选" variant="tonal" :disabled="fetchingModels" @click="fetchCandidates" />
         </div>
         <text v-if="modelTip" class="itemSub">{{ modelTip }}</text>
       </div>
 
-      <div class="formBox">
-        <text class="itemTitle">手动添加模型</text>
+      <!-- 拉取到的候选模型：默认不添加，勾选后才加入 -->
+      <div v-if="candidates.length" class="formBox">
+        <div class="rowBetween">
+          <text class="itemTitle">网关候选（{{ candidates.length }}）· 勾选后点添加</text>
+          <MdChip :label="selectedCandidates.length ? '添加已选(' + selectedCandidates.length + ')' : '未选'" :selected="selectedCandidates.length > 0" @click="addSelectedCandidates" />
+        </div>
+        <MdTextField :value="candSearch" placeholder="搜索候选模型" label="搜索" @input="onCandSearchInput" />
         <div class="btnRow">
-          <div class="inputGrow">
-            <MdTextField :value="newModelInput" placeholder="输入模型 ID 后点添加" label="模型 ID" @input="onNewModelInput" />
-          </div>
-          <MdButton label="添加" variant="filled" @click="addModelManually" />
+          <MdButton label="全选筛选" variant="outlined" @click="selectAllFilteredCand(true)" />
+          <MdButton label="取消全选" variant="outlined" @click="selectAllFilteredCand(false)" />
+          <MdButton label="关闭候选列表" variant="text" @click="clearCandidates" />
+        </div>
+        <div v-for="m in filteredCandidates" :key="m" class="candRow" @click="toggleCandidate(m)">
+          <text class="candCheck">{{ selectedMap[m] ? "☑" : "☐" }}</text>
+          <text class="candText">{{ m }}</text>
+          <text class="itemMeta">{{ isAlreadyAdded(m) ? "已添加" : "" }}</text>
         </div>
       </div>
 
-      <text class="secTitle">模型列表（点左侧圆钮启用/停用，点“设为当前”立即切换）</text>
+      <div class="formBox">
+        <text class="itemTitle">手动添加模型</text>
+        <MdTextField :value="newModelInput" placeholder="输入模型 ID，多个用逗号分隔" label="模型 ID" @input="onNewModelInput" />
+        <div class="btnRow">
+          <MdButton label="添加模型" variant="filled" icon="md:add" @click="addModelManually" />
+        </div>
+      </div>
+
+      <text class="secTitle">已添加的模型（点标签切换当前，按钮开关启用）</text>
+      <MdTextField :value="modelSearch" placeholder="筛选已添加模型…" label="筛选" @input="onModelSearchInput" />
       <div v-for="m in filteredModels" :key="m" class="providerBox">
         <div class="rowBetween">
           <text :class="isModelEnabled(m) ? 'itemTitle' : 'itemSub'">{{ m }}</text>
-          <text class="itemMeta">{{ (modelProvider && modelProvider.activeModel === m) ? '★ 当前模型' : '' }}</text>
+          <text class="itemMeta">{{ (modelProvider && modelProvider.activeModel === m) ? '★ 当前' : '' }}</text>
         </div>
         <div class="btnRow">
-          <MdButton :label="isModelEnabled(m) ? '已启用' : '已停用'" :variant="isModelEnabled(m) ? 'filled' : 'outlined'" @click="toggleModelEnabled(m)" />
           <MdButton label="设为当前" variant="tonal" @click="useModelOnPage(m)" />
+          <MdButton :label="isModelEnabled(m) ? '启用中' : '已停用'" :variant="isModelEnabled(m) ? 'filled' : 'outlined'" @click="toggleModelEnabled(m)" />
           <MdButton label="移除" variant="outlined" @click="removeModelOnPage(m)" />
         </div>
       </div>
-      <text v-if="!filteredModels.length" class="secTitle">无匹配模型</text>
+      <text v-if="!filteredModels.length" class="secTitle">尚未添加模型，可点上方“从网关获取候选”勾选添加</text>
     </scroller>
 
-    <!-- 设置视图 -->
+    <!-- 设置视图（对齐原应用：管理渠道与密钥，密钥默认星号隐藏） -->
     <scroller v-else-if="tab === 'settings'" scrollDirection="vertical" class="pageScroller">
-      <text class="secTitle">已保存 Provider（点名称切换）</text>
+      <text class="secTitle">渠道列表（点卡片切换当前渠道）</text>
       <div v-for="p in providers" :key="p.id" class="providerBox" @click="selectProvider(p.id)">
         <div class="rowBetween">
           <text class="itemTitle">{{ p.name }} {{ p.id === activeProviderId ? '✓' : '' }}</text>
           <text class="itemMeta">{{ p.api === 'responses' ? 'Responses' : 'Chat' }}</text>
         </div>
-        <text class="itemSub">{{ p.baseUrl }}</text>
-        <text class="itemSub">当前模型：{{ p.activeModel }}（点下方标签切换）</text>
-        <div class="chipWrap">
-          <MdChip v-for="m in (p.enabledModels || p.models).slice(0, 16)" :key="m" :label="m.split('/').pop().slice(0, 14)" :selected="p.activeModel === m" @click="setModelForProvider(p.id, m)" />
-        </div>
+        <text class="itemSub">Base URL：{{ p.baseUrl }}</text>
+        <text class="itemSub">API 密钥：{{ maskKey(p.apiKey) }}</text>
+        <text class="itemSub">当前模型：{{ p.activeModel }}（到“模型”页修改）</text>
       </div>
 
-      <text class="secTitle">{{ editingId ? '编辑 Provider' : '新增 Provider' }}</text>
+      <text class="secTitle">{{ editingId ? '编辑渠道' : '新增渠道' }}</text>
       <div class="formBox">
         <MdTextField :value="form.name" placeholder="名称（如 DeepSeek）" label="名称" @input="onNameInput" />
         <MdTextField :value="form.baseUrl" placeholder="https://api.example.com/v1" label="Base URL" @input="onUrlInput" />
-        <MdTextField :value="form.apiKey" placeholder="sk-..." label="API Key" inputType="password" @input="onKeyInput" />
+        <div class="formBox">
+          <div class="rowBetween">
+            <text class="itemSub">API 密钥：{{ keyVisible ? form.apiKey : maskKey(form.apiKey) }}</text>
+            <MdChip :label="keyVisible ? '隐藏' : '显示'" @click="toggleKeyVisible" />
+          </div>
+          <div class="btnRow">
+            <MdButton label="修改密钥" variant="tonal" @click="promptEditKey" />
+            <MdButton v-if="form.apiKey" label="清除" variant="text" @click="form.apiKey = ''" />
+          </div>
+        </div>
         <div class="btnRow">
           <MdChip label="Chat" :selected="form.api === 'chat'" @click="form.api = 'chat'" />
           <MdChip label="Responses" :selected="form.api === 'responses'" @click="form.api = 'responses'" />
-          <MdChip label="+ 新建" @click="resetForm" />
+          <MdChip label="+ 新建渠道" @click="resetForm" />
         </div>
-        <MdTextField :value="form.modelsText" placeholder="模型 ID，逗号分隔" label="模型列表" @input="onModelsInput" />
         <div class="btnRow">
-          <MdButton label="拉取模型" variant="tonal" :disabled="fetchingModels" @click="onFetchModels" />
-          <MdButton label="保存" variant="filled" icon="md:check" @click="saveForm" />
-          <MdButton v-if="editingId" label="删除" variant="outlined" @click="deleteCurrentProvider" />
+          <MdButton label="保存渠道" variant="filled" icon="md:check" @click="saveForm" />
+          <MdButton v-if="editingId" label="删除渠道" variant="outlined" @click="deleteCurrentProvider" />
         </div>
         <text v-if="settingsTip" class="itemSub">{{ settingsTip }}</text>
       </div>
@@ -135,7 +154,7 @@
           <MdChip v-for="pr in presets" :key="pr.id" :label="pr.name" :selected="pr.id === activePresetId" @click="selectPreset(pr.id)" />
         </div>
         <MdTextField :value="presetFormName" placeholder="预设名称" label="预设名称" @input="onPresetNameInput" />
-        <MdTextField :value="presetFormPrompt" placeholder="系统提示词内容（留空为普通对话）" label="提示词" :multiline="true" @input="onPresetPromptInput" />
+        <MdTextField :value="presetFormPrompt" placeholder="系统提示词内容" label="提示词" :multiline="true" @input="onPresetPromptInput" />
         <div class="btnRow">
           <MdButton label="新建预设" variant="tonal" @click="newPresetForm" />
           <MdButton label="保存预设" variant="filled" @click="savePresetForm" />
@@ -143,7 +162,7 @@
         </div>
       </div>
 
-      <text class="secTitle">推理强度与搜索</text>
+      <text class="secTitle">推理强度与联网</text>
       <div class="formBox">
         <div class="btnRow">
           <MdChip label="默认" :selected="effort === ''" @click="setEffort('')" />
@@ -154,11 +173,6 @@
         <div class="btnRow">
           <MdChip :label="webSearch ? '联网搜索：开' : '联网搜索：关'" :selected="webSearch" @click="toggleWebSearch" />
         </div>
-      </div>
-
-      <text class="secTitle">其他</text>
-      <div class="formBox">
-        <MdButton label="清空当前会话" variant="outlined" @click="clearSession" />
       </div>
     </scroller>
 
@@ -172,7 +186,6 @@
           <text class="itemTitle">{{ s.title }}</text>
           <text class="itemMeta">{{ s.messages.length }} 条</text>
         </div>
-        <text class="itemSub">长按或点右侧删除</text>
         <div class="btnRow">
           <MdButton label="删除" variant="outlined" @click="removeSession(s.id)" />
         </div>
@@ -183,7 +196,7 @@
 </template>
 
 <script lang="ts">
-import { definePage, getClipboardText, onScanResult, setClipboardText, toast, writeTextSync, openIme } from "@openfalcon/sdk";
+import { definePage, setClipboardText, onScanResult, toast, writeTextSync, openIme } from "@openfalcon/sdk";
 import {
   MdButton, MdChip, MdNavRail, MdPromptBar, MdScaffold, MdTopAppBar, MdTextField,
 } from "@openfalcon/ui";
@@ -234,17 +247,21 @@ export default definePage({
       activePresetId: curPreset ? curPreset.id : "default",
       presetFormName: curPreset ? curPreset.name : "",
       presetFormPrompt: curPreset ? curPreset.prompt : "",
+      editingId: "",
+      keyVisible: false,
+      fetchingModels: false,
+      settingsTip: "",
+      form: { name: "", baseUrl: "", apiKey: "", api: "chat" } as {
+        name: string; baseUrl: string; apiKey: string; api: "chat" | "responses";
+      },
       modelProviderId: loadActiveProviderId() || (loadProviders()[0]?.id || ""),
       modelSearch: "",
       newModelInput: "",
       modelTip: "",
       modelSyncMap: loadModelSync(),
-      editingId: "",
-      fetchingModels: false,
-      settingsTip: "",
-      form: { name: "", baseUrl: "", apiKey: "", api: "chat", modelsText: "" } as {
-        name: string; baseUrl: string; apiKey: string; api: "chat" | "responses"; modelsText: string;
-      },
+      candidates: [] as string[],
+      candSearch: "",
+      selectedMap: {} as Record<string, boolean>,
     };
   },
   computed: {
@@ -259,13 +276,16 @@ export default definePage({
     },
     headerTitle(): string {
       if ((this as any).tab === "settings") return "设置";
-      if ((this as any).tab === "models") return "模型列表";
+      if ((this as any).tab === "models") return "模型管理";
       if ((this as any).tab === "history") return "历史会话";
       const s = (this as any).sessions.find((x: ChatSession) => x.id === (this as any).sessionId);
       return s ? s.title.slice(0, 12) : "PenChat";
     },
     subtitleText(): string {
       return (this as any).activeProvider ? (this as any).activeProvider.name : "未配置模型";
+    },
+    modelChipLabel(): string {
+      return (this as any).activeProvider?.activeModel?.split("/").pop()?.slice(0, 12) || "无模型";
     },
     modelProvider(): Provider | null {
       const self = this as any;
@@ -276,19 +296,19 @@ export default definePage({
       const p: Provider | null = self.modelProvider;
       if (!p) return [];
       const q = String(self.modelSearch || "").toLowerCase().trim();
-      const list = p.models.slice();
-      if (!q) return list;
-      return list.filter((m: string) => m.toLowerCase().indexOf(q) >= 0);
+      if (!q) return p.models.slice();
+      return p.models.filter((m: string) => m.toLowerCase().indexOf(q) >= 0);
     },
-    enabledCount(): number {
+    filteredCandidates(): string[] {
       const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return 0;
-      const en: string[] = p.enabledModels || p.models;
-      return p.models.filter((m: string) => en.indexOf(m) >= 0).length;
+      const q = String(self.candSearch || "").toLowerCase().trim();
+      if (!q) return self.candidates.slice();
+      return self.candidates.filter((m: string) => m.toLowerCase().indexOf(q) >= 0);
     },
-    modelChipLabel(): string {
-      return (this as any).activeProvider?.activeModel?.split("/").pop()?.slice(0, 12) || "无模型";
+    selectedCandidates(): string[] {
+      const self = this as any;
+      const map = self.selectedMap || {};
+      return self.candidates.filter((m: string) => map[m]);
     },
   },
   mounted() {
@@ -301,12 +321,38 @@ export default definePage({
     (this as any).stopScanListener();
   },
   methods: {
+    maskKey(key: string): string {
+      if (!key) return "未设置";
+      if (key.length <= 8) return "••••••••";
+      return "••••••••" + key.slice(-4);
+    },
+    toggleKeyVisible() { (this as any).keyVisible = !(this as any).keyVisible; },
+    async promptEditKey() {
+      const self = this as any;
+      try {
+        const res = await openIme({
+          text: "",
+          placeholder: "粘贴或输入新的 API 密钥（留空保持不变）",
+          inputType: "password",
+          keyboardMode: "default",
+          maxLength: 256,
+        } as any);
+        if (res && res.confirmed && typeof res.text === "string" && res.text.trim()) {
+          self.form.apiKey = res.text.trim();
+          toast("密钥已更新，点“保存渠道”生效");
+        }
+      } catch (e: any) {
+        toast("打开输入法失败：" + (e?.message || String(e)));
+      }
+    },
     onTab(key: string) {
       const self = this as any;
       self.tab = key;
       if (key === "history") self.sessions = loadSessions();
       if (key === "models") {
         if (!self.modelProviderId) self.modelProviderId = self.activeProviderId || (self.providers[0] && self.providers[0].id) || "";
+        self.candidates = [];
+        self.selectedMap = {};
       }
       if (key === "settings") {
         self.loadFormForProvider(self.activeProvider);
@@ -315,14 +361,14 @@ export default definePage({
     },
     onNameInput(v: any) { (this as any).form.name = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     onUrlInput(v: any) { (this as any).form.baseUrl = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onKeyInput(v: any) { (this as any).form.apiKey = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onModelsInput(v: any) { (this as any).form.modelsText = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onCandSearchInput(v: any) { (this as any).candSearch = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onModelSearchInput(v: any) { (this as any).modelSearch = typeof v === "string" ? v : (v?.target?.value ?? ""); },
+    onNewModelInput(v: any) { (this as any).newModelInput = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     onPresetNameInput(v: any) { (this as any).presetFormName = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     onPresetPromptInput(v: any) { (this as any).presetFormPrompt = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     onInput(v: any) { (this as any).draft = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     isExpanded(id: string): boolean {
       const exp = (this as any).expandedReason;
-      // 默认展开正在进行中的最后一条，其余完成后可折叠查看；默认全部展开以便完整查看
       return exp[id] !== undefined ? Boolean(exp[id]) : true;
     },
     toggleReason(id: string) {
@@ -332,21 +378,18 @@ export default definePage({
       self.expandedReason = map;
     },
     copyText(text: string) {
-      try {
-        setClipboardText(text);
-      } catch {
-        try { writeTextSync("data://clipboard.txt", text); } catch { /* ignore */ }
-      }
+      try { setClipboardText(text); } catch { /* ignore */ }
       toast("已复制到剪贴板");
     },
     loadFormForProvider(p: Provider | null) {
       const self = this as any;
+      self.keyVisible = false;
       if (p) {
         self.editingId = p.id;
-        self.form = { name: p.name, baseUrl: p.baseUrl, apiKey: p.apiKey, api: p.api, modelsText: p.models.join(", ") };
+        self.form = { name: p.name, baseUrl: p.baseUrl, apiKey: p.apiKey, api: p.api };
       } else {
         self.editingId = "";
-        self.form = { name: "", baseUrl: "", apiKey: "", api: "chat", modelsText: "" };
+        self.form = { name: "", baseUrl: "", apiKey: "", api: "chat" };
       }
       self.settingsTip = "";
     },
@@ -364,34 +407,27 @@ export default definePage({
         self.settingsTip = "请填写 Base URL 与 API Key";
         return;
       }
-      const models = f.modelsText.split(",").map((s: string) => s.trim()).filter(Boolean);
-      if (!models.length) {
-        self.settingsTip = "请至少填写一个模型 ID";
-        return;
-      }
       const id = self.editingId || uid("prov");
+      const old = self.providers.find((p: Provider) => p.id === id);
       const next: Provider = {
         id,
         name: f.name.trim() || f.baseUrl.slice(0, 16),
         baseUrl: f.baseUrl.trim(),
         apiKey: f.apiKey.trim(),
         api: f.api,
-        models,
-        activeModel: models[0],
+        models: old ? old.models.slice() : [],
+        activeModel: old ? old.activeModel : "",
+        enabledModels: old && old.enabledModels ? old.enabledModels.slice() : undefined,
       };
       const list = self.providers.filter((p: Provider) => p.id !== id);
-      if (self.editingId) {
-        const old = self.providers.find((p: Provider) => p.id === id);
-        if (old) next.activeModel = old.activeModel && models.includes(old.activeModel) ? old.activeModel : models[0];
-      }
       list.unshift(next);
       self.providers = list;
       self.activeProviderId = id;
       self.editingId = id;
       saveProviders(list);
       saveActiveProviderId(id);
-      self.settingsTip = "已保存 Provider（" + next.models.length + " 个模型）";
-      toast("已保存 Provider");
+      self.settingsTip = "渠道已保存（模型请到“模型”页管理）";
+      toast("渠道已保存");
     },
     deleteCurrentProvider() {
       const self = this as any;
@@ -404,30 +440,79 @@ export default definePage({
       self.loadFormForProvider(self.activeProvider);
       self.settingsTip = "已删除";
     },
-    async onFetchModels() {
+    // ---------- 模型页方法 ----------
+    selectModelProvider(pid: string) {
       const self = this as any;
+      self.modelProviderId = pid;
+      self.candidates = [];
+      self.selectedMap = {};
+      self.modelTip = "";
+    },
+    clearCandidates() {
+      const self = this as any;
+      self.candidates = [];
+      self.selectedMap = {};
+    },
+    isAlreadyAdded(m: string): boolean {
+      const p = (this as any).modelProvider as Provider | null;
+      return Boolean(p && p.models.indexOf(m) >= 0);
+    },
+    toggleCandidate(m: string) {
+      const self = this as any;
+      const map = Object.assign({}, self.selectedMap);
+      map[m] = !map[m];
+      self.selectedMap = map;
+    },
+    selectAllFilteredCand(on: boolean) {
+      const self = this as any;
+      const map = Object.assign({}, self.selectedMap);
+      for (const m of self.filteredCandidates as string[]) {
+        if (!self.isAlreadyAdded(m)) map[m] = on;
+      }
+      self.selectedMap = map;
+    },
+    addSelectedCandidates() {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
+      const picked = self.selectedCandidates as string[];
+      if (!picked.length) {
+        self.modelTip = "请先勾选要添加的模型（不会自动添加全部）";
+        return;
+      }
+      for (const m of picked) {
+        if (p.models.indexOf(m) < 0) p.models.push(m);
+        if (!p.enabledModels) p.enabledModels = p.models.slice();
+        if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
+      }
+      if (!p.activeModel && p.models.length) p.activeModel = picked[0];
+      self.persistModelList(p);
+      self.modelTip = "已添加你勾选的 " + picked.length + " 个模型";
+      // 只把已添加的从候选列表移除，剩下的还能继续挑
+      self.candidates = self.candidates.filter((m: string) => picked.indexOf(m) < 0);
+      self.selectedMap = {};
+      toast("已添加 " + picked.length + " 个模型");
+    },
+    async fetchCandidates() {
+      const self = this as any;
+      const p: Provider | null = self.modelProvider;
+      if (!p) return;
       self.fetchingModels = true;
-      self.settingsTip = "正在获取模型列表…";
+      self.modelTip = "正在获取候选模型…";
       try {
-        const p: Provider = {
-          id: "tmp", name: "tmp", baseUrl: self.form.baseUrl, apiKey: self.form.apiKey, api: self.form.api, models: [], activeModel: "",
-        };
         const models = await listModels(p);
-        if (models.length) self.form.modelsText = models.join(", ");
-        self.settingsTip = "获取到 " + models.length + " 个模型";
-        toast("获取到 " + models.length + " 个模型");
+        self.candidates = models;
+        self.selectedMap = {};
+        self.candSearch = "";
+        self.modelTip = models.length
+          ? "获取到 " + models.length + " 个候选模型，请勾选后点“添加已选”（不会自动全部添加）"
+          : "网关返回 0 个模型";
       } catch (e: any) {
-        self.settingsTip = "拉取失败：" + (e?.message || String(e));
+        self.modelTip = "拉取失败：" + (e?.message || String(e));
       } finally {
         self.fetchingModels = false;
       }
     },
-    selectModelProvider(pid: string) {
-      (this as any).modelProviderId = pid;
-      (this as any).modelTip = "";
-    },
-    onModelSearchInput(v: any) { (this as any).modelSearch = typeof v === "string" ? v : (v?.target?.value ?? ""); },
-    onNewModelInput(v: any) { (this as any).newModelInput = typeof v === "string" ? v : (v?.target?.value ?? ""); },
     isModelEnabled(m: string): boolean {
       const self = this as any;
       const p: Provider | null = self.modelProvider;
@@ -437,9 +522,13 @@ export default definePage({
     },
     persistModelList(p: Provider) {
       const self = this as any;
-      // 若当前选中 provider 被停用了 activeModel，自动切到第一个启用的模型
-      if (p.enabledModels && p.enabledModels.length && p.enabledModels.indexOf(p.activeModel) < 0) {
-        p.activeModel = p.enabledModels[0];
+      if (!p.models.length) {
+        p.activeModel = "";
+        p.enabledModels = [];
+      } else {
+        if (!p.enabledModels) p.enabledModels = p.models.slice();
+        if (!p.enabledModels.length) p.enabledModels = p.models.slice(0, 1);
+        if (p.enabledModels.indexOf(p.activeModel) < 0) p.activeModel = p.enabledModels[0];
       }
       const list = self.providers.map((x: Provider) => (x.id === p.id ? p : x));
       self.providers = list;
@@ -460,25 +549,12 @@ export default definePage({
       p.enabledModels = en;
       self.persistModelList(p);
     },
-    enableAllFiltered(enable: boolean) {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      const en = (p.enabledModels || p.models.slice()).slice();
-      for (const m of self.filteredModels as string[]) {
-        const idx = en.indexOf(m);
-        if (enable && idx < 0) en.push(m);
-        else if (!enable && idx >= 0 && en.length > 1) en.splice(idx, 1);
-      }
-      p.enabledModels = en;
-      self.persistModelList(p);
-      self.modelTip = enable ? "已全部启用筛选出的模型" : "已全部停用筛选出的模型";
-    },
     useModelOnPage(m: string) {
       const self = this as any;
       const p: Provider | null = self.modelProvider;
       if (!p) return;
-      if (p.enabledModels && p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
+      if (!p.enabledModels) p.enabledModels = [];
+      if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
       p.activeModel = m;
       self.persistModelList(p);
       self.activeProviderId = p.id;
@@ -491,15 +567,16 @@ export default definePage({
       const val = String(self.newModelInput || "").trim();
       if (!p || !val) return;
       const parts = val.split(",").map((s: string) => s.trim()).filter(Boolean);
+      let added = 0;
       for (const m of parts) {
-        if (p.models.indexOf(m) < 0) p.models.unshift(m);
+        if (p.models.indexOf(m) < 0) { p.models.push(m); added++; }
         if (!p.enabledModels) p.enabledModels = [];
         if (p.enabledModels.indexOf(m) < 0) p.enabledModels.push(m);
       }
-      if (!p.activeModel) p.activeModel = parts[0];
+      if (!p.activeModel && parts.length) p.activeModel = parts[0];
       self.newModelInput = "";
       self.persistModelList(p);
-      self.modelTip = "已添加 " + parts.length + " 个模型";
+      self.modelTip = "已添加 " + added + " 个模型";
     },
     removeModelOnPage(m: string) {
       const self = this as any;
@@ -508,28 +585,6 @@ export default definePage({
       p.models = p.models.filter((x: string) => x !== m);
       p.enabledModels = (p.enabledModels || []).filter((x: string) => x !== m);
       self.persistModelList(p);
-    },
-    async fetchModelsForPage() {
-      const self = this as any;
-      const p: Provider | null = self.modelProvider;
-      if (!p) return;
-      self.fetchingModels = true;
-      self.modelTip = "正在拉取模型…";
-      try {
-        const models = await listModels(p);
-        if (models.length) {
-          p.models = models;
-          p.enabledModels = models.slice();
-          if (models.indexOf(p.activeModel) < 0) p.activeModel = models[0];
-          self.persistModelList(p);
-        }
-        self.modelTip = "拉取成功：共 " + models.length + " 个模型（默认全部启用，可单独停用）";
-        toast("获取到 " + models.length + " 个模型");
-      } catch (e: any) {
-        self.modelTip = "拉取失败：" + (e?.message || String(e));
-      } finally {
-        self.fetchingModels = false;
-      }
     },
     setModelForProvider(pid: string, model: string) {
       const self = this as any;
@@ -592,11 +647,7 @@ export default definePage({
     savePresetForm() {
       const self = this as any;
       const id = self.activePresetId || uid("preset");
-      const item: Preset = {
-        id,
-        name: self.presetFormName.trim() || "未命名预设",
-        prompt: self.presetFormPrompt,
-      };
+      const item: Preset = { id, name: self.presetFormName.trim() || "未命名预设", prompt: self.presetFormPrompt };
       const list = self.presets.filter((p: Preset) => p.id !== id);
       list.push(item);
       self.presets = list;
@@ -630,10 +681,7 @@ export default definePage({
         self.stopStreaming();
         self.sessionId = s.id;
         self.messages = s.messages.slice();
-        if (s.presetId) {
-          self.activePresetId = s.presetId;
-          saveActivePresetId(s.presetId);
-        }
+        if (s.presetId) { self.activePresetId = s.presetId; saveActivePresetId(s.presetId); }
         self.tab = "chat";
       }
     },
@@ -669,11 +717,7 @@ export default definePage({
       toast("正在打开输入法，请在键盘内用笔尖划扫");
       try {
         const res = await openIme({
-          text: self.draft || "",
-          placeholder: "用笔尖扫描或输入",
-          inputType: "text",
-          keyboardMode: "pinyin26",
-          maxLength: 2000,
+          text: self.draft || "", placeholder: "用笔尖扫描或输入", inputType: "text", keyboardMode: "pinyin26", maxLength: 2000,
         } as any);
         if (res && res.text !== undefined) self.draft = res.text;
       } catch (e: any) {
@@ -688,9 +732,7 @@ export default definePage({
           await mod.start({});
           toast("已开始语音识别，请说话…");
         }
-      } catch {
-        // 交给官方输入法麦克风兜底
-      }
+      } catch { /* ignore */ }
       await self.onScanButton();
     },
     onSubmit(v: any) {
@@ -712,7 +754,6 @@ export default definePage({
       if (self.busy) return;
       const idx = self.messages.findIndex((m: Msg) => m.id === msgId);
       if (idx < 0) return;
-      // 找到该条 assistant 消息之前最近的一条 user 消息，截断其后内容重发
       let uIdx = -1;
       for (let i = idx - 1; i >= 0; i--) {
         if (self.messages[i].role === "user") { uIdx = i; break; }
@@ -726,33 +767,28 @@ export default definePage({
       const self = this as any;
       const p: Provider | null = self.activeProvider;
       if (!p || !p.activeModel) {
-        toast("请先到“设置”添加 Provider");
-        self.tab = "settings";
+        toast("当前渠道还没有选定模型，请到“模型”页添加并设为当前");
+        self.tab = "models";
         return;
       }
       self.stopStreaming();
       const userMsg: Msg = { id: uid("u"), role: "user", text, status: "ok", at: Date.now() };
       self.messages.push(userMsg);
-
       let sid = self.sessionId;
       if (!sid) sid = uid("sess");
       self.sessionId = sid;
-
       const history = self.messages
         .filter((m: Msg) => m.status === "ok" && m.text)
         .map((m: Msg) => ({ role: m.role, text: m.text }));
-
       const preset = self.activePreset;
       const aiMsg: Msg = {
-        id: uid("a"), role: "assistant", text: "", reasoning: "",
-        model: p.activeModel, status: "ok", at: Date.now(),
+        id: uid("a"), role: "assistant", text: "", reasoning: "", model: p.activeModel, status: "ok", at: Date.now(),
       };
       self.messages.push(aiMsg);
       const map = Object.assign({}, self.expandedReason);
       map[aiMsg.id] = true;
       self.expandedReason = map;
       self.busy = true;
-
       const AC = (globalThis as any).AbortController;
       const ctrl = AC ? new AC() : { signal: undefined, abort: () => {} };
       self.abortController = ctrl;
@@ -769,10 +805,7 @@ export default definePage({
         onReasoning: (delta) => {
           self.messages = self.messages.map((m: Msg) => (m.id === aiMsg.id ? { ...m, reasoning: (m.reasoning || "") + delta } : m));
         },
-        onDone: () => {
-          self.busy = false;
-          self.persistSession(sid, text);
-        },
+        onDone: () => { self.busy = false; self.persistSession(sid, text); },
         onError: (err) => {
           self.busy = false;
           self.messages = self.messages.map((m: Msg) =>
@@ -801,143 +834,31 @@ export default definePage({
 </script>
 
 <style>
-.chatPage {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  height: 222px;
-  min-height: 0;
-}
-.chatScroll {
-  flex: 1;
-  height: 166px;
-  min-height: 0;
-  padding: 6px 12px;
-}
-.msgRowUser {
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-end;
-  margin-bottom: 6px;
-}
-.msgRowAi {
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-start;
-  margin-bottom: 6px;
-}
-.bubbleUser {
-  max-width: 78%;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background-color: #2563EB;
-}
-.bubbleAi {
-  max-width: 88%;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background-color: #27272A;
-}
-.roleTag {
-  font-size: 10px;
-  color: #93C5FD;
-  margin-bottom: 2px;
-}
-.thinkBoxInMsg {
-  background-color: #1E1B2E;
-  border-radius: 8px;
-  padding: 4px 8px;
-  margin: 2px 0 6px 0;
-}
-.thinkTitle {
-  font-size: 11px;
-  color: #A78BFA;
-}
-.thinkContent {
-  font-size: 11px;
-  color: #C4B5FD;
-  line-height: 16px;
-  margin-top: 2px;
-}
-.msgText {
-  font-size: 13px;
-  color: #F4F4F5;
-  line-height: 19px;
-}
-.msgActions {
-  display: flex;
-  flex-direction: row;
-  gap: 14px;
-  margin-top: 4px;
-}
-.actionLink {
-  font-size: 11px;
-  color: #93C5FD;
-}
-.pageScroller {
-  flex: 1;
-  height: 220px;
-  min-height: 0;
-  width: 100%;
-}
-.rowBetween {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-.secTitle {
-  font-size: 13px;
-  font-weight: 700;
-  color: #E4E4E7;
-  padding: 10px 12px 4px 12px;
-}
-.providerBox {
-  background-color: #18181B;
-  border-radius: 8px;
-  padding: 8px;
-  margin: 4px 8px;
-  width: 860px;
-}
-.itemTitle {
-  font-size: 14px;
-  font-weight: 700;
-  color: #FFFFFF;
-}
-.itemMeta {
-  font-size: 11px;
-  color: #93C5FD;
-}
-.itemSub {
-  font-size: 11px;
-  color: #A1A1AA;
-  margin-top: 3px;
-}
-.topChips {
-  padding: 0 10px 4px 10px;
-}
-.chipWrap {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.formBox {
-  display: flex;
-  flex-direction: column;
-  width: 860px;
-  background-color: #18181B;
-  border-radius: 10px;
-  padding: 10px;
-  margin: 4px 10px;
-}
-.btnRow {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 4px;
-}
+.chatPage { display: flex; flex-direction: column; flex: 1; height: 222px; min-height: 0; }
+.chatScroll { flex: 1; height: 166px; min-height: 0; padding: 6px 12px; }
+.msgRowUser { display: flex; flex-direction: row; justify-content: flex-end; margin-bottom: 6px; }
+.msgRowAi { display: flex; flex-direction: row; justify-content: flex-start; margin-bottom: 6px; }
+.bubbleUser { max-width: 78%; padding: 6px 10px; border-radius: 12px; background-color: #2563EB; }
+.bubbleAi { max-width: 88%; padding: 6px 10px; border-radius: 12px; background-color: #27272A; }
+.roleTag { font-size: 10px; color: #93C5FD; margin-bottom: 2px; }
+.thinkBoxInMsg { background-color: #1E1B2E; border-radius: 8px; padding: 4px 8px; margin: 2px 0 6px 0; }
+.thinkTitle { font-size: 11px; color: #A78BFA; }
+.thinkContent { font-size: 11px; color: #C4B5FD; line-height: 16px; margin-top: 2px; }
+.msgText { font-size: 13px; color: #F4F4F5; line-height: 19px; }
+.msgActions { display: flex; flex-direction: row; gap: 14px; margin-top: 4px; }
+.actionLink { font-size: 11px; color: #93C5FD; }
+.pageScroller { flex: 1; height: 220px; min-height: 0; width: 100%; }
+.rowBetween { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.secTitle { font-size: 13px; font-weight: 700; color: #E4E4E7; padding: 10px 12px 4px 12px; }
+.providerBox { background-color: #18181B; border-radius: 8px; padding: 8px; margin: 4px 8px; width: 860px; }
+.itemTitle { font-size: 14px; font-weight: 700; color: #FFFFFF; }
+.itemMeta { font-size: 11px; color: #93C5FD; }
+.itemSub { font-size: 11px; color: #A1A1AA; margin-top: 3px; }
+.chipWrap { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.topChips { padding: 0 10px 4px 10px; }
+.formBox { display: flex; flex-direction: column; width: 860px; background-color: #18181B; border-radius: 10px; padding: 10px; margin: 4px 10px; }
+.btnRow { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.candRow { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 7px 6px; border-bottom-width: 1px; border-bottom-color: #27272A; }
+.candCheck { font-size: 15px; color: #93C5FD; width: 24px; }
+.candText { font-size: 13px; color: #F4F4F5; flex: 1; }
 </style>
