@@ -169,7 +169,7 @@
 </template>
 
 <script lang="ts">
-import { MdLinearProgress, MdPromptBar, MdButton, MdTextField } from "@openfalcon/ui";
+import { MdButton, MdLinearProgress, MdPromptBar, MdTextField } from "@openfalcon/ui";
 import MarkdownView from "../components/MarkdownView.vue";
 import PlotCard from "../components/PlotCard.vue";
 import { appState } from "../lib/state";
