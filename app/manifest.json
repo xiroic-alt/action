@@ -1,0 +1,13 @@
+{
+  "appName": "PenChat OF",
+  "appid": "org.openpen.penchat",
+  "version": "0.1.0",
+  "icon": "",
+  "openfalcon": {
+    "minApiLevel": 2,
+    "designHeight": 240,
+    "openSource": true,
+    "entry": "of_app/app.js",
+    "permissions": ["dev.inspector"]
+  }
+}

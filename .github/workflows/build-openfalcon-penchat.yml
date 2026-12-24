@@ -1,0 +1,62 @@
+name: Build OpenFalcon PenChat AMR
+
+# 在 GitHub Actions 上完成全部依赖安装、原生/字节码打包与 .amr 构建。
+on:
+  workflow_dispatch:
+  push:
+    branches: [openfalcon-penchat]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.2
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Clone OpenFalcon-SDK monorepo
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/POSC-PMC/OpenFalcon-SDK /tmp/ofsdk
+          # 将本仓库 app/ 放进 SDK workspace，使 workspace:* 依赖直接解析
+          rm -rf /tmp/ofsdk/templates/penchat-of
+          cp -a app /tmp/ofsdk/templates/penchat-of
+
+      - name: Install and build OpenFalcon SDK packages
+        working-directory: /tmp/ofsdk
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          pnpm --filter "@openfalcon/*" -r build
+
+      - name: Build PenChat OpenFalcon app
+        working-directory: /tmp/ofsdk
+        run: |
+          set -euo pipefail
+          pnpm --filter penchat-of build
+
+      - name: Verify AMR
+        working-directory: /tmp/ofsdk
+        run: |
+          set -euo pipefail
+          node packages/cli/bin/falcon.js verify templates/penchat-of/dist/org.openpen.penchat.amr
+
+      - name: Upload AMR
+        uses: actions/upload-artifact@v4
+        with:
+          name: penchat-openfalcon-amr
+          path: /tmp/ofsdk/templates/penchat-of/dist/org.openpen.penchat.amr
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,21 @@
+{
+  "name": "penchat-of",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@openfalcon/sdk": "workspace:*",
+    "@openfalcon/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@openfalcon/cli": "workspace:*",
+    "@openfalcon/types": "workspace:*",
+    "@openfalcon/vite-plugin": "workspace:*",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
