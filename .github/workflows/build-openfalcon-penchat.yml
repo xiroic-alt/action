@@ -27,8 +27,8 @@ jobs:
       - name: Install aarch64 cross compiler and build native scan bridge
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu
+          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=20 -o Acquire::Retries=1 update -qq || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=20 -o Acquire::Retries=1 install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu
           aarch64-linux-gnu-gcc -O2 -fPIC -shared -I native native/scan_bridge.c -o /tmp/libjsapi_penchatscan.so
           aarch64-linux-gnu-readelf -d /tmp/libjsapi_penchatscan.so | grep NEEDED || true
           aarch64-linux-gnu-readelf -V /tmp/libjsapi_penchatscan.so | grep GLIBC_ || true
