@@ -11,11 +11,10 @@ function rootUrl(p: Provider): string {
   return root;
 }
 
-// 历史 assistant 消息统一用 input_text（部分网关对 output_text 返回 400 InputItemWire）
 export function buildRequest(
   p: Provider,
   history: { role: string; text: string }[],
-  opts: { effort?: string }
+  opts: { effort?: string; systemPrompt?: string; webSearch?: boolean }
 ): { url: string; body: Record<string, unknown>; headers: Record<string, string> } {
   const base = rootUrl(p);
   const headers: Record<string, string> = {
@@ -24,21 +23,25 @@ export function buildRequest(
     Authorization: "Bearer " + p.apiKey,
   };
   if (p.api === "responses") {
-    const input = history.map((m) => ({
-      role: m.role,
-      content: [{ type: "input_text", text: m.text }],
-    }));
+    const input: any[] = [];
+    if (opts.systemPrompt) input.push({ role: "system", content: [{ type: "input_text", text: opts.systemPrompt }] });
+    for (const m of history) input.push({ role: m.role, content: [{ type: "input_text", text: m.text }] });
     const body: Record<string, unknown> = { model: p.activeModel, stream: true, store: false, input };
     if (opts.effort) body.reasoning = { effort: opts.effort, summary: "auto" };
+    else body.reasoning = { summary: "auto" };
+    if (opts.webSearch) body.tools = [{ type: "web_search" }];
     return { url: base + "/responses", body, headers };
   }
-  const messages = history.map((m) => ({ role: m.role, content: m.text }));
+  const messages: any[] = [];
+  if (opts.systemPrompt) messages.push({ role: "system", content: opts.systemPrompt });
+  for (const m of history) messages.push({ role: m.role, content: m.text });
   const body: Record<string, unknown> = {
     model: p.activeModel, stream: true,
     stream_options: { include_usage: true },
     messages,
   };
   if (opts.effort) body.reasoning_effort = opts.effort;
+  if (opts.webSearch) body.web_search_options = {};
   return { url: base + "/chat/completions", body, headers };
 }
 
@@ -52,7 +55,7 @@ export interface StreamCallbacks {
 export function streamChat(
   p: Provider,
   history: { role: string; text: string }[],
-  opts: { effort?: string; signal?: any },
+  opts: { effort?: string; systemPrompt?: string; webSearch?: boolean; signal?: any },
   cb: StreamCallbacks
 ): void {
   const req = buildRequest(p, history, opts);
@@ -123,9 +126,13 @@ export async function listModels(p: Provider): Promise<string[]> {
   const base = rootUrl(p);
   const res = await httpGet<any>(base + "/models", {
     headers: { Authorization: "Bearer " + p.apiKey },
+    responseType: "json",
     timeout: 20000,
-  });
-  const raw: any = res.data;
+  } as any);
+  let raw: any = res.data;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { raw = null; }
+  }
   const data: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
   return data.map((m: any) => String(m.id || m.name || "")).filter(Boolean);
 }
