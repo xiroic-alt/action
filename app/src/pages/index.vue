@@ -70,12 +70,12 @@
 <script lang="ts">
 import { onScanResult, setClipboardText, pickFile, openIme } from "@openfalcon/sdk";
 import { MdButton, MdTextField } from "@openfalcon/ui";
-import ChatView from "./pages/ChatView.vue";
-import ModelsView from "./pages/ModelsView.vue";
-import SettingsView from "./pages/SettingsView.vue";
-import SubPages from "./pages/SubPages.vue";
-import ScanView from "./pages/ScanView.vue";
-import OnboardingView from "./pages/OnboardingView.vue";
+import ChatView from "./ChatView.vue";
+import ModelsView from "./ModelsView.vue";
+import SettingsView from "./SettingsView.vue";
+import SubPages from "./SubPages.vue";
+import ScanView from "./ScanView.vue";
+import OnboardingView from "./OnboardingView.vue";
 
 import type { Provider, ModelConfig, Preset, Settings, ChatSession, Msg } from "./lib/types";
 import { getDb, loadSettings, saveSettings, loadProviders, saveProviderFull, loadPresets, loadSession, saveSession, deleteSessionRow, listSessions, loadMessages, saveMsg, deleteMessagesFrom } from "./lib/db";
