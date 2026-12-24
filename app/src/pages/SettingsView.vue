@@ -1,3 +1,4 @@
+import { MdButton, MdChip } from "@openfalcon/ui";
 <template>
   <div class="pageRoot">
     <div class="pageHeader">
@@ -95,7 +96,7 @@
 </template>
 
 <script lang="ts">
-import { MdButton, MdChip, toast, openIme, pickFile, setKeepScreenOn } from "@openfalcon/sdk";
+import { toast, openIme, pickFile, setKeepScreenOn } from "@openfalcon/sdk";
 import { httpGet, getGripHand, setGripHand, getRuntimeInfo } from "@openfalcon/sdk";
 import type { Settings, ChatSession, Provider } from "../lib/types";
 import { loadPresets, savePreset, getDb, saveSession, loadMessages } from "../lib/db";
