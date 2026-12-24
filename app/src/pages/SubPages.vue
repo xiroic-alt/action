@@ -180,7 +180,7 @@
 
 <script lang="ts">
 import { toast, pickFile, openIme, httpGet } from "@openfalcon/sdk";
-import { MdButton, MdChip, MdTextField, MdSwitch, MdLinearProgress } from "@openfalcon/ui";
+import { MdButton, MdChip, MdLinearProgress, MdSwitch, MdTextField } from "@openfalcon/ui";
 import PlotCard from "../components/PlotCard.vue";
 import { loadPresets, savePreset, deletePreset, getDb, loadMessages, saveSession, deleteSessionRow, addMemory, removeMemory, loadMemories } from "../lib/db";
 import { uid, estimateTokens, generateImage } from "../lib/service";
