@@ -1,3 +1,4 @@
+import { MdBlock } from "@openfalcon/ui";
 // 面向 Strip-CSS 的轻量 Markdown 解析器：输出可渲染的块数组
 export interface MdBlock {
   kind: "h1" | "h2" | "h3" | "p" | "code" | "quote" | "ul" | "table" | "hr" | "math";
