@@ -26,6 +26,9 @@ import { MdButton } from "@openfalcon/ui";
 export default {
   name: "OnboardingView",
   components: { MdButton },
+  computed: {
+    page(): any { return (this.pages as any[])[this.idx] || (this.pages as any[])[0]; },
+  },
   data() {
     return {
       idx: 0, slideX: 0, animTimer: null as any,
