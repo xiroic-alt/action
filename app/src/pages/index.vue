@@ -45,73 +45,66 @@
     </div>
 
     <!-- 设置视图 -->
-    <MdScroller v-else-if="tab === 'settings'" direction="vertical" class="pageScroller">
-      <div class="tipBar">
-        <text class="tipText">Provider（{{ providers.length }}）· 点卡片切换，滑动查看下方编辑表单</text>
+    <scroller v-else-if="tab === 'settings'" scrollDirection="vertical" class="pageScroller">
+      <text class="secTitle">已保存 Provider（点名称切换）</text>
+      <div v-for="p in providers" :key="p.id" :style="p.id === activeProviderId ? 'background-color: #1E293B; border-radius: 8px; padding: 8px; margin: 4px 8px;' : 'background-color: #18181B; border-radius: 8px; padding: 8px; margin: 4px 8px;'" @click="selectProvider(p.id)">
+        <div class="rowBetween">
+          <text class="itemTitle">{{ p.name }} {{ p.id === activeProviderId ? '✓' : '' }}</text>
+          <text class="itemMeta">{{ p.api === 'responses' ? 'Responses' : 'Chat' }}</text>
+        </div>
+        <text class="itemSub">{{ p.baseUrl }}</text>
+        <text class="itemSub">模型（点标签切换）：当前 {{ p.id === activeProviderId ? p.activeModel : '-' }}</text>
+        <div class="chipWrap">
+          <MdChip v-for="m in p.models.slice(0, 8)" :key="m" :label="m.split('/').pop().slice(0, 14)" :selected="p.activeModel === m" @click="setModelForProvider(p.id, m)" />
+        </div>
       </div>
 
-      <MdCard v-for="p in providers" :key="p.id" :variant="p.id === activeProviderId ? 'elevated' : 'outlined'" width="100%" height="auto" @click="selectProvider(p.id)">
-        <div class="cardHead">
-          <div class="titleRowBetween">
-            <text class="cardTitle">{{ p.name }}</text>
-            <MdChip :label="p.api === 'responses' ? 'Responses' : 'Chat'" tone="primary" />
-          </div>
-          <text class="cardSub">{{ p.baseUrl }} · 模型 {{ p.models.length }} 个</text>
-          <text class="cardSub3">当前模型：{{ p.id === activeProviderId ? p.activeModel : '（点击选用）' }}</text>
+      <text class="secTitle">{{ editingId ? '编辑 Provider' : '新增 Provider' }}</text>
+      <div class="formBox">
+        <MdTextField :value="form.name" placeholder="名称（如 DeepSeek）" label="名称" @input="onNameInput" />
+        <MdTextField :value="form.baseUrl" placeholder="https://api.example.com/v1" label="Base URL" @input="onUrlInput" />
+        <MdTextField :value="form.apiKey" placeholder="sk-..." label="API Key" inputType="password" @input="onKeyInput" />
+        <div class="btnRow">
+          <MdChip label="Chat" :selected="form.api === 'chat'" @click="form.api = 'chat'" />
+          <MdChip label="Responses" :selected="form.api === 'responses'" @click="form.api = 'responses'" />
+          <MdChip label="+ 新建" @click="resetForm" />
         </div>
-      </MdCard>
+        <MdTextField :value="form.modelsText" placeholder="模型 ID，逗号分隔" label="模型列表" @input="onModelsInput" />
+        <div class="btnRow">
+          <MdButton label="拉取模型" variant="tonal" :disabled="fetchingModels" @click="onFetchModels" />
+          <MdButton label="保存" variant="filled" icon="md:check" @click="saveForm" />
+          <MdButton v-if="editingId" label="删除" variant="outlined" @click="deleteCurrentProvider" />
+        </div>
+        <text v-if="settingsTip" class="itemSub">{{ settingsTip }}</text>
+      </div>
 
-      <MdCard variant="outlined" width="100%" height="auto">
-        <div class="cardHead">
-          <text class="cardTitle">{{ editingId ? "编辑 Provider" : "添加 Provider" }}</text>
-          <text class="cardSub">支持 Responses 与 Chat Completions</text>
-          <MdTextField :value="form.name" placeholder="名称（如 DeepSeek）" label="名称" @input="onNameInput" />
-          <MdTextField :value="form.baseUrl" placeholder="https://api.example.com/v1" label="Base URL" @input="onUrlInput" />
-          <MdTextField :value="form.apiKey" placeholder="sk-..." label="API Key" inputType="password" @input="onKeyInput" />
-          <div class="btnRow">
-            <MdChip label="Chat" :selected="form.api === 'chat'" @click="form.api = 'chat'" />
-            <MdChip label="Responses" :selected="form.api === 'responses'" @click="form.api = 'responses'" />
-          </div>
-          <MdTextField :value="form.modelsText" placeholder="模型ID，逗号分隔（如 qwen/qwen4-35b-a3b）" label="模型列表" @input="onModelsInput" />
-          <div class="btnRow">
-            <MdButton label="拉取模型" variant="tonal" :disabled="fetchingModels" @click="onFetchModels" />
-            <MdButton label="保存" variant="filled" icon="md:check" @click="saveForm" />
-            <MdButton v-if="editingId" label="删除" variant="outlined" @click="deleteCurrentProvider" />
-          </div>
-          <text v-if="settingsTip" class="cardSub">{{ settingsTip }}</text>
+      <text class="secTitle">推理强度</text>
+      <div class="formBox">
+        <div class="btnRow">
+          <MdChip label="默认" :selected="effort === ''" @click="setEffort('')" />
+          <MdChip label="低" :selected="effort === 'low'" @click="setEffort('low')" />
+          <MdChip label="中" :selected="effort === 'medium'" @click="setEffort('medium')" />
+          <MdChip label="高" :selected="effort === 'high'" @click="setEffort('high')" />
         </div>
-      </MdCard>
+      </div>
 
-      <MdCard variant="tonal" width="100%" height="auto">
-        <div class="cardHead">
-          <text class="cardTitle">推理与扫描</text>
-          <div class="btnRow">
-            <MdChip label="默认强度" :selected="effort === ''" @click="setEffort('')" />
-            <MdChip label="低" :selected="effort === 'low'" @click="setEffort('low')" />
-            <MdChip label="中" :selected="effort === 'medium'" @click="setEffort('medium')" />
-            <MdChip label="高" :selected="effort === 'high'" @click="setEffort('high')" />
-          </div>
-          <text class="cardSub">扫描监听：笔尖靠近纸面按压即返回 OCR 文本；若系统返回原图路径会自动附上图片。</text>
-          <MdButton label="清空当前会话" variant="outlined" @click="clearSession" />
-        </div>
-      </MdCard>
-    </MdScroller>
+      <text class="secTitle">其他</text>
+      <div class="formBox">
+        <MdButton label="清空当前会话" variant="outlined" @click="clearSession" />
+      </div>
+    </scroller>
 
     <!-- 历史会话视图 -->
-    <MdScroller v-else direction="vertical" class="pageScroller">
-      <div class="btnRow topBarBtns">
+    <scroller v-else scrollDirection="vertical" class="pageScroller">
+      <div class="formBox">
         <MdButton label="新聊天" icon="md:add" variant="filled" @click="newChat" />
       </div>
-      <MdCard v-for="s in sessions" :key="s.id" :variant="s.id === sessionId ? 'elevated' : 'outlined'" width="100%" height="auto" @click="openSession(s.id)">
-        <div class="cardHead">
-          <div class="titleRowBetween">
-            <text class="cardTitle">{{ s.title }}</text>
-            <MdChip :label="s.messages.length + ' 条'" />
-          </div>
-        </div>
-      </MdCard>
-      <MdEmptyState v-if="!sessions.length" title="暂无历史会话" subtitle="发送第一条问题后自动保存" />
-    </MdScroller>
+      <div v-for="s in sessions" :key="s.id" class="formBox" @click="openSession(s.id)">
+        <text class="itemTitle">{{ s.title }}</text>
+        <text class="itemSub">{{ s.messages.length }} 条消息</text>
+      </div>
+      <text v-if="!sessions.length" class="secTitle">暂无历史会话</text>
+    </scroller>
   </MdScaffold>
 </template>
 
@@ -286,6 +279,20 @@ export default definePage({
       } finally {
         self.fetchingModels = false;
       }
+    },
+    setModelForProvider(pid: string, model: string) {
+      const self = this as any;
+      const p = self.providers.find((x: Provider) => x.id === pid);
+      if (!p) return;
+      p.activeModel = model;
+      self.activeProviderId = pid;
+      self.providers = self.providers.slice();
+      saveProviders(self.providers);
+      saveActiveProviderId(pid);
+      toast("已切换到 " + model);
+    },
+    resetForm() {
+      (this as any).loadFormForProvider(null);
     },
     setEffort(v: string) {
       const self = this as any;
@@ -485,16 +492,18 @@ export default definePage({
 <style>
 .pageScroller {
   flex: 1;
-  height: 222px;
+  height: 220px;
   min-height: 0;
+  width: 100%;
 }
 .chatPage {
   display: flex;
   flex-direction: column;
   flex: 1;
   flex: 1;
-  height: 222px;
+  height: 220px;
   min-height: 0;
+  width: 100%;
 }
 .chatScroll {
   flex: 1;
@@ -564,6 +573,48 @@ export default definePage({
 }
 .inputGrow {
   flex: 1;
+}
+.rowBetween {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.secTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: #E4E4E7;
+  padding: 10px 12px 4px 12px;
+}
+.itemTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+.itemMeta {
+  font-size: 11px;
+  color: #93C5FD;
+}
+.itemSub {
+  font-size: 11px;
+  color: #A1A1AA;
+  margin-top: 3px;
+}
+.chipWrap {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.formBox {
+  display: flex;
+  flex-direction: column;
+  width: 860px;
+  background-color: #18181B;
+  border-radius: 10px;
+  padding: 10px;
+  margin: 4px 10px;
 }
 .cardHead {
   display: flex;
