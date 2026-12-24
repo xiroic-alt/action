@@ -45,15 +45,12 @@
     </div>
 
     <!-- 设置视图 -->
-    <MdScroller v-else-if="tab === 'settings'" direction="vertical" class="pageScroller" style="height: 196spx; flex: 1">
-      <MdCard variant="tonal" width="100%">
-        <div class="cardHead">
-          <text class="cardTitle">Provider 列表</text>
-          <text class="cardSub">{{ providers.length }} 个已保存 · 点选切换当前 Provider</text>
-        </div>
-      </MdCard>
+    <MdScroller v-else-if="tab === 'settings'" direction="vertical" class="pageScroller">
+      <div class="tipBar">
+        <text class="tipText">Provider（{{ providers.length }}）· 点卡片切换，滑动查看下方编辑表单</text>
+      </div>
 
-      <MdCard v-for="p in providers" :key="p.id" :variant="p.id === activeProviderId ? 'elevated' : 'outlined'" width="100%" @click="selectProvider(p.id)">
+      <MdCard v-for="p in providers" :key="p.id" :variant="p.id === activeProviderId ? 'elevated' : 'outlined'" width="100%" height="auto" @click="selectProvider(p.id)">
         <div class="cardHead">
           <div class="titleRowBetween">
             <text class="cardTitle">{{ p.name }}</text>
@@ -64,7 +61,7 @@
         </div>
       </MdCard>
 
-      <MdCard variant="outlined" width="100%">
+      <MdCard variant="outlined" width="100%" height="auto">
         <div class="cardHead">
           <text class="cardTitle">{{ editingId ? "编辑 Provider" : "添加 Provider" }}</text>
           <text class="cardSub">支持 Responses 与 Chat Completions</text>
@@ -85,7 +82,7 @@
         </div>
       </MdCard>
 
-      <MdCard variant="tonal" width="100%">
+      <MdCard variant="tonal" width="100%" height="auto">
         <div class="cardHead">
           <text class="cardTitle">推理与扫描</text>
           <div class="btnRow">
@@ -101,11 +98,11 @@
     </MdScroller>
 
     <!-- 历史会话视图 -->
-    <MdScroller v-else direction="vertical" class="pageScroller" style="height: 196spx; flex: 1">
+    <MdScroller v-else direction="vertical" class="pageScroller">
       <div class="btnRow topBarBtns">
         <MdButton label="新聊天" icon="md:add" variant="filled" @click="newChat" />
       </div>
-      <MdCard v-for="s in sessions" :key="s.id" :variant="s.id === sessionId ? 'elevated' : 'outlined'" width="100%" @click="openSession(s.id)">
+      <MdCard v-for="s in sessions" :key="s.id" :variant="s.id === sessionId ? 'elevated' : 'outlined'" width="100%" height="auto" @click="openSession(s.id)">
         <div class="cardHead">
           <div class="titleRowBetween">
             <text class="cardTitle">{{ s.title }}</text>
@@ -488,19 +485,20 @@ export default definePage({
 <style>
 .pageScroller {
   flex: 1;
-  height: 196spx;
+  height: 222px;
   min-height: 0;
 }
 .chatPage {
   display: flex;
   flex-direction: column;
   flex: 1;
-  height: 192spx;
+  flex: 1;
+  height: 222px;
   min-height: 0;
 }
 .chatScroll {
   flex: 1;
-  height: 144spx;
+  height: 166px;
   min-height: 0;
   padding: 6spx 12spx;
 }
@@ -562,7 +560,7 @@ export default definePage({
   display: flex;
   flex-direction: row;
   padding: 4spx 10spx;
-  height: 48spx;
+  height: 50px;
 }
 .inputGrow {
   flex: 1;
@@ -570,9 +568,9 @@ export default definePage({
 .cardHead {
   display: flex;
   flex-direction: column;
-  gap: 6spx;
+  gap: 4px;
   width: 100%;
-  padding: 6spx;
+  padding: 4px;
 }
 .titleRowBetween {
   display: flex;
@@ -581,12 +579,12 @@ export default definePage({
   justify-content: space-between;
 }
 .cardTitle {
-  font-size: 16spx;
+  font-size: 14px;
   font-weight: 700;
   color: #FFFFFF;
 }
 .cardSub {
-  font-size: 12spx;
+  font-size: 11px;
   color: #A1A1AA;
 }
 .cardSub3 {
@@ -600,6 +598,13 @@ export default definePage({
   gap: 8spx;
   flex-wrap: wrap;
   margin-top: 4spx;
+}
+.tipBar {
+  padding: 4px 8px;
+}
+.tipText {
+  font-size: 12px;
+  color: #A1A1AA;
 }
 .topBarBtns {
   padding: 6spx 8spx;
