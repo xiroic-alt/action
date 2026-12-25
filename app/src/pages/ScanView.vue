@@ -133,6 +133,7 @@ export default {
       previewSrc: "", imagePath: "", generation: 1, zoomed: false,
       timer: null as any, previewTimer: null as any,
       useOcrMode: false, ocrText: "", multiline: false, offScan: null as null | (() => void),
+      mountTime: Date.now(),
       scanGen: 1, outputDir: "/tmp/penchat-of-scan",
     };
   },
@@ -204,10 +205,22 @@ export default {
       } catch (e) { return; }
       self.generation = res.generation || self.generation;
       self.scanGen = self.generation;
-      if (res.status === "ready") { self.ready = true; self.statusLabel = "就绪"; self.statusText = "模型已就绪：现在按住笔头扫描键在纸面划动即可"; }
+      if (res.status === "ready") {
+        if (!self.imagePath) {
+          self.ready = true;
+          if (self.statusLabel !== "正在扫描…" && self.statusLabel !== "拼接中…") {
+            self.statusLabel = "就绪";
+            self.statusText = "模型已就绪：现在按住笔头扫描键在纸面划动即可";
+          }
+        }
+      }
       for (const s of (res.events || [])) {
         let ev: any;
-        try { if (!s || typeof s !== "string" || s.length < 3) continue; ev = JSON.parse(s); } catch { continue; }
+        try {
+          if (!s) continue;
+          ev = typeof s === "string" ? JSON.parse(s) : s;
+        } catch { continue; }
+        if (!ev || typeof ev !== "object") continue;
         if (ev.type === "started") {
           self.statusLabel = "正在扫描…";
           self.statusText = "正在采集纸面画面，请保持匀速划动…";
@@ -236,8 +249,34 @@ export default {
           self.statusLabel = "已释放";
         }
       }
+      self.checkOutputDir();
     },
     pullPreviewStop() { if (this.previewTimer) { clearInterval(this.previewTimer); this.previewTimer = null; } },
+    checkOutputDir() {
+      const self = this as any;
+      if (self.imagePath) return;
+      try {
+        const req = (globalThis as any).require;
+        if (!req) return;
+        const fs = req("fs");
+        const files: string[] = fs.readdirSync(self.outputDir) || [];
+        let best = "", bestT = 0;
+        for (const f of files) {
+          if (!/^scan_\d+_\d+_\d+\.png$/.test(f)) continue;
+          const full = self.outputDir + "/" + f;
+          let st: any = null;
+          try { st = fs.statSync(full); } catch { continue; }
+          const t = Number(st && (st.mtimeMs || st.mtime)) || 0;
+          if (t > bestT) { bestT = t; best = full; }
+        }
+        if (best && bestT >= (self.mountTime || 0) - 2000) {
+          self.imagePath = best;
+          self.statusLabel = "待审查";
+          self.statusText = "扫描完成！已生成拼图（可点击使用加入聊天）";
+          self.pullPreviewStop();
+        }
+      } catch { /* ignore */ }
+    },
     disarm() {
       if (this.mod) try { this.mod.command("disarm", ""); } catch { /* ignore */ }
       this.ready = false; this.statusLabel = "已取消"; this.statusText = "已释放笔头。重新扫描请点“准备就绪”。";
