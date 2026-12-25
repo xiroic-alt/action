@@ -403,24 +403,43 @@ static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValue
 
 static JSValue js_poll(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val; (void)argc; (void)argv;
-    pump_socket();
-    // 组装返回：{status, events: [...json字符串...], hasPreview: bool}
+    pthread_mutex_lock(&g_lock);
+    char statusCopy[512];
+    strncpy(statusCopy, g_status, sizeof(statusCopy) - 1);
+    statusCopy[sizeof(statusCopy) - 1] = 0;
     char *ev_list[128]; int cnt = 0;
-    char *s;
-    while ((s = eq_pop(&g_events)) != NULL && cnt < 128) { ev_list[cnt++] = s; }
-    size_t total = 64;
-    for (int i = 0; i < cnt; i++) total += strlen(ev_list[i]) + 3;
-    char *buf = (char *)malloc(total);
-    if (!buf) { for (int i = 0; i < cnt; i++) free(ev_list[i]); return JS_NULL; }
+    while (g_events.count > 0 && cnt < 128) {
+        char *s = eq_pop(&g_events);
+        if (s && s[0] == '{') ev_list[cnt++] = s;
+        else if (s) free(s);
+    }
+    uint64_t genCopy = g_gen;
+    pthread_mutex_unlock(&g_lock);
+
+    size_t cap = 65536 + 4096;
+    char *out = (char *)calloc(1, cap);
+    if (!out) { for (int i = 0; i < cnt; i++) free(ev_list[i]); return JS_NULL; }
     size_t pos = 0;
-    pos += snprintf(buf + pos, total - pos, "{\"status\":\"%s\",\"events\":[", g_status);
+    pos += (size_t)snprintf(out + pos, cap - pos, "{\"status\":\"");
+    for (const char *p = statusCopy; *p && pos < 2000; p++) {
+        if (*p == '"' || *p == '\\') { out[pos++] = '\\'; }
+        out[pos++] = *p;
+    }
+    pos += (size_t)snprintf(out + pos, cap - pos, "\",\"events\":[");
+    int emitted = 0;
     for (int i = 0; i < cnt; i++) {
-        pos += snprintf(buf + pos, total - pos, "%s%s", i ? "," : "", ev_list[i]);
+        size_t len = strlen(ev_list[i]);
+        if (len > 2 && len < 32000 && ev_list[i][0] == '{' && ev_list[i][len-1] == '}' && pos + len + 32 < cap) {
+            if (emitted > 0) out[pos++] = ',';
+            memcpy(out + pos, ev_list[i], len);
+            pos += len;
+            emitted++;
+        }
         free(ev_list[i]);
     }
-    pos += snprintf(buf + pos, total - pos, "],\"generation\":%llu}", (unsigned long long)g_gen);
-    JSValue r = JS_NewString(ctx, buf);
-    free(buf);
+    pos += (size_t)snprintf(out + pos, cap - pos, "],\"generation\":%llu}", (unsigned long long)genCopy);
+    JSValue r = JS_NewString(ctx, out);
+    free(out);
     return r;
 }
 
