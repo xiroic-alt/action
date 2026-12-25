@@ -375,29 +375,29 @@ export default {
 .backBtn { width: 32px; height: 32px; border-radius: 16px; background-color: #1c1c1e; align-items: center; justify-content: center; margin-right: 8px; }
 .backTxt { font-size: 22px; color: #ffffff; margin-top: -2px; }
 .pageTitle { font-size: 16px; font-weight: 700; color: #ffffff; flex: 1; }
-.subClose { font-size: 12px; color: #60a5fa; padding: 4px 8px; }
+.subClose { font-size: 13px; color: #60a5fa; padding: 4px 8px; }
 .listArea { flex: 1; height: 222px; padding: 4px 10px; }
 .groupBox { background-color: #171717; border-radius: 12px; margin-bottom: 8px; border-width: 1px; border-color: #262626; }
 .groupHead { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 10px; background-color: #1f1f24; border-top-left-radius: 12px; border-top-right-radius: 12px; }
 .groupTitle { font-size: 14px; font-weight: 700; color: #93c5fd; }
-.groupArrow { font-size: 13px; color: #a3a3a3; }
+.groupArrow { font-size: 13px; color: #d4d4d8; }
 .groupBody { padding: 2px 8px; }
 .settingRow { flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 2px; border-bottom-width: 1px; border-bottom-color: #242428; }
 .rowTextBox { flex: 1; padding-right: 8px; }
 .rowTitle { font-size: 13px; font-weight: 700; color: #f4f4f5; }
-.rowDesc { font-size: 10px; color: #a1a1aa; margin-top: 1px; }
-.rowValue { font-size: 12px; color: #d4d4d8; }
+.rowDesc { font-size: 13px; color: #e4e4e7; margin-top: 1px; }
+.rowValue { font-size: 13px; color: #d4d4d8; }
 .linkColor { color: #60a5fa; }
 .cardBox { background-color: #171717; border-radius: 12px; padding: 10px; margin-bottom: 8px; }
 .rowBetween { flex-direction: row; justify-content: space-between; align-items: center; }
-.tipText { font-size: 11px; color: #a3a3a3; margin-top: 6px; line-height: 16px; }
+.tipText { font-size: 13px; color: #d4d4d8; margin-top: 6px; line-height: 16px; }
 .chipRow { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
 .btnRow { flex-direction: row; align-items: center; margin-top: 10px; gap: 8px; }
 .bigVal { margin-top: 8px; }
 .balItem { background-color: #202024; border-radius: 8px; padding: 6px; margin-top: 6px; }
 .provName { font-size: 13px; font-weight: 700; color: #ffffff; }
-.provSub { font-size: 11px; color: #a1a1aa; margin-top: 4px; }
-.balText { font-size: 12px; color: #6ee7b7; margin-top: 3px; }
-.errTxt { font-size: 11px; color: #fca5a5; margin-top: 3px; }
+.provSub { font-size: 13px; color: #e4e4e7; margin-top: 4px; }
+.balText { font-size: 13px; color: #6ee7b7; margin-top: 3px; }
+.errTxt { font-size: 13px; color: #fca5a5; margin-top: 3px; }
 .bigTitle { font-size: 20px; font-weight: 700; color: #ffffff; }
 </style>
