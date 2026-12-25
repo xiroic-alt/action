@@ -64,14 +64,14 @@ export default {
 <style>
 .obRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #000000; align-items: center; }
 .obTop { flex-direction: row; justify-content: space-between; width: 920px; height: 30px; align-items: center; margin-top: 8px; }
-.obStep { font-size: 12px; color: #93c5fd; }
-.obSkip { font-size: 12px; color: #a3a3a3; padding: 4px 8px; }
+.obStep { font-size: 13px; color: #93c5fd; }
+.obSkip { font-size: 13px; color: #d4d4d8; padding: 4px 8px; }
 .obCard { width: 860px; height: 172px; background-color: #141418; border-radius: 18px; padding: 12px 16px; border-width: 1px; border-color: #2a2d3a; }
 .obTitle { font-size: 20px; font-weight: 700; color: #ffffff; }
-.obDesc { font-size: 12px; color: #c4c4cc; margin-top: 4px; }
+.obDesc { font-size: 13px; color: #c4c4cc; margin-top: 4px; }
 .obDemo { margin-top: 8px; }
 .obBubbleA { background-color: #3464ef; border-radius: 12px; padding: 5px 10px; align-self: flex-end; margin-bottom: 5px; max-width: 65%; }
 .obBubbleB { background-color: #24242b; border-radius: 12px; padding: 5px 10px; max-width: 70%; }
-.obBubbleText { font-size: 12px; color: #ffffff; }
+.obBubbleText { font-size: 13px; color: #ffffff; }
 .obBtns { flex-direction: row; justify-content: center; margin-top: 8px; gap: 10px; }
 </style>
