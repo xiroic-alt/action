@@ -9,8 +9,9 @@
     <!-- 扫描预览/结果显示区 -->
     <div class="body">
       <div v-if="!imagePath" class="previewBox">
-        <image v-if="previewSrc" :src="previewSrc" style="width: 440px; height: 112px;" resize="contain" />
-        <div v-else class="hintBox">
+        <canvas ref="previewCanvas" :width="previewW || 640" :height="previewH || 160" class="previewCanvas" v-show="previewW > 0" />
+        <image v-if="!previewW && previewSrc" :src="previewSrc" style="width: 440px; height: 112px;" resize="contain" />
+        <div v-if="!previewW && !previewSrc" class="hintBox">
           <text class="hintTitle">{{ statusText }}</text>
           <text class="hintSub">提示：右上角显示“就绪”后，用笔尖抵住纸面触发笔头键并匀速划动，抬起笔头自动拼接成图</text>
         </div>
@@ -27,6 +28,7 @@
         </div>
         <div v-else class="btnRow">
           <MdButton label="使用图片加入聊天" variant="filled" @click="useImage" />
+          <MdButton label="保存到相册" variant="tonal" @click="saveToAlbum" />
           <MdButton label="提取图中文字(OCR)" variant="tonal" @click="ocrExtract" />
           <MdButton label="重新扫描" variant="outlined" @click="discardImage" />
           <MdButton label="取消返回" variant="text" @click="stopAndBack" />
@@ -130,7 +132,7 @@ export default {
   data() {
     return {
       mod: null as any, ready: false, statusLabel: "未连接", statusText: "正在初始化扫描引擎…",
-      previewSrc: "", imagePath: "", generation: 1, zoomed: false,
+      previewSrc: "", previewW: 0, previewH: 0, imagePath: "", generation: 1, zoomed: false,
       timer: null as any, previewTimer: null as any,
       useOcrMode: false, ocrText: "", multiline: false, offScan: null as null | (() => void),
       mountTime: Date.now(),
@@ -188,10 +190,26 @@ export default {
         const raw = self.mod.preview();
         if (!raw) return;
         const j = typeof raw === "string" ? JSON.parse(raw) : raw;
-        if (j && j.w && j.h && j.b64) {
-          const gray = decodeB64(j.b64);
-          self.previewSrc = b64GrayToPngDataUrl(j.w, j.h, gray);
+        if (!j || !j.w || !j.h || !j.b64) return;
+        const gray = decodeB64(j.b64);
+        self.previewW = j.w; self.previewH = j.h;
+        const canvas = self.$refs.previewCanvas;
+        if (canvas && canvas.getContext) {
+          try {
+            canvas.width = j.w; canvas.height = j.h;
+            const ctx = canvas.getContext("2d");
+            const img = ctx.createImageData(j.w, j.h);
+            const d = img.data;
+            for (let i = 0, p = 0; i < j.w * j.h; i++, p += 4) {
+              const g = gray[i] || 0;
+              d[p] = g; d[p + 1] = g; d[p + 2] = g; d[p + 3] = 255;
+            }
+            ctx.putImageData(img, 0, 0);
+            if (ctx.flush) ctx.flush();
+            return;
+          } catch (e) { /* fall through to PNG data URL */ }
         }
+        self.previewSrc = b64GrayToPngDataUrl(j.w, j.h, gray);
       } catch { /* ignore */ }
     },
     pollEvents() {
@@ -293,6 +311,16 @@ export default {
       const m = /scan_\d+_\d+_(\d+)\.png/.exec(p);
       return m ? Number(m[1]) : 1;
     },
+    saveToAlbum() {
+      if (!this.imagePath) return;
+      try {
+        const fs = (globalThis as any).require("fs");
+        fs.mkdirSync("/userdisk/Pictures", { recursive: true });
+        const dst = "/userdisk/Pictures/penchat_scan_" + Date.now() + ".png";
+        fs.copyFileSync(this.imagePath, dst);
+        toast("已保存到相册：" + dst);
+      } catch (e: any) { toast("保存失败：" + (e?.message || e)); }
+    },
     useImage() {
       if (!this.imagePath) return;
       // 把 PNG 拷贝到 data:// 持久目录避免临时目录被清理
@@ -360,6 +388,7 @@ export default {
 .statusTxt { font-size: 13px; color: #34d399; }
 .body { flex: 1; align-items: center; justify-content: center; padding: 8px; }
 .previewBox { width: 880px; height: 120px; background-color: #121216; border-radius: 12px; align-items: center; justify-content: center; }
+.previewCanvas { width: 640px; height: 112px; }
 .resultBox { width: 880px; height: 130px; background-color: #121216; border-radius: 12px; align-items: center; justify-content: center; }
 .hintBox { align-items: center; padding: 8px; }
 .hintTitle { font-size: 13px; color: #e4e4e7; text-align: center; }
