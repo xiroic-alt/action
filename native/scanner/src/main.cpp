@@ -449,9 +449,8 @@ class Worker {
               const double sm = old <= 0 ? inst : old * 0.75 + inst * 0.25;
               adaptiveSpeed_.store(sm);
               int fps = 30;
-              if (sm < 180) fps = 20;
-              else if (sm < 450) fps = 30;
-              else if (sm < 900) fps = 45;
+              if (sm < 600) fps = 30;
+              else if (sm < 1200) fps = 45;
               else fps = 60;
               adaptiveIntervalUs_.store(1000000 / fps);
             }
@@ -518,7 +517,8 @@ class Worker {
     }
     light_.request(true);
     emit("started",
-         {{"pressedUs", pressTime_}, {"lightRequestedUs", lightRequestedUs_}});
+         {{"pressedUs", pressTime_}, {"lightRequestedUs", lightRequestedUs_},
+          {"adaptive_fps", int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load()))}});
   }
   bool retryEmpty(int64_t pressedUs = 0) {
     if (!armed_ || !finished_ || !result_)
@@ -1172,7 +1172,8 @@ public:
     if (scan_ && !finished_ && clockUs() >= nextPreview_) {
       nextPreview_ = clockUs() + 100000;
       requestPreview();
-      emit("progress", {{"counts", counts()}, {"phase", state_}});
+      emit("progress", {{"counts", counts()}, {"phase", state_},
+                         {"adaptive_fps", int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load()))}});
     }
     publishPreview();
     if (armed_ || capturing_) {
