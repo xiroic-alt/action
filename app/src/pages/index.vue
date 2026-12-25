@@ -18,7 +18,7 @@
         @switchRetry="switchRetry" @cycleModel="cycleModel" @cyclePreset="cyclePreset" @cycleEffort="cycleEffort"
         @toggleWeb="toggleWeb" @compress="doCompress" @sessionInfo="nav('sessionInfo')"
         @webSources="onOpenWebSources" @plot="onOpenPlot" @viewImage="onViewImage"
-        @scanStitch="page = 'scan'" @scanOcr="scanOcrModal" @scanText="onScanText"
+        @scanStitch="openScanPage" @scanOcr="scanOcrModal" @scanText="onScanText"
         @pickImage="pickImageToDraft" @imageGen="nav('imageGen')" @voice="onVoice"
         @openOnboarding="page = 'onboarding'"
         @removePending="removePending" @clearDraft="draft = ''; saveDraft()" />
@@ -32,7 +32,7 @@
         @back="back" @reloadPresets="reloadData" @usePreset="usePreset"
         @updateSettings="updateSettings" @viewArchive="onViewArchive" @openSource="onOpenSource" @scalePlot="onScalePlot"
         @toggleMemory="updateSettings({ memoryEnabled: $event })" />
-      <ScanView v-else-if="page === 'scan'" @close="stopScanAndBack" @done="onScanDone" @ocrText="onScanOcrText" />
+      <ScanView v-else-if="page === 'scan'" :key="scanViewKey" @close="stopScanAndBack" @done="onScanDone" @ocrText="onScanOcrText" />
       <OnboardingView v-else-if="page === 'onboarding'" @done="finishOnboarding" />
     </div>
 
@@ -100,7 +100,7 @@ export default {
       busy: false, compressing: false, streamHint: "",
       abortCtrl: null as any,
       offScan: null as null | (() => void),
-      pageTransitionX: 0, pageAnimTimer: null as any,
+      pageTransitionX: 0, pageAnimTimer: null as any, scanViewKey: 0,
     };
   },
   computed: {
@@ -310,7 +310,7 @@ export default {
       this.animateEnter();
     },
     back() {
-      if (this.page === "scan") { this.page = "chat"; return; }
+      if (this.page === "scan") { this.page = "chat"; this.scanViewKey++; return; }
       if (this.viewStack.length) {
         const prev = this.viewStack.pop()!;
         this.page = prev.page; this.subArg = prev.arg || null;
@@ -620,7 +620,7 @@ export default {
         case "compress": this.doCompress().catch(() => {}); break;
         case "summary": this.nav("contextSummary"); break;
         case "sessionInfo": this.nav("sessionInfo"); break;
-        case "scanStitch": this.page = "scan"; break;
+        case "scanStitch": this.openScanPage(); break;
         case "camera": this.pickImageToDraft(); break; // OpenFalcon 无系统相机直拍 API，走系统图片/文件选择
         case "album": this.pickImageToDraft(); break;
         case "branch": this.branchAt(); break;
@@ -669,7 +669,8 @@ export default {
       if (this.settings.autoSendCaptured) this.onSubmit("请分析这张扫描内容");
     },
     onScanOcrText(text: string) { this.page = "chat"; this.draft = (this.draft ? this.draft + "\n" : "") + text; },
-    stopScanAndBack() { this.page = "chat"; },
+    stopScanAndBack() { this.page = "chat"; this.scanViewKey++; },
+    openScanPage() { this.scanViewKey++; this.page = "scan"; },
     onOpenWebSources(m: Msg) { this.nav("webSources", { sources: m.meta.sources || [] }); },
     onOpenSource(s: any) {
       this.page = "webSource"; this.subArg = s;
