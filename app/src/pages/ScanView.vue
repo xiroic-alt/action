@@ -29,7 +29,6 @@
         <div v-else class="btnRow">
           <MdButton label="使用图片加入聊天" variant="filled" @click="useImage" />
           <MdButton label="保存到相册" variant="tonal" @click="saveToAlbum" />
-          <MdButton label="提取图中文字(OCR)" variant="tonal" @click="ocrExtract" />
           <MdButton label="重新扫描" variant="outlined" @click="discardImage" />
           <MdButton label="取消返回" variant="text" @click="stopAndBack" />
         </div>
@@ -245,7 +244,7 @@ export default {
         }
         else if (ev.type === "progress") {
           const c = ev.counts || {};
-          const fps = ev.adaptive_fps ? (" · " + ev.adaptive_fps + "fps") : "";
+          const fps = ev.adaptive_fps ? (" · " + ev.adaptive_fps + "fps") : " · 最高帧率";
           const spd = ev.adaptive_speed ? (" · 笔速 " + ev.adaptive_speed) : "";
           self.statusLabel = "已接收 " + (c.received || 0) + " 帧" + fps + spd;
         }
