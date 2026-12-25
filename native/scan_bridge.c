@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/prctl.h>
+#include <pthread.h>
 
 #include "quickjs.h"
 
@@ -64,6 +65,9 @@ static pid_t g_child = -1;
 static int g_preview_fd = -1;
 static unsigned char *g_preview = NULL;
 static EventQueue g_events;
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int g_bg_running = 0;
+static pthread_t g_bg_thread;
 static uint64_t g_gen = 0;
 static char g_session[64] = "";
 static char g_last_lease[16384] = "";
@@ -258,6 +262,11 @@ static void process_one_packet(const char *buf, size_t n) {
 }
 
 static void pump_socket(void) {
+    pthread_mutex_lock(&g_lock);
+    pump_socket_locked();
+    pthread_mutex_unlock(&g_lock);
+}
+static void pump_socket_locked(void) {
     if (g_sock < 0) return;
     for (int i = 0; i < 24; i++) {
         struct pollfd pfd = { g_sock, POLLIN, 0 };
@@ -275,6 +284,35 @@ static void pump_socket(void) {
     }
 }
 
+static void *bg_loop(void *arg) {
+    (void)arg;
+    while (g_bg_running) {
+        pthread_mutex_lock(&g_lock);
+        if (g_sock >= 0) pump_socket_locked();
+        // 检查子进程是否已退出（防 SIGCHLD=SIG_IGN 导致 ECHILD）
+        if (g_child > 0) {
+            int st = 0;
+            pid_t r = waitpid(g_child, &st, WNOHANG);
+            if (r > 0 || (r < 0 && errno == ECHILD && g_sock < 0)) {
+                if (g_sock >= 0) { close(g_sock); g_sock = -1; }
+                recover_guardians_from_lease(g_last_lease);
+                strcpy(g_status, "exited");
+                g_child = -1;
+            }
+        }
+        pthread_mutex_unlock(&g_lock);
+        usleep(40000);
+    }
+    return NULL;
+}
+
+static void ensure_bg_thread(void) {
+    if (g_bg_running) return;
+    g_bg_running = 1;
+    if (pthread_create(&g_bg_thread, NULL, bg_loop, NULL) != 0) g_bg_running = 0;
+    else pthread_detach(g_bg_thread);
+}
+
 static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val;
     char custom_dir[1024] = "";
@@ -289,7 +327,12 @@ static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     }
     if (base_dir[0] == 0 && find_file_path(NULL, base_dir, sizeof(base_dir)) < 0)
         return JS_ThrowInternalError(ctx, "未找到本笔上的 penchat-scanner（请先安装原版 PenChat）");
-    if (g_sock >= 0) { pump_socket(); return JS_NewBool(ctx, 1); }
+    // 每次显式 start 都重建干净会话，避免旧进程卡在 disarmed / 无轮询状态
+    if (g_sock >= 0 || g_child > 0) {
+        send_cmd("disarm", 0, NULL);
+        for (int i = 0; i < 15; i++) { pump_socket(); usleep(20000); }
+        cleanup_worker(0);
+    }
 
     char bin[1200], res[1200], lib[1200];
     snprintf(bin, sizeof(bin), "%s/assets/bin/penchat-scanner", base_dir);
@@ -319,6 +362,8 @@ static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     args[3] = "--preview-fd"; args[4] = fd4; args[5] = "--resources"; args[6] = res;
     args[7] = "--data-dir"; args[8] = g_out_dir; args[9] = NULL; args[10] = NULL;
 
+    g_bg_running = 0;
+    usleep(60000);
     signal(SIGCHLD, SIG_DFL);
     pid_t pid = fork();
     if (pid < 0) {
@@ -350,6 +395,7 @@ static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     memset(&g_events, 0, sizeof(g_events));
     snprintf(g_status, sizeof(g_status), "starting");
 
+    ensure_bg_thread();
     send_cmd("arm", 1, "\"pen_input_enabled\":true,\"paused\":false,\"observe_only\":false");
     return JS_NewBool(ctx, 1);
 }
@@ -391,9 +437,11 @@ static JSValue js_command(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 
 static JSValue js_stop(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val; (void)argc; (void)argv;
+    g_bg_running = 0;
+    usleep(60000);
     if (g_sock >= 0) {
         send_cmd("disarm", 0, NULL);
-        for (int i = 0; i < 30; i++) { pump_socket(); usleep(10000); }
+        for (int i = 0; i < 20; i++) { pump_socket(); usleep(15000); }
     }
     cleanup_worker(0);
     return JS_NewBool(ctx, 1);
