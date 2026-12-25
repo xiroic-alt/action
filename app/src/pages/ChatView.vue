@@ -31,7 +31,7 @@
             <text class="thinkHeader" :style="{ fontSize: fs(11) + 'px' }">{{ isReasonOpen(m) ? '▾ 思考过程（点击收起）' : '▸ 思考过程（点击展开）' }}</text>
             <text v-if="isReasonOpen(m)" class="thinkBody" :style="{ fontSize: fs(11) + 'px' }">{{ m.reasoning }}</text>
           </div>
-          <MarkdownView :text="m.text || ''" :font-size="fs(13)" />
+          <MarkdownView :text="m.text || ''" :font-size="fs(15)" />
           <text v-if="!m.text && m.status === 'streaming'" class="streamingHint" :style="{ fontSize: fs(12) + 'px' }">{{ streamHint || '正在思考…' }}</text>
 
           <PlotCard v-for="(p, pi) in m.meta.plots || []" :key="'pl' + pi" :plot="p" :width="640" :height="160" @open="emit('plot', $event)" />
@@ -330,43 +330,43 @@ export default {
 .iconBtn { width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 17px; background-color: #1c1c1e; }
 .iconText { font-size: 20px; color: #ffffff; }
 .titleBox { flex: 1; padding-left: 8px; }
-.topTitle { font-size: 14px; font-weight: 700; color: #ffffff; lines: 1; text-overflow: ellipsis; }
-.topSub { font-size: 10px; color: #a3a3a3; lines: 1; text-overflow: ellipsis; }
-.topChip { padding: 5px 8px; border-radius: 14px; background-color: #1c1c1e; margin-left: 5px; }
-.topChipText { font-size: 11px; color: #e5e7eb; }
+.topTitle { font-size: 16px; font-weight: 700; color: #ffffff; lines: 1; text-overflow: ellipsis; }
+.topSub { font-size: 13px; color: #d4d4d8; lines: 1; text-overflow: ellipsis; }
+.topChip { padding: 4px 8px; border-radius: 14px; background-color: #1c1c1e; margin-left: 5px; }
+.topChipText { font-size: 13px; color: #ffffff; font-weight: 600; }
 .msgScroller { flex: 1; height: 132px; padding: 6px 10px; }
 .emptyBox { align-items: center; justify-content: center; padding: 20px; }
 .emptyTitle { color: #ffffff; font-weight: 700; }
-.emptySub { color: #a3a3a3; margin-top: 6px; text-align: center; font-size: 13px; }
+.emptySub { color: #e4e4e7; margin-top: 8px; text-align: center; font-size: 15px; }
 .presetRow { flex-direction: row; justify-content: center; margin-top: 12px; }
-.chipLabel { color: #60a5fa; font-size: 12px; padding: 5px 10px; background-color: #16213e; border-radius: 14px; margin-right: 8px; }
+.chipLabel { color: #93c5fd; font-size: 14px; font-weight: 600; padding: 5px 10px; background-color: #16213e; border-radius: 14px; margin-right: 8px; }
 .rowUser { flex-direction: row; justify-content: flex-end; margin-bottom: 6px; }
 .rowAi { flex-direction: row; justify-content: flex-start; margin-bottom: 8px; }
 .bubbleUser { max-width: 80%; padding: 6px 10px; border-radius: 14px; background-color: #3464ef; }
 .bubbleAi { max-width: 92%; padding: 6px 10px; border-radius: 14px; background-color: #171717; border-width: 1px; border-color: #262626; }
-.roleTag { font-size: 10px; color: #93c5fd; margin-bottom: 2px; }
+.roleTag { font-size: 13px; color: #93c5fd; margin-bottom: 2px; }
 .thinkBox { background-color: #1e1b2e; border-radius: 8px; padding: 4px 8px; margin: 2px 0 6px 0; }
-.thinkHeader { font-size: 11px; color: #a78bfa; }
-.thinkBody { font-size: 11px; color: #c4b5fd; line-height: 16px; margin-top: 2px; }
-.streamingHint { font-size: 12px; color: #a1a1aa; padding: 4px 2px; }
+.thinkHeader { font-size: 13px; color: #c4b5fd; font-weight: 600; }
+.thinkBody { font-size: 13px; color: #ddd6fe; line-height: 19px; margin-top: 2px; }
+.streamingHint { font-size: 13px; color: #e4e4e7; padding: 4px 2px; }
 .actRow { flex-direction: row; align-items: center; margin-top: 4px; flex-wrap: wrap; }
-.actBtn { font-size: 11px; color: #60a5fa; padding: 2px 6px; }
-.actMeta { font-size: 10px; color: #a1a1aa; }
+.actBtn { font-size: 13px; color: #93c5fd; font-weight: 600; padding: 2px 6px; }
+.actMeta { font-size: 13px; color: #e4e4e7; }
 .sourcesBox { margin-top: 4px; }
-.sourcesLink { font-size: 11px; color: #38bdf8; }
+.sourcesLink { font-size: 13px; color: #38bdf8; }
 .attachImgsRow { flex-direction: row; margin-bottom: 4px; }
 .pullZone { height: 26px; align-items: center; justify-content: flex-end; }
 .pullRingBox { width: 360px; align-items: center; padding: 4px; background-color: #1e1b2e; border-radius: 12px; }
-.pullText { font-size: 11px; color: #c4b5fd; margin-top: 2px; }
+.pullText { font-size: 13px; color: #c4b5fd; margin-top: 2px; }
 .attachBar { flex-direction: row; align-items: center; padding: 4px 10px; background-color: #111113; height: 48px; }
-.attachHint { font-size: 11px; color: #a1a1aa; margin-left: 10px; }
+.attachHint { font-size: 13px; color: #e4e4e7; margin-left: 10px; }
 .composerBox { padding: 2px 8px; height: 88px; background-color: #171717; border-top-width: 1px; border-top-color: #262626; }
 .compRowTop { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 4px 2px 4px; }
-.compInfo { font-size: 11px; color: #9ca3af; padding: 2px 4px; }
+.compInfo { font-size: 13px; color: #e4e4e7; padding: 2px 4px; }
 .compRow { flex-direction: row; height: 46px; }
 .sendWrap { flex: 1; }
 .quickRow { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 1px; height: 18px; }
-.quickBtn { font-size: 11px; color: #d4d4d8; padding: 2px 6px; background-color: #222226; border-radius: 10px; }
+.quickBtn { font-size: 13px; color: #ffffff; font-weight: 600; padding: 2px 6px; background-color: #222226; border-radius: 10px; }
 .drawerLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; z-index: 30; }
 .drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: #000000; opacity: 0.5; }
 .drawerPanel { position: absolute; left: 0; top: 0; width: 340px; height: 266px; background-color: #141416; border-right-width: 1px; border-right-color: #303030; padding: 8px; }
@@ -378,16 +378,16 @@ export default {
 .sessItemActive { background-color: #1d2b53; border-radius: 10px; padding: 6px; margin-bottom: 6px; }
 .sessItem { background-color: #1b1b1f; border-radius: 10px; padding: 6px; margin-bottom: 6px; }
 .sessTitleRow { flex-direction: row; align-items: center; }
-.pinMark { font-size: 11px; margin-right: 3px; }
-.sessTitle { font-size: 13px; color: #ffffff; font-weight: 700; flex: 1; }
-.sessMeta { font-size: 10px; color: #a1a1aa; margin-top: 2px; }
+.pinMark { font-size: 13px; margin-right: 3px; }
+.sessTitle { font-size: 15px; color: #ffffff; font-weight: 700; flex: 1; }
+.sessMeta { font-size: 13px; color: #d4d4d8; margin-top: 2px; }
 .sessActions { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
-.miniBtn { font-size: 10px; color: #93c5fd; padding: 2px 5px; background-color: #252838; border-radius: 6px; margin-right: 5px; }
-.miniBtnDanger { font-size: 10px; color: #fca5a5; padding: 2px 5px; background-color: #3b1f26; border-radius: 6px; }
+.miniBtn { font-size: 13px; color: #93c5fd; padding: 2px 5px; background-color: #252838; border-radius: 6px; margin-right: 5px; }
+.miniBtnDanger { font-size: 13px; color: #fca5a5; padding: 2px 5px; background-color: #3b1f26; border-radius: 6px; }
 .drawerFooter { flex-direction: row; flex-wrap: wrap; justify-content: space-between; margin-top: 4px; }
 .menuLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.5); z-index: 25; justify-content: flex-end; }
 .menuCard { background-color: #1c1c1f; border-top-left-radius: 16px; border-top-right-radius: 16px; padding: 10px; width: 960px; }
 .menuGrid { flex-direction: row; flex-wrap: wrap; }
 .menuItem { background-color: #2a2a30; border-radius: 10px; padding: 8px 10px; width: 170px; align-items: center; margin: 4px; }
-.menuItemText { font-size: 12px; color: #f4f4f5; }
+.menuItemText { font-size: 13px; color: #f4f4f5; }
 </style>
