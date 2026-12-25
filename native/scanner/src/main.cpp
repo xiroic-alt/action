@@ -518,7 +518,7 @@ class Worker {
     light_.request(true);
     emit("started",
          {{"pressedUs", pressTime_}, {"lightRequestedUs", lightRequestedUs_},
-          {"adaptive_fps", int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load()))},
+          {"adaptive_fps", profile_.capture.adaptiveFps ? int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load())) : (profile_.capture.maxFps > 0 ? profile_.capture.maxFps : 0)},
           {"adaptive_speed", int(adaptiveSpeed_.load())}});
   }
   bool retryEmpty(int64_t pressedUs = 0) {
@@ -1174,7 +1174,7 @@ public:
       nextPreview_ = clockUs() + 100000;
       requestPreview();
       emit("progress", {{"counts", counts()}, {"phase", state_},
-                         {"adaptive_fps", int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load()))},
+                         {"adaptive_fps", profile_.capture.adaptiveFps ? int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load())) : (profile_.capture.maxFps > 0 ? profile_.capture.maxFps : 0)},
           {"adaptive_speed", int(adaptiveSpeed_.load())}});
     }
     publishPreview();
