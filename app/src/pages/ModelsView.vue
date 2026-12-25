@@ -386,26 +386,26 @@ export default {
 .provCard { background-color: #171717; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; border-width: 1px; border-color: #262626; }
 .rowBetween { flex-direction: row; align-items: center; justify-content: space-between; }
 .provName { font-size: 15px; font-weight: 700; color: #ffffff; }
-.provTag { font-size: 11px; color: #93c5fd; background-color: #172554; padding: 2px 8px; border-radius: 10px; }
-.provUrl { font-size: 11px; color: #d4d4d8; margin-top: 3px; }
-.provSub { font-size: 11px; color: #a3a3a3; margin-top: 2px; }
-.secTitle { font-size: 12px; font-weight: 700; color: #a3a3a3; padding: 6px 4px 3px 4px; }
+.provTag { font-size: 13px; color: #93c5fd; background-color: #172554; padding: 2px 8px; border-radius: 10px; }
+.provUrl { font-size: 13px; color: #d4d4d8; margin-top: 3px; }
+.provSub { font-size: 13px; color: #d4d4d8; margin-top: 2px; }
+.secTitle { font-size: 13px; font-weight: 700; color: #d4d4d8; padding: 6px 4px 3px 4px; }
 .formCard { background-color: #171717; border-radius: 12px; padding: 8px; margin-bottom: 8px; border-width: 1px; border-color: #262626; }
-.lbl { font-size: 11px; color: #a3a3a3; margin-top: 4px; margin-bottom: 3px; }
+.lbl { font-size: 13px; color: #d4d4d8; margin-top: 4px; margin-bottom: 3px; }
 .chipRow { flex-direction: row; flex-wrap: wrap; margin-bottom: 4px; }
 .btnRow { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .keyBox { background-color: #202024; border-radius: 8px; padding: 6px; margin-top: 6px; }
-.keyText { font-size: 12px; color: #e4e4e7; }
-.linkTxt { font-size: 11px; color: #60a5fa; padding: 2px 6px; }
+.keyText { font-size: 13px; color: #e4e4e7; }
+.linkTxt { font-size: 13px; color: #60a5fa; padding: 2px 6px; }
 .candBox { background-color: #111827; border-radius: 8px; padding: 6px; margin-top: 6px; }
 .candRow { flex-direction: row; align-items: center; padding: 5px 4px; border-bottom-width: 1px; border-bottom-color: #1f2937; }
 .candCheck { font-size: 14px; color: #60a5fa; margin-right: 8px; width: 20px; }
-.candName { font-size: 12px; color: #f3f4f6; flex: 1; }
+.candName { font-size: 13px; color: #f3f4f6; flex: 1; }
 .modelRow { flex-direction: row; align-items: center; justify-content: space-between; background-color: #202024; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
 .modelRowMain { flex: 1; }
 .mName { font-size: 13px; font-weight: 700; color: #ffffff; }
-.mSub { font-size: 10px; color: #a1a1aa; margin-top: 2px; }
-.mDel { font-size: 11px; color: #f87171; padding: 4px 8px; }
-.tipText { font-size: 11px; color: #93c5fd; margin-top: 4px; padding: 2px 4px; }
+.mSub { font-size: 13px; color: #e4e4e7; margin-top: 2px; }
+.mDel { font-size: 13px; color: #f87171; padding: 4px 8px; }
+.tipText { font-size: 13px; color: #93c5fd; margin-top: 4px; padding: 2px 4px; }
 .bottomSaveBar { flex-direction: row; padding: 6px 4px 14px 4px; gap: 10px; }
 </style>
