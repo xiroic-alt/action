@@ -196,16 +196,18 @@ export default {
     pollEvents() {
       const self = this as any;
       if (!self.mod) return;
-      let raw: any;
-      try { raw = self.mod.poll(); } catch { return; }
-      if (!raw) return;
-      const res = typeof raw === "string" ? JSON.parse(raw) : raw;
+      let raw: any, res: any;
+      try {
+        raw = self.mod.poll();
+        if (!raw) return;
+        res = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch (e) { return; }
       self.generation = res.generation || self.generation;
       self.scanGen = self.generation;
       if (res.status === "ready") { self.ready = true; self.statusLabel = "就绪"; self.statusText = "模型已就绪：现在按住笔头扫描键在纸面划动即可"; }
-      for (const s of res.events || []) {
+      for (const s of (res.events || [])) {
         let ev: any;
-        try { ev = JSON.parse(s); } catch { continue; }
+        try { if (!s || typeof s !== "string" || s.length < 3) continue; ev = JSON.parse(s); } catch { continue; }
         if (ev.type === "started") {
           self.statusLabel = "正在扫描…";
           self.statusText = "正在采集纸面画面，请保持匀速划动…";
@@ -220,6 +222,7 @@ export default {
         else if (ev.type === "processing") { self.statusLabel = "拼接中…"; self.statusText = "正在拼接图像…"; }
         else if (ev.type === "finished") self.statusLabel = ev.usable === false ? "部分拼接" : "完成";
         else if (ev.type === "prepared" || ev.type === "exported" || ev.type === "review_ready") {
+          self.statusText = "扫描完成！已生成拼图（可点击使用加入聊天）";
           const p = ev.image?.path;
           if (p) { self.imagePath = p; self.statusLabel = "待审查"; self.statusText = "已生成扫描图"; self.pullPreviewStop(); }
         } else if (ev.type === "fatal") {
