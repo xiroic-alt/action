@@ -220,7 +220,7 @@ export interface TurnCallbacks {
   onError: (err: Error, partialText: string, partialReasoning: string) => void;
 }
 
-export async function runChatTurn(opts: {
+async function runChatTurnInner(opts: {
   provider: Provider; modelName: string; modelCfg: ModelConfig | null;
   history: Msg[]; settings: Settings; preset: Preset | null; session: ChatSession | null; providers?: Provider[];
   signal?: any; callbacks: TurnCallbacks;
@@ -273,6 +273,9 @@ export async function runChatTurn(opts: {
     }
     return out;
   };
+
+  const toolSet = buildTools({ web: webOn, plot: settings.plotEnabled, memory: settings.memoryEnabled && !sessMeta.memoryPaused, imageGen: Boolean(settings.imageGenModel), api: provider.api });
+  const tools = toolSet.defs.filter((t) => t.name !== "web_search_native");
 
   const allSources: { title?: string; url: string }[] = [];
   const plots: any[] = [];
@@ -389,6 +392,14 @@ export async function runChatTurn(opts: {
   }
 
   opts.callbacks.onDone({ text: fullText || "（模型未返回正文）", reasoning: fullReasoning, reasoningMs, usage: totalUsage, sources: allSources, plots, images: genImages, toolTrace });
+}
+
+export async function runChatTurn(opts: any): Promise<void> {
+  try {
+    await runChatTurnInner(opts);
+  } catch (e: any) {
+    try { opts.callbacks.onError(e instanceof Error ? e : new Error(String(e)), "", ""); } catch {}
+  }
 }
 
 export function resolveEffort(mc: ModelConfig | null, preset: Preset | null, sessionEffort: string): string {
