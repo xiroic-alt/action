@@ -720,7 +720,7 @@ export default {
 .modalLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.6); z-index: 60; align-items: center; justify-content: center; }
 .modalCard { width: 560px; max-width: 620px; background-color: #1c1c20; border-radius: 16px; padding: 12px 14px; border-width: 1px; border-color: #383842; }
 .modalTitle { font-size: 15px; font-weight: 700; color: #ffffff; }
-.modalBody { font-size: 12px; color: #d4d4d8; line-height: 18px; margin-top: 5px; }
+.modalBody { font-size: 13px; color: #d4d4d8; line-height: 18px; margin-top: 5px; }
 .modalInputBox { margin-top: 8px; }
 .btnRowModal { margin-top: 4px; }
 .optScroller { max-height: 140px; margin-top: 8px; }
@@ -729,5 +729,5 @@ export default {
 .modalBtns { flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .toastBox { position: absolute; left: 320px; bottom: 14px; z-index: 100; align-items: center; }
 .toastItem { background-color: #2d2d35; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-width: 1px; border-color: #4b5563; }
-.toastTxt { font-size: 12px; color: #ffffff; }
+.toastTxt { font-size: 13px; color: #ffffff; }
 </style>
