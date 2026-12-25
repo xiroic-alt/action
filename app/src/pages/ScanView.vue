@@ -16,8 +16,8 @@
           <text class="hintSub">提示：右上角显示“就绪”后，用笔尖抵住纸面触发笔头键并匀速划动，抬起笔头自动拼接成图</text>
         </div>
       </div>
-      <div v-else class="resultBox" @click="zoomed = !zoomed">
-        <image :src="fileSrc(imagePath)" :style="zoomed ? { width: '860px', height: '125px' } : { width: '440px', height: '125px' }" resize="contain" />
+      <div v-else class="resultBox" @click="zoomed = !zoomed" title="点击切换缩放">
+        <image :src="fileSrc(imagePath)" :style="zoomed ? { width: '440px', height: '125px' } : { width: '860px', height: '140px' }" resize="contain" />
       </div>
 
       <div class="bottomBar">
@@ -245,7 +245,8 @@ export default {
         }
         else if (ev.type === "progress") {
           const c = ev.counts || {};
-          self.statusLabel = "已接收 " + (c.received || 0) + " 帧";
+          const fps = ev.adaptive_fps ? (" · " + ev.adaptive_fps + "fps") : "";
+          self.statusLabel = "已接收 " + (c.received || 0) + " 帧" + fps;
         }
         else if (ev.type === "preparing") self.statusText = "正在准备模型与摄像头…";
         else if (ev.type === "warming") self.statusText = "模型预热中…";
