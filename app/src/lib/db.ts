@@ -1,12 +1,74 @@
-import { openDatabase, type SqliteDatabase } from "@openfalcon/sdk";
+import { getNativeModule } from "@openfalcon/sdk";
 import type { ChatSession, Msg, Provider, Preset, ModelConfig, Settings } from "./types";
 import { defaultSettings } from "./types";
 
-let db: SqliteDatabase | null = null;
+// 自带安全包装：直接使用原生 sqlite3 模块的 prepare/bind/step/row，
+// 规避 OpenFalcon SDK sqlite.ts 中调用不存在的 nativeStmt.get() 的缺陷。
+interface NativeStmt {
+  bind(p: any): void; step(): boolean; row(): any;
+  run?(p: any): any; finalize(): void; reset(): void;
+}
+interface SafeDb {
+  exec(sql: string): void;
+  run(sql: string, params?: any[]): { changes: number };
+  get(sql: string, params?: any[]): any;
+  all(sql: string, params?: any[]): any[];
+  transaction<T>(fn: () => T): T;
+  close(): void;
+}
 
-export function getDb(): SqliteDatabase {
+function wrapDb(nativeDb: any): SafeDb {
+  let depth = 0;
+  const api: SafeDb = {
+    exec(sql: string) { nativeDb.exec(sql); },
+    run(sql: string, params: any[] = []) {
+      const st: NativeStmt = nativeDb.prepare(sql);
+      try {
+        st.bind(params);
+        st.step();
+        return { changes: 1 };
+      } finally { st.finalize(); }
+    },
+    get(sql: string, params: any[] = []) {
+      const st: NativeStmt = nativeDb.prepare(sql);
+      try {
+        st.bind(params);
+        return st.step() ? st.row() : null;
+      } finally { st.finalize(); }
+    },
+    all(sql: string, params: any[] = []) {
+      const st: NativeStmt = nativeDb.prepare(sql);
+      const out: any[] = [];
+      try {
+        st.bind(params);
+        while (st.step()) { const r = st.row(); if (r) out.push(r); }
+        return out;
+      } finally { st.finalize(); }
+    },
+    transaction<T>(fn: () => T): T {
+      const sp = depth > 0 ? `sp_${depth}` : "";
+      depth++;
+      try {
+        api.exec(sp ? `SAVEPOINT ${sp}` : "BEGIN IMMEDIATE");
+        const res = fn();
+        api.exec(sp ? `RELEASE SAVEPOINT ${sp}` : "COMMIT");
+        return res;
+      } catch (e) {
+        try { api.exec(sp ? `ROLLBACK TO SAVEPOINT ${sp}` : "ROLLBACK"); } catch {}
+        throw e;
+      } finally { depth--; }
+    },
+    close() { try { nativeDb.close?.(); } catch {} },
+  };
+  return api;
+}
+
+let db: SafeDb | null = null;
+export function getDb(): SafeDb {
   if (db) return db;
-  db = openDatabase("data://penchat-of.db");
+  const mod: any = getNativeModule("sqlite3");
+  const nativeDb = mod.open("data://penchat-of.db", 6);
+  db = wrapDb(nativeDb);
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
@@ -47,15 +109,15 @@ export function getDb(): SqliteDatabase {
       candidates_json TEXT NOT NULL DEFAULT '[]', selected INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
     );
   `);
-  seedDefaults(db);
+  try { seedDefaults(db); } catch (e) { console.log("seed warn", e); }
   return db;
 }
 
-function seedDefaults(d: SqliteDatabase) {
+function seedDefaults(d: SafeDb) {
   // 默认设置
   const row = d.get("SELECT value_json FROM settings WHERE key='app'") as any;
   if (!row) {
-    d.run("INSERT INTO settings(key,value_json) VALUES('app',?)", [JSON.stringify(defaultSettings())]);
+    d.run("INSERT OR IGNORE INTO settings(key,value_json) VALUES('app',?)", [JSON.stringify(defaultSettings())]);
   }
   // 默认预设
   const pCount = (d.get("SELECT COUNT(*) as c FROM presets") as any)?.c || 0;
@@ -65,7 +127,7 @@ function seedDefaults(d: SqliteDatabase) {
       { id: "study", name: "学习", prompt_mode: "custom", prompt: "你是一个老师，学生正在高考复习阶段。你可以解决学生任何问题。回答问题要有完整过程，并且需要总结做题方法，并且需要你使用圆括号写出关键步骤给予充足的动机与理由，并且询问是否需要发散思考。如你解答的题目，你必须要准确的，答案不能编造答案，实在拿不准可以联网搜索。", model_id: "", model_when: "empty", effort: "", effort_when: "empty", compression_model_id: "" },
     ];
     for (const p of def) {
-      d.run("INSERT INTO presets(id,name,prompt_mode,prompt,model_id,model_when,effort,effort_when,compression_model_id) VALUES(?,?,?,?,?,?,?,?,?)",
+      d.run("INSERT OR IGNORE INTO presets(id,name,prompt_mode,prompt,model_id,model_when,effort,effort_when,compression_model_id) VALUES(?,?,?,?,?,?,?,?,?)",
         [p.id, p.name, p.prompt_mode, p.prompt, p.model_id, p.model_when, p.effort, p.effort_when, p.compression_model_id]);
     }
   }
@@ -82,7 +144,7 @@ function seedDefaults(d: SqliteDatabase) {
           const id = String(it.id || ("p_" + Math.random().toString(36).slice(2, 8)));
           const exist = d.get("SELECT id FROM presets WHERE id=?", [id]);
           if (!exist) {
-            d.run("INSERT INTO presets(id,name,prompt_mode,prompt,model_id,model_when,effort,effort_when,compression_model_id) VALUES(?,?,?,?,?,?,?,?,?)",
+            d.run("INSERT OR IGNORE INTO presets(id,name,prompt_mode,prompt,model_id,model_when,effort,effort_when,compression_model_id) VALUES(?,?,?,?,?,?,?,?,?)",
               [id, it.name, it.prompt ? "custom" : "inherit", it.prompt || "", "", "empty", "", "empty", ""]);
           }
         }
