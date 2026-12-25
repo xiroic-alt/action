@@ -474,8 +474,8 @@ static JSValue js_preview(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     uint32_t s1, s2, w, h;
     memcpy(&s1, g_preview, 4);
     if (s1 == 0 || (s1 & 1)) return JS_NULL;
-    memcpy(&w, g_preview + 8, 4);
-    memcpy(&h, g_preview + 12, 4);
+    memcpy(&w, g_preview + 4, 4);
+    memcpy(&h, g_preview + 8, 4);
     if (w == 0 || h == 0 || w > 1024 || h > 256) return JS_NULL;
     size_t n = (size_t)w * h;
     char b64buf[360000];
