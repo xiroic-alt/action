@@ -296,13 +296,13 @@ export default {
 .header { flex-direction: row; align-items: center; height: 44px; padding: 0 12px; border-bottom-width: 1px; border-bottom-color: #262626; }
 .backTxt { font-size: 24px; color: #ffffff; width: 32px; }
 .title { font-size: 16px; font-weight: 700; color: #ffffff; flex: 1; }
-.statusTxt { font-size: 12px; color: #34d399; }
+.statusTxt { font-size: 13px; color: #34d399; }
 .body { flex: 1; align-items: center; justify-content: center; padding: 8px; }
 .previewBox { width: 880px; height: 120px; background-color: #121216; border-radius: 12px; align-items: center; justify-content: center; }
 .resultBox { width: 880px; height: 130px; background-color: #121216; border-radius: 12px; align-items: center; justify-content: center; }
 .hintBox { align-items: center; padding: 8px; }
 .hintTitle { font-size: 13px; color: #e4e4e7; text-align: center; }
-.hintSub { font-size: 11px; color: #a3a3a3; margin-top: 6px; text-align: center; }
+.hintSub { font-size: 13px; color: #d4d4d8; margin-top: 6px; text-align: center; }
 .bottomBar { margin-top: 10px; align-items: center; }
 .btnRow { flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
 .ocrOverlay { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.75); align-items: center; justify-content: center; }
