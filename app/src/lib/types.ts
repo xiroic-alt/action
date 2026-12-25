@@ -73,7 +73,7 @@ export interface Settings {
 
 export function defaultSettings(): Settings {
   return {
-    theme: "dark", fontPercent: 100, uiScalePercent: 100, refreshHz: 60,
+    theme: "dark", fontPercent: 118, uiScalePercent: 100, refreshHz: 60,
     reasoningDisplay: "during", autoTitle: true, titleModel: "",
     autoCompress: true, compressPercent: 75, autoSendImage: false, historyTimeDisplay: "time",
     editMode: "ask", retryArchivePrompt: false, pullSensitivity: 0,
