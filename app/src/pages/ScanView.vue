@@ -246,7 +246,8 @@ export default {
         else if (ev.type === "progress") {
           const c = ev.counts || {};
           const fps = ev.adaptive_fps ? (" · " + ev.adaptive_fps + "fps") : "";
-          self.statusLabel = "已接收 " + (c.received || 0) + " 帧" + fps;
+          const spd = ev.adaptive_speed ? (" · 笔速 " + ev.adaptive_speed) : "";
+          self.statusLabel = "已接收 " + (c.received || 0) + " 帧" + fps + spd;
         }
         else if (ev.type === "preparing") self.statusText = "正在准备模型与摄像头…";
         else if (ev.type === "warming") self.statusText = "模型预热中…";
