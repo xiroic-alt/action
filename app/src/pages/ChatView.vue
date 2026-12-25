@@ -334,7 +334,7 @@ export default {
 .topSub { font-size: 10px; color: #a3a3a3; lines: 1; text-overflow: ellipsis; }
 .topChip { padding: 5px 8px; border-radius: 14px; background-color: #1c1c1e; margin-left: 5px; }
 .topChipText { font-size: 11px; color: #e5e7eb; }
-.msgScroller { flex: 1; height: 130px; padding: 6px 10px; }
+.msgScroller { flex: 1; height: 132px; padding: 6px 10px; }
 .emptyBox { align-items: center; justify-content: center; padding: 20px; }
 .emptyTitle { color: #ffffff; font-weight: 700; }
 .emptySub { color: #a3a3a3; margin-top: 6px; text-align: center; font-size: 13px; }
@@ -360,12 +360,12 @@ export default {
 .pullText { font-size: 11px; color: #c4b5fd; margin-top: 2px; }
 .attachBar { flex-direction: row; align-items: center; padding: 4px 10px; background-color: #111113; height: 48px; }
 .attachHint { font-size: 11px; color: #a1a1aa; margin-left: 10px; }
-.composerBox { padding: 3px 8px; height: 92px; background-color: #171717; border-top-width: 1px; border-top-color: #262626; }
+.composerBox { padding: 2px 8px; height: 88px; background-color: #171717; border-top-width: 1px; border-top-color: #262626; }
 .compRowTop { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 4px 2px 4px; }
 .compInfo { font-size: 11px; color: #9ca3af; padding: 2px 4px; }
-.compRow { flex-direction: row; height: 48px; }
+.compRow { flex-direction: row; height: 46px; }
 .sendWrap { flex: 1; }
-.quickRow { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 3px; }
+.quickRow { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 1px; height: 18px; }
 .quickBtn { font-size: 11px; color: #d4d4d8; padding: 2px 6px; background-color: #222226; border-radius: 10px; }
 .drawerLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; z-index: 30; }
 .drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: #000000; opacity: 0.5; }
