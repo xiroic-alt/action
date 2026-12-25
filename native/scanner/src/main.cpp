@@ -258,6 +258,10 @@ class Worker {
   size_t gapDetailCount_ = 0;
   unsigned framesSinceGap_ = 16;
   int64_t lastRawTimestamp_ = 0;
+  std::atomic<double> adaptiveSpeed_{0.0};
+  std::atomic<int64_t> adaptiveIntervalUs_{33333};
+  std::atomic<int64_t> lastSubmittedTs_{0};
+  std::atomic<double> lastSubmittedX_{0.0}, lastSubmittedY_{0.0};
   int64_t lastPushedTimestamp_ = 0;
   std::string captureFailure_;
   std::atomic<int64_t> firstSelectedUs_{0}, firstBatchUs_{0};
@@ -430,6 +434,28 @@ class Worker {
             int64_t zero = 0;
             firstSelectedUs_.compare_exchange_strong(zero, clockUs());
           }
+          if (e.kind == Event::Kind::Submitted) {
+            // rawToCanvas 的平移分量给出当前帧在画布上的位置；相邻已提交帧的位移/时间 = 笔速
+            const double x = e.rawToCanvas[2], y = e.rawToCanvas[5];
+            const int64_t ts = e.timestamp;
+            const int64_t prevTs = lastSubmittedTs_.exchange(ts);
+            const double prevX = lastSubmittedX_.exchange(x);
+            const double prevY = lastSubmittedY_.exchange(y);
+            if (prevTs > 0 && ts > prevTs) {
+              const double dt = double(ts - prevTs) / 1e6;
+              const double dx = x - prevX, dy = y - prevY;
+              const double inst = std::sqrt(dx * dx + dy * dy) / dt;
+              const double old = adaptiveSpeed_.load();
+              const double sm = old <= 0 ? inst : old * 0.75 + inst * 0.25;
+              adaptiveSpeed_.store(sm);
+              int fps = 30;
+              if (sm < 180) fps = 20;
+              else if (sm < 450) fps = 30;
+              else if (sm < 900) fps = 45;
+              else fps = 60;
+              adaptiveIntervalUs_.store(1000000 / fps);
+            }
+          }
           if (e.kind == Event::Kind::Error) {
             ++warnings_;
             return;
@@ -466,6 +492,11 @@ class Worker {
     framesSinceGap_ = 16;
     lastRawTimestamp_ = 0;
     lastPushedTimestamp_ = 0;
+    adaptiveSpeed_.store(0.0);
+    adaptiveIntervalUs_.store(33333);
+    lastSubmittedTs_.store(0);
+    lastSubmittedX_.store(0.0);
+    lastSubmittedY_.store(0.0);
     captureFailure_.clear();
     afterStop_ = 0;
     sourceCutoffUs_ = 0;
@@ -969,11 +1000,14 @@ public:
         exposure_.settledAt = timestamp;
       }
     }
-    // 高帧率传感器（MELON OV7251 ~110fps）按 maxFps 抽样送入引擎：
-    // 批次数量按比例减少（提速），32 帧窗口和 8 帧重叠的时间跨度也回到训练时的量级。
-    if (!mock_ && profile_.capture.maxFps > 0) {
-      const int64_t interval = 1000000 / profile_.capture.maxFps;
-      if (lastPushedTimestamp_ > 0 && timestamp - lastPushedTimestamp_ < interval)
+    // 高帧率传感器（MELON OV7251 ~110fps）抽样送入引擎：
+    // 自适应模式下按笔尖移动速度选择采样帧率（快扫多取帧、慢扫少取帧），
+    // 固定 maxFps 仍保留给其它 profile 使用。
+    if (!mock_) {
+      int64_t interval = 0;
+      if (profile_.capture.adaptiveFps) interval = adaptiveIntervalUs_.load();
+      else if (profile_.capture.maxFps > 0) interval = 1000000 / profile_.capture.maxFps;
+      if (interval > 0 && lastPushedTimestamp_ > 0 && timestamp - lastPushedTimestamp_ < interval)
         return;
       lastPushedTimestamp_ = timestamp;
     }
