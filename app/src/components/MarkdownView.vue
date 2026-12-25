@@ -51,7 +51,7 @@ import { setClipboardText, toast } from "@openfalcon/sdk";
 
 export default {
   name: "MarkdownView",
-  props: { text: { type: String, default: "" }, fontSize: { type: Number, default: 13 } },
+  props: { text: { type: String, default: "" }, fontSize: { type: Number, default: 16 } },
   computed: {
     blocks(): MdBlock[] { return parseMarkdown(this.text as string); },
     fs(): number { return this.fontSize as number; },
@@ -59,9 +59,9 @@ export default {
     styleH1(): any { return { fontSize: Math.round(this.fs * 1.3) + "px", fontWeight: "700", color: "#ffffff" }; },
     styleH2(): any { return { fontSize: Math.round(this.fs * 1.2) + "px", fontWeight: "700", color: "#ffffff" }; },
     styleH3(): any { return { fontSize: Math.round(this.fs * 1.1) + "px", fontWeight: "700", color: "#ffffff" }; },
-    styleText(): any { return { fontSize: this.fs + "px", color: "#f2f2f5", lineHeight: Math.round(this.fs * 1.45) + "px" }; },
-    styleCode(): any { return { fontSize: Math.round(this.fs * 0.85) + "px", color: "#e5e7eb", whiteSpace: "pre" }; },
-    styleTable(): any { return { fontSize: Math.round(this.fs * 0.88) + "px", color: "#e4e4e7" }; },
+    styleText(): any { return { fontSize: this.fs + "px", color: "#ffffff", lineHeight: Math.round(this.fs * 1.45) + "px" }; },
+    styleCode(): any { return { fontSize: Math.round(this.fs * 0.85) + "px", color: "#f8fafc", whiteSpace: "pre" }; },
+    styleTable(): any { return { fontSize: Math.round(this.fs * 0.88) + "px", color: "#f4f4f5" }; },
     styleMath(): any { return { fontSize: Math.round(this.fs * 0.92) + "px", color: "#fde68a" }; },
   },
   methods: {
@@ -78,8 +78,8 @@ export default {
 .mdH { font-weight: 700; margin-bottom: 4px; margin-top: 4px; }
 .mdCodeBox { background-color: #111114; border-radius: 8px; padding: 4px; margin: 4px 0; border-width: 1px; border-color: #2a2a30; }
 .mdCodeBar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 2px 6px; }
-.mdCodeLang { font-size: 10px; color: #9ca3af; }
-.mdCodeCopy { font-size: 10px; color: #60a5fa; padding: 2px 8px; }
+.mdCodeLang { font-size: 13px; color: #9ca3af; }
+.mdCodeCopy { font-size: 13px; color: #60a5fa; padding: 2px 8px; }
 .mdCodeScroll { height: auto; max-height: 110px; }
 .mdCodeText { padding: 4px 6px; }
 .mdQuote { border-left-width: 3px; border-left-color: #3464ef; padding-left: 8px; margin: 4px 0; background-color: #1c1d24; padding-top: 3px; padding-bottom: 3px; }
