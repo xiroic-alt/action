@@ -330,19 +330,19 @@ export default {
 .card { background-color: #171717; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; border-width: 1px; border-color: #262626; }
 .rowBetween { flex-direction: row; justify-content: space-between; align-items: center; }
 .itemTitle { font-size: 14px; font-weight: 700; color: #ffffff; }
-.itemSub { font-size: 11px; color: #a3a3a3; margin-top: 3px; }
-.link { font-size: 12px; color: #60a5fa; padding: 2px 8px; }
-.miniLink { font-size: 11px; color: #60a5fa; padding: 2px 6px; }
-.miniDel { font-size: 11px; color: #f87171; padding: 2px 8px; }
+.itemSub { font-size: 13px; color: #d4d4d8; margin-top: 3px; }
+.link { font-size: 13px; color: #60a5fa; padding: 2px 8px; }
+.miniLink { font-size: 13px; color: #60a5fa; padding: 2px 6px; }
+.miniDel { font-size: 13px; color: #f87171; padding: 2px 8px; }
 .btnRow { flex-direction: row; align-items: center; margin-top: 6px; gap: 8px; }
 .formPad { padding: 6px 4px; }
 .formCard { background-color: #171717; border-radius: 12px; padding: 10px; margin-bottom: 8px; }
-.secLbl { font-size: 11px; color: #a3a3a3; margin-top: 4px; margin-bottom: 3px; }
+.secLbl { font-size: 13px; color: #d4d4d8; margin-top: 4px; margin-bottom: 3px; }
 .chipRow { flex-direction: row; flex-wrap: wrap; margin-bottom: 4px; }
-.emptyTxt { font-size: 13px; color: #a3a3a3; text-align: center; padding: 20px; }
+.emptyTxt { font-size: 13px; color: #d4d4d8; text-align: center; padding: 20px; }
 .msgCard { background-color: #171717; border-radius: 10px; padding: 8px; margin-bottom: 6px; }
-.roleSmall { font-size: 10px; color: #93c5fd; }
+.roleSmall { font-size: 13px; color: #93c5fd; }
 .bodyTxt { font-size: 13px; color: #e4e4e7; line-height: 19px; }
 .viewerBox { flex: 1; align-items: center; justify-content: center; height: 222px; }
-.viewerHint { font-size: 11px; color: #a1a1aa; margin-top: 4px; }
+.viewerHint { font-size: 13px; color: #e4e4e7; margin-top: 4px; }
 </style>
