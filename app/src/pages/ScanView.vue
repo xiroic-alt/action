@@ -12,7 +12,7 @@
         <image v-if="previewSrc" :src="previewSrc" style="width: 440px; height: 112px;" resize="contain" />
         <div v-else class="hintBox">
           <text class="hintTitle">{{ statusText }}</text>
-          <text class="hintSub">提示：点击下方“准备就绪”后，用笔尖按住纸面并划动（按笔头扫描键），松开自动拼接成图</text>
+          <text class="hintSub">提示：右上角显示“就绪”后，用笔尖抵住纸面触发笔头键并匀速划动，抬起笔头自动拼接成图</text>
         </div>
       </div>
       <div v-else class="resultBox" @click="zoomed = !zoomed">
@@ -138,6 +138,8 @@ export default {
   },
   computed: { title(): string { return this.useOcrMode ? "笔尖文字扫描" : "划扫拼接成图"; } },
   mounted() {
+    (this as any).scanEpoch = ((globalThis as any).__ofScanEpoch || 0) + 1;
+    (globalThis as any).__ofScanEpoch = (this as any).scanEpoch;
     try {
       const req = (globalThis as any).require;
       this.mod = req ? req("penchatscan") : null;
@@ -154,18 +156,26 @@ export default {
   },
   beforeDestroy() { this.cleanup(); },
   methods: {
+    startPolling() {
+      const self = this as any;
+      if (self.timer) clearInterval(self.timer);
+      if (self.previewTimer) clearInterval(self.previewTimer);
+      self.timer = setInterval(self.pollEvents, 120);
+      self.previewTimer = setInterval(self.pullPreview, 280);
+    },
     fileSrc(p: string): string { return p.startsWith("/") ? "file://" + p : p; },
     startWorker() {
       const self = this as any;
       if (!self.mod) return;
       try {
         // 使用 OpenFalcon data:// 对应的物理目录作为输出目录，方便 native 直接写
+        self.stopWorkerOnly();
         self.outputDir = "/tmp/penchat-of-scan";
-        const ok = self.mod.start(self.outputDir, "");
+        self.mod.start(self.outputDir, "");
+        self.ready = false; self.imagePath = "";
         self.statusText = "引擎正在启动并加载拼接模型（首次约数秒），请稍候…";
         self.statusLabel = "启动中";
-        self.timer = setInterval(self.pollEvents, 120);
-        self.previewTimer = setInterval(self.pullPreview, 280);
+        self.startPolling();
       } catch (e: any) {
         self.statusText = "启动扫描引擎失败：" + (e?.message || e);
       }
@@ -191,11 +201,20 @@ export default {
       if (!raw) return;
       const res = typeof raw === "string" ? JSON.parse(raw) : raw;
       self.generation = res.generation || self.generation;
+      self.scanGen = self.generation;
       if (res.status === "ready") { self.ready = true; self.statusLabel = "就绪"; self.statusText = "模型已就绪：现在按住笔头扫描键在纸面划动即可"; }
       for (const s of res.events || []) {
         let ev: any;
         try { ev = JSON.parse(s); } catch { continue; }
-        if (ev.type === "preparing") self.statusText = "正在准备模型与摄像头…";
+        if (ev.type === "started") {
+          self.statusLabel = "正在扫描…";
+          self.statusText = "正在采集纸面画面，请保持匀速划动…";
+        }
+        else if (ev.type === "progress") {
+          const c = ev.counts || {};
+          self.statusLabel = "已接收 " + (c.received || 0) + " 帧";
+        }
+        else if (ev.type === "preparing") self.statusText = "正在准备模型与摄像头…";
         else if (ev.type === "warming") self.statusText = "模型预热中…";
         else if (ev.type === "capturing") { self.statusLabel = "正在扫描…"; self.statusText = "采集中，请平稳划动笔尖…"; }
         else if (ev.type === "processing") { self.statusLabel = "拼接中…"; self.statusText = "正在拼接图像…"; }
