@@ -108,12 +108,13 @@ export default {
   components: { MdButton, MdChip },
   props: {
     settings: { type: Object, required: true },
+    initialSub: { type: String, default: "" },
     providers: { type: Array, default: () => [] },
     sessions: { type: Array, default: () => [] },
   },
   data() {
     return {
-      sub: "home",
+      sub: (this.initialSub as string) || "home",
       openGroups: { model: true, tools: true, chat: true, app: false } as Record<string, boolean>,
       fontDraft: (this.settings as any).fontPercent || 100,
       balanceLoading: false,
