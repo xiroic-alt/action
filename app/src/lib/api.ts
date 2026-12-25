@@ -1,4 +1,4 @@
-import { fetchSSE, httpGet, httpPost } from "@openfalcon/sdk";
+import { httpStream, httpGet, httpPost } from "@openfalcon/sdk";
 import type { Provider, ModelConfig, Msg } from "./types";
 
 export interface ChatImage { uri: string; mimeType?: string }
@@ -193,42 +193,50 @@ export function runCompletion(
   }, signal?: any
 ): void {
   const out: StreamResult = { text: "", reasoning: "", toolCalls: [], sources: [] };
-  let done = false;
+  let done = false, openedOk = false, httpStatus = 0, rawErrBody = "";
   let lastActivity = Date.now();
-  let stallTimer: any = null;
+  const stallTimer = setInterval(() => {
+    if (done) return;
+    const idle = Date.now() - lastActivity;
+    if (idle > 15000 && idle < 17500) cb.onStall?.();
+    if (idle > 120000) fail(new Error("服务商 120 秒未返回新内容，连接已断开"));
+  }, 5000);
+
   const finish = () => {
     if (done) return;
     done = true;
-    if (stallTimer) clearInterval(stallTimer);
+    clearInterval(stallTimer);
+    if (!openedOk && httpStatus >= 400) {
+      fail(extractHttpErr(httpStatus, rawErrBody));
+      return;
+    }
+    if (!out.text && !out.reasoning && !out.toolCalls.length && !rawErrBody) {
+      // 允许纯思考结束后有 content，若两者都空且无错误则视为空响应
+    }
     cb.onDone(out);
   };
   const fail = (e: Error) => {
     if (done) return;
     done = true;
-    if (stallTimer) clearInterval(stallTimer);
+    clearInterval(stallTimer);
     cb.onError(e);
   };
 
-  if (signal) {
-    try {
-      if (signal.aborted) { fail(new Error("已取消")); return; }
-      if (typeof signal.addEventListener === "function") signal.addEventListener("abort", () => fail(new Error("已取消")));
-    } catch { /* ignore */ }
+  if (signal && signal.aborted) { fail(new Error("已取消")); return; }
+  if (signal && typeof signal.addEventListener === "function") {
+    try { signal.addEventListener("abort", () => { handle && handle.abort(); fail(new Error("已取消")); }); } catch { }
   }
 
-  const useStream = req.body.stream !== false;
-  const processObj = (j: any, evName?: string) => {
+  const processObj = (j: any) => {
     lastActivity = Date.now();
     if (!j) return;
     if (j.error) {
       const m = typeof j.error === "string" ? j.error : (j.error.message || JSON.stringify(j.error));
-      fail(new Error(m)); return;
+      fail(new Error("API 错误：" + m)); return;
     }
     if (j.usage) out.usage = j.usage;
     if (j.id) out.responseId = j.id;
-    // Responses
-    const type = String(j.type || evName || "");
-    if (type === "response.created" && j.response?.id) out.responseId = j.response.id;
+    const type = String(j.type || "");
     if (type === "response.output_text.delta") {
       if (typeof j.delta === "string") { out.text += j.delta; cb.onDelta?.(j.delta, ""); }
     } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_text.delta") {
@@ -237,39 +245,28 @@ export function runCompletion(
       const item = j.item;
       if (item && item.type === "function_call") {
         out.toolCalls.push({ id: item.call_id || item.id || ("tc_" + Date.now()), name: item.name, arguments: item.arguments || "" });
-      } else if (item && item.type === "web_search_call") {
-        // 原生搜索来源在 completed 中提取
       }
     } else if (type === "response.function_call_arguments.delta") {
-      const callId = j.item_id || j.call_id;
       const last = out.toolCalls[out.toolCalls.length - 1];
-      const target = out.toolCalls.find((t) => t.id === callId) || last;
-      if (target && typeof j.delta === "string") target.arguments += j.delta;
-    } else if (type === "response.completed" || type === "response.done") {
-      const r = j.response || j;
+      if (last && typeof j.delta === "string") last.arguments += j.delta;
+    } else if (type === "response.completed") {
+      const r = j.response || {};
       if (r.usage) out.usage = r.usage;
-      const items = r.output;
-      if (Array.isArray(items)) {
-        for (const item of items) {
+      if (!out.text && Array.isArray(r.output)) {
+        for (const item of r.output) {
           if (item.type === "message" && Array.isArray(item.content)) {
             for (const c of item.content) {
-              if (c.type === "output_text" && typeof c.text === "string" && !out.text) out.text += c.text;
-              const ann = c.annotations || [];
-              for (const a of ann) if (a.url) out.sources!.push({ title: a.title || a.url, url: a.url });
+              if (c.type === "output_text" && typeof c.text === "string") { out.text += c.text; cb.onDelta?.(c.text, ""); }
+              for (const a of c.annotations || []) if (a.url) out.sources!.push({ title: a.title || a.url, url: a.url });
             }
-          } else if (item.type === "function_call" && !out.toolCalls.some((t) => t.id === (item.call_id || item.id))) {
-            out.toolCalls.push({ id: item.call_id || item.id || ("tc_" + Date.now()), name: item.name, arguments: item.arguments || "" });
           }
         }
       }
       finish(); return;
     }
-    // Anthropic
-    if (type === "content_block_start" && j.content_block) {
+    if (type === "content_block_start" && j.content_block && j.content_block.type === "tool_use") {
       const b = j.content_block;
-      if (b.type === "tool_use") {
-        out.toolCalls.push({ id: b.id || ("tc_" + Date.now()), name: b.name, arguments: b.input && Object.keys(b.input).length ? JSON.stringify(b.input) : "" });
-      }
+      out.toolCalls.push({ id: b.id || ("tc_" + Date.now()), name: b.name, arguments: b.input && Object.keys(b.input).length ? JSON.stringify(b.input) : "" });
     } else if (type === "content_block_delta" && j.delta) {
       const d = j.delta;
       if (d.type === "text_delta" && d.text) { out.text += d.text; cb.onDelta?.(d.text, ""); }
@@ -278,12 +275,12 @@ export function runCompletion(
         const last = out.toolCalls[out.toolCalls.length - 1];
         if (last) last.arguments += d.partial_json;
       }
-    } else if (type === "message_delta" && j.usage) {
-      out.usage = { ...(out.usage || {}), ...j.usage };
     } else if (type === "message_stop") { finish(); return; }
-    // Chat Completions
     if (Array.isArray(j.choices) && j.choices.length) {
       const ch = j.choices[0];
+      if (ch.message && !out.text && !ch.delta) {
+        if (ch.message.content) { out.text += ch.message.content; cb.onDelta?.(ch.message.content, ""); }
+      }
       const delta = ch.delta || {};
       if (typeof delta.content === "string" && delta.content) { out.text += delta.content; cb.onDelta?.(delta.content, ""); }
       if (typeof delta.reasoning_content === "string" && delta.reasoning_content) { out.reasoning += delta.reasoning_content; cb.onDelta?.("", delta.reasoning_content); }
@@ -297,59 +294,99 @@ export function runCompletion(
           if (tc.function?.arguments) cur.arguments += tc.function.arguments;
         }
       }
-      if (ch.finish_reason) {
-        // 非流式 message 直接兼容
-        if (ch.message) {
-          if (!out.text && ch.message.content) out.text = ch.message.content;
-        }
-      }
-      if (ch.finish_reason && (ch.finish_reason === "stop" || ch.finish_reason === "length")) {
-        // 等 EOF 或 [DONE]
-      }
-    } else if (j.choices === undefined && j.output_text) {
-      out.text += j.output_text;
     }
   };
 
-  const finishTimeout = setTimeout(() => { if (!done) finish(); }, 1800);
-  stallTimer = setInterval(() => {
-    if (done) return;
-    const idle = Date.now() - lastActivity;
-    if (idle > 15000 && idle < 17000) cb.onStall?.();
-    if (idle > 120000) fail(new Error("服务商 120 秒未返回新内容，连接已断开（已保留已生成内容）"));
-  }, 5000);
+  const TD = (globalThis as any).TextDecoder;
+  const decoder = TD ? new TD("utf-8") : null;
+  let buf = "";
 
+  const consumeLine = (line: string) => {
+    const t = line.replace(/\r$/, "").trim();
+    if (!t || t.startsWith(":")) return;
+    if (t.startsWith("event:")) return;
+    if (!t.startsWith("data:")) return;
+    const data = t.slice(5).trim();
+    if (data === "[DONE]") { finish(); return; }
+    try { processObj(JSON.parse(data)); } catch { /* ignore */ }
+  };
+
+  const feedText = (text: string, flush = false) => {
+    buf += text;
+    let idx = 0;
+    while (idx < buf.length) {
+      const nl = buf.indexOf("\n", idx);
+      if (nl < 0) break;
+      const line = buf.slice(idx, nl);
+      idx = nl + 1;
+      consumeLine(line);
+      if (done) break;
+    }
+    buf = done ? "" : buf.slice(idx);
+    if (flush && buf.trim()) { consumeLine(buf); buf = ""; }
+  };
+
+  let handle: any = null;
+  const useStream = req.body.stream !== false;
   if (!useStream) {
     httpPost(req.url, req.body, { headers: req.headers, timeout: (p.meta?.timeoutSeconds || 600) * 1000 })
       .then((res) => {
-        clearTimeout(finishTimeout);
-        const r = res as any;
-        let raw = r.data;
-        if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { } }
+        openedOk = res.status >= 200 && res.status < 300;
+        httpStatus = res.status;
+        let raw: any = (res as any).data ?? (res as any).body;
+        if (typeof raw === "string") {
+          try { raw = JSON.parse(raw); } catch { rawErrBody = raw; }
+        }
+        if (!openedOk) {
+          rawErrBody = typeof raw === "string" ? raw : JSON.stringify(raw);
+          fail(extractHttpErr(res.status, rawErrBody)); return;
+        }
         processObj(raw);
-        if (res.status >= 400) fail(new Error("HTTP " + res.status));
-        else finish();
+        finish();
       })
-      .catch((e) => { clearTimeout(finishTimeout); fail(e instanceof Error ? e : new Error(String(e))); });
+      .catch((e) => fail(e instanceof Error ? e : new Error(String(e))));
     return;
   }
 
-  fetchSSE({
-    url: req.url, method: "POST", headers: req.headers, body: req.body,
-    timeout: (p.meta?.timeoutSeconds || 600) * 1000, signal,
-    onOpen: (status) => { if (status < 200 || status >= 300) fail(new Error("HTTP " + status + " 请求失败")); },
-    onEvent: (ev) => {
-      if (done || !ev.data) return;
-      let j: any;
-      try { j = JSON.parse(ev.data); } catch { return; }
-      processObj(j, ev.event);
-      if (j.choices && j.choices[0] && (j.choices[0].finish_reason === "stop" || j.choices[0].finish_reason === "length") && !j.choices[0].delta?.tool_calls) {
-        setTimeout(finish, 1500);
-      }
+  handle = httpStream({
+    url: req.url, method: "POST", headers: req.headers, body: JSON.stringify(req.body),
+    timeout: (p.meta?.timeoutSeconds || 600) * 1000, binary: true,
+  }, {
+    onHeaders: (status) => {
+      httpStatus = status;
+      openedOk = status >= 200 && status < 300;
+      if (!openedOk) lastActivity = Date.now();
     },
-    onDone: () => { clearTimeout(finishTimeout); finish(); },
-    onError: (e) => { clearTimeout(finishTimeout); fail(e); },
-  }).catch((e) => { clearTimeout(finishTimeout); fail(e instanceof Error ? e : new Error(String(e))); });
+    onChunk: (chunk) => {
+      if (done) return;
+      lastActivity = Date.now();
+      let text = "";
+      if (typeof chunk === "string") text = chunk;
+      else if (decoder) text = decoder.decode(chunk, { stream: true });
+      else {
+        const bytes = new Uint8Array(chunk);
+        for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+      }
+      if (!openedOk) rawErrBody = (rawErrBody + text).slice(0, 4000);
+      else feedText(text);
+    },
+    onComplete: () => {
+      if (!done) { if (openedOk) feedText("", true); finish(); }
+    },
+    onError: (errObj) => {
+      const msg = errObj?.error || `HTTP ${httpStatus || errObj?.status || 0} 网络错误`;
+      fail(new Error(String(msg)));
+    },
+  });
+}
+
+function extractHttpErr(status: number, body: string): Error {
+  try {
+    const j = JSON.parse(body || "{}");
+    const msg = j.error?.message || j.message || j.error;
+    if (msg) return new Error(`HTTP ${status}：${String(msg).slice(0, 240)}`);
+  } catch { }
+  return new Error(`HTTP ${status}${body ? "：" + body.slice(0, 160) : " 请求失败"}`);
 }
 
 export async function listModels(p: Provider): Promise<string[]> {
