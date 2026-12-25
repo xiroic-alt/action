@@ -23,7 +23,7 @@
         @openOnboarding="page = 'onboarding'"
         @removePending="removePending" @clearDraft="draft = ''; saveDraft()" />
       <ModelsView v-else-if="page === 'models'" :providers="providers" @back="back" @reload="reloadData" @promptModal="showPromptModal" />
-      <SettingsView v-else-if="page === 'settings'" :settings="settings" :providers="providers" :sessions="historyList"
+      <SettingsView v-else-if="page === 'settings'" :settings="settings" :initialSub="(subArg && subArg.balance) ? 'balance' : ''" :providers="providers" :sessions="historyList"
         @back="back" @updateSettings="updateSettings" @gotoModels="nav('models')" @memory="nav('memory')"
         @imageGen="nav('imageGen')" @presets="nav('presets')" @archives="nav('archives')"
         @onboarding="page = 'onboarding'" />
