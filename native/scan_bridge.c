@@ -261,6 +261,7 @@ static void process_one_packet(const char *buf, size_t n) {
     }
 }
 
+static void pump_socket_locked(void);
 static void pump_socket(void) {
     pthread_mutex_lock(&g_lock);
     pump_socket_locked();
