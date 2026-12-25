@@ -80,7 +80,7 @@ import OnboardingView from "./OnboardingView.vue";
 import type { Provider, ModelConfig, Preset, Settings, ChatSession, Msg } from "../lib/types";
 import { getDb, loadSettings, saveSettings, loadProviders, saveProviderFull, loadPresets, loadSession, saveSession, deleteSessionRow, listSessions, loadMessages, saveMsg, deleteMessagesFrom } from "../lib/db";
 import { uid, runChatTurn, quickComplete, compressSession, archiveSessionBefore, findModel, estimateTokens, exportSessionMarkdown } from "../lib/service";
-import { appState, openDrawer, closeDrawer, showModal, closeModal, toast } from "../lib/state";
+import { appState, openDrawer, closeDrawer as closeDrawerState, showModal, closeModal, toast } from "../lib/state";
 
 export default {
   name: "PenChatRoot",
@@ -270,7 +270,7 @@ export default {
       this.stopGenerate();
       const s = loadSession(id);
       if (!s) return;
-      closeDrawer(() => {});
+      closeDrawerState(() => {});
       appState.historyDrawerOpen = false; appState.drawerX = -360;
       this.session = s;
       this.messages = loadMessages(id).filter((m) => m.activeBranch !== false);
@@ -340,7 +340,7 @@ export default {
       if (sx < 36 && ex - sx > 110) openDrawer();
     },
     handleOpenDrawer() { this.historyList = listSessions(false); openDrawer(); },
-    closeDrawer() { closeDrawer(); },
+    closeDrawer() { closeDrawerState(); },
     closeAddMenu() { appState.addMenuOpen = false; },
 
     // ---------- 消息与工具 ----------
