@@ -163,7 +163,7 @@ inline const std::array<ProfileRegistration,6> &scanProfiles() {
     melon.capture={StartupPolicy::StandardFirst,ScanBoundary::TimestampWindow,NodePolicy::RkIspPaths,
       {{"/dev/video12","rkisp_selfpath"},{"/dev/video11","rkisp_mainpath"}},CaptureFormat::Nv12};
     melon.capture.maxFps=0;
-    melon.capture.adaptiveFps=true;
+    melon.capture.adaptiveFps=false;
     melon.light=ScanLight::ConfiguredGpio;
     melon.boardIo={"RK3562_Melon_V0","ir_gpio_number","white_gpio_number",
       {"led_control","platform-led_control-event"},{"adc-keys","platform-adc-keys-event"},
