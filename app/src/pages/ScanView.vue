@@ -9,15 +9,14 @@
     <!-- 扫描预览/结果显示区 -->
     <div class="body">
       <div v-if="!imagePath" class="previewBox">
-        <canvas ref="previewCanvas" :width="previewW || 640" :height="previewH || 160" class="previewCanvas" v-show="previewW > 0" />
-        <image v-if="!previewW && previewSrc" :src="previewSrc" style="width: 440px; height: 112px;" resize="contain" />
-        <div v-if="!previewW && !previewSrc" class="hintBox">
+        <image v-if="previewSrc" :src="previewSrc" style="width: 800px; height: 118px;" resize="contain" />
+        <div v-if="!previewSrc" class="hintBox">
           <text class="hintTitle">{{ statusText }}</text>
           <text class="hintSub">提示：右上角显示“就绪”后，用笔尖抵住纸面触发笔头键并匀速划动，抬起笔头自动拼接成图</text>
         </div>
       </div>
       <div v-else class="resultBox" @click="zoomed = !zoomed" title="点击切换缩放">
-        <image :src="fileSrc(imagePath)" :style="zoomed ? { width: '440px', height: '125px' } : { width: '860px', height: '140px' }" resize="contain" />
+        <image :src="fileSrc(imagePath)" :style="zoomed ? { width: '600px', height: '130px' } : { width: '880px', height: '140px' }" resize="contain" />
       </div>
 
       <div class="bottomBar">
@@ -191,23 +190,6 @@ export default {
         const j = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (!j || !j.w || !j.h || !j.b64) return;
         const gray = decodeB64(j.b64);
-        self.previewW = j.w; self.previewH = j.h;
-        const canvas = self.$refs.previewCanvas;
-        if (canvas && canvas.getContext) {
-          try {
-            canvas.width = j.w; canvas.height = j.h;
-            const ctx = canvas.getContext("2d");
-            const img = ctx.createImageData(j.w, j.h);
-            const d = img.data;
-            for (let i = 0, p = 0; i < j.w * j.h; i++, p += 4) {
-              const g = gray[i] || 0;
-              d[p] = g; d[p + 1] = g; d[p + 2] = g; d[p + 3] = 255;
-            }
-            ctx.putImageData(img, 0, 0);
-            if (ctx.flush) ctx.flush();
-            return;
-          } catch (e) { /* fall through to PNG data URL */ }
-        }
         self.previewSrc = b64GrayToPngDataUrl(j.w, j.h, gray);
       } catch { /* ignore */ }
     },
@@ -252,7 +234,13 @@ export default {
         else if (ev.type === "warming") self.statusText = "模型预热中…";
         else if (ev.type === "capturing") { self.statusLabel = "正在扫描…"; self.statusText = "采集中，请平稳划动笔尖…"; }
         else if (ev.type === "processing") { self.statusLabel = "拼接中…"; self.statusText = "正在拼接图像…"; }
-        else if (ev.type === "finished") self.statusLabel = ev.usable === false ? "部分拼接" : "完成";
+        else if (ev.type === "finished") {
+          self.statusLabel = "拼接完成";
+          self.statusText = "正在生成审查图片…";
+          if (self.mod && ev.scanId) {
+            try { self.mod.command("prepare_review", "\"scanId\":" + ev.scanId); } catch { /* ignore */ }
+          }
+        }
         else if (ev.type === "prepared" || ev.type === "exported" || ev.type === "review_ready") {
           self.statusText = "扫描完成！已生成拼图（可点击使用加入聊天）";
           const p = ev.image?.path;
@@ -288,7 +276,7 @@ export default {
           const t = Number(st && (st.mtimeMs || st.mtime)) || 0;
           if (t > bestT) { bestT = t; best = full; }
         }
-        if (best && bestT >= (self.mountTime || 0) - 2000) {
+        if (best && bestT >= (self.mountTime || 0) - 60000) {
           self.imagePath = best;
           self.statusLabel = "待审查";
           self.statusText = "扫描完成！已生成拼图（可点击使用加入聊天）";
