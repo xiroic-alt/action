@@ -686,7 +686,7 @@ void exportResult(bool review = false, bool eager = false) {
           "scan has no usable image or row exceeds export limit");
     auto b = autoCropBounds(result_, orig);
     // Clockwise90 工作帧为竖幅；导出时逆时针旋回 90° 得到与 0° 一致的横向图
-    const bool rotateExport = (profile_.optics.rotation == Rotation::Clockwise90);
+    const bool rotateExport = (config_.rotation == Rotation::Clockwise90);
     if (rotateExport) {
       b = Bounds{orig.x, orig.y, orig.height, orig.width};
     }
