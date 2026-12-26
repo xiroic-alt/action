@@ -54,7 +54,8 @@ class PhaseTracker {
             return p;
         }
         cv::Point2d shift;
-        double response = cv::phaseCorrelate(prev_, win, cv::Mat(), &shift);
+        double response = 0.0;
+        cv::phaseCorrelate(prev_, win, cv::Mat(), &response, &shift);
         prev_ = win.clone();
         // 位移是“当前帧相对上一帧”的移动；原始模型输出的 dx/dy 是负号约定（纸面相对镜头）
         float dx = -float(shift.x), dy = -float(shift.y);
