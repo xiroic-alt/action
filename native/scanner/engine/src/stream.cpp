@@ -637,13 +637,9 @@ struct Engine::Impl {
                         pen_photo::apply_neon(f->y(), corrected.ptr<std::uint8_t>(), bytes,
                                               reinterpret_cast<const float *>(r.rawGain.bytes()), f->brightness);
                     auto small = rawToWork(f->width, f->height, r.config.rotation);
-                    int ow = f->width, oh = f->height;
-                    if (r.config.rotation == Rotation::Clockwise90 ||
-                        r.config.rotation == Rotation::CounterClockwise90)
-                        std::swap(ow, oh);
-                    double sx = double(ow) / 160, sy = double(oh) / 288;
-                    cv::Matx33d enlarge(sx, 0, (sx - 1) * .5, 0, sy, (sy - 1) * .5, 0, 0, 1);
-                    auto h = enlarge * pose.work * small;
+                    // 画布坐标使用原始传感器像素坐标；用 rawToWork 的逆映射把
+                    // work 坐标还原到 raw，避免横幅裁剪/缩放后画布比例失真。
+                    auto h = small.inv() * pose.work * small;
                     bool ok;
                     bool first;
                     {
