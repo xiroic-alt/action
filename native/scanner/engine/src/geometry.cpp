@@ -132,14 +132,14 @@ float WindowGeometry::correctedDy(float dy) {
     // 收集前 16 帧的 dy 作为基线：直线匀速划扫时，模型输出的 dy 应接近 0，
     // 若存在稳定偏置（例如 ±0.02~0.3 行的系统偏差），32 帧累积就会把整行文字
     // 持续往上/往下拖出画面。这里扣除该基线偏置，同时保留真实的换行/拐弯位移。
-    if (dySamples_ < 16) {
+    if (dySamples_ < 8) {
         dyBase_ += dy;
         ++dySamples_;
-        if (dySamples_ == 16) dyBase_ /= 16.0f;
+        if (dySamples_ == 8) dyBase_ /= 8.0f;
     }
-    float bias = dySamples_ >= 16 ? dyBase_ : 0.0f;
-    // 只扣除小幅度固定偏置，大幅度的真实换行/弧线移动照常保留
-    if (std::fabs(bias) > 2.0f) bias = 0.0f;
+    float bias = dySamples_ >= 8 ? dyBase_ : 0.0f;
+    // 只扣除微小固定偏置（≤0.35 工作像素/帧），大幅真实换行照常保留
+    if (std::fabs(bias) > 0.35f) bias = 0.0f;
     return dy - bias;
 }
 
