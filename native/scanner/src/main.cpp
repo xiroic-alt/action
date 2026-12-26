@@ -724,7 +724,7 @@ void exportResult(bool review = false, bool eager = false) {
     if (profile_.optics.liftDarkPaper) image["metadata"]["paper_exposure"] = exposure_.info(lightRequestedUs_);
     exportCancel_=false;exportStartedUs_=clockUs();
     const auto encoding=profile_.platform==PlatformKind::Cvi?PngEncoding::Fast:PngEncoding::Standard;
-    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding]() mutable {
+    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding,rotateExport,orig]() mutable {
       try {
 #ifdef SCANNER_TEST_SOURCE
         if(mock_)if(const char *delay=getenv("PENCHAT_TEST_SCAN_EXPORT_MS")) {
