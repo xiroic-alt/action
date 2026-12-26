@@ -170,7 +170,9 @@ inline const std::array<ProfileRegistration,6> &scanProfiles() {
       134,102,GpioOwnership::TrackExport,KeyDiscovery::NameAndCode};
     melon.homeName="adc-keys";
     // X6 Pro 实机确认：0°（不旋转）方向才正确；90°/180°/270° 都会横置或倒置。
-    melon.optics={OpticalRotation::None,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
+    // 0° 方向正确，但模型要求竖幅 160x288；用 Clockwise90 得到等比 480x640 竖幅工作帧，
+    // 导出 PNG 时再逆旋转 90° 回正，避免 640x480 横帧被非等比压扁导致几何漂移与字高裁切。
+    melon.optics={OpticalRotation::Clockwise90,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
     CaptureProfile s6{"s6-pag7920","pag7920",320,240};
     s6.platform=PlatformKind::Cvi;
     s6.capture={StartupPolicy::CviPipeline,ScanBoundary::TimestampWindow,NodePolicy::Fixed,{},CaptureFormat::CviGray8};
