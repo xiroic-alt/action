@@ -128,6 +128,21 @@ cv::Matx33d WindowGeometry::construct(const y07::DecodedFrame &f, float x, float
             throw std::runtime_error("non_finite_geometry");
     return h;
 }
+float WindowGeometry::correctedDy(float dy) {
+    // 收集前 16 帧的 dy 作为基线：直线匀速划扫时，模型输出的 dy 应接近 0，
+    // 若存在稳定偏置（例如 ±0.02~0.3 行的系统偏差），32 帧累积就会把整行文字
+    // 持续往上/往下拖出画面。这里扣除该基线偏置，同时保留真实的换行/拐弯位移。
+    if (dySamples_ < 16) {
+        dyBase_ += dy;
+        ++dySamples_;
+        if (dySamples_ == 16) dyBase_ /= 16.0f;
+    }
+    float bias = dySamples_ >= 16 ? dyBase_ : 0.0f;
+    // 只扣除小幅度固定偏置，大幅度的真实换行/弧线移动照常保留
+    if (std::fabs(bias) > 2.0f) bias = 0.0f;
+    return dy - bias;
+}
+
 std::vector<Pose> WindowGeometry::consume(std::uint64_t start,
                                           const std::vector<y07::DecodedFrame> &now, unsigned valid,
                                           bool last) {
@@ -145,7 +160,7 @@ std::vector<Pose> WindowGeometry::consume(std::uint64_t start,
         // on its eight shared frames. Do not substitute the offline averager.
         const auto &f = (hasPrevious_ && i < 8) ? previous_[24 + i] : now[i];
         x += f.dx;
-        y += f.dy;
+        y += correctedDy(f.dy);
         scale += f.scale_delta;
         out.push_back({start + i, construct(f, x + float(carryX_), y + float(carryY_),
                                             scale + float(carryScale_) + 1.f)});
@@ -169,7 +184,7 @@ std::vector<Pose> WindowGeometry::flush() {
     for (unsigned i = 24; i < 32; ++i) {
         auto &f = previous_[i];
         x += f.dx;
-        y += f.dy;
+        y += correctedDy(f.dy);
         scale += f.scale_delta;
         out.push_back({previousStart_ + i, construct(f, x + float(carryX_), y + float(carryY_),
                                                      scale + float(carryScale_) + 1.f)});
