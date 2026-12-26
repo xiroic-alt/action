@@ -258,11 +258,6 @@ class Worker {
   size_t gapDetailCount_ = 0;
   unsigned framesSinceGap_ = 16;
   int64_t lastRawTimestamp_ = 0;
-  std::atomic<double> adaptiveSpeed_{0.0};
-  std::atomic<int64_t> adaptiveIntervalUs_{33333};
-  std::atomic<int64_t> lastSubmittedTs_{0};
-  std::atomic<double> lastSubmittedX_{0.0}, lastSubmittedY_{0.0};
-  int64_t lastPushedTimestamp_ = 0;
   std::string captureFailure_;
   std::atomic<int64_t> firstSelectedUs_{0}, firstBatchUs_{0};
   std::atomic<unsigned> warnings_{0};
@@ -434,27 +429,6 @@ class Worker {
             int64_t zero = 0;
             firstSelectedUs_.compare_exchange_strong(zero, clockUs());
           }
-          if (e.kind == Event::Kind::Submitted) {
-            // rawToCanvas 的平移分量给出当前帧在画布上的位置；相邻已提交帧的位移/时间 = 笔速
-            const double x = e.rawToCanvas[2], y = e.rawToCanvas[5];
-            const int64_t ts = e.timestamp;
-            const int64_t prevTs = lastSubmittedTs_.exchange(ts);
-            const double prevX = lastSubmittedX_.exchange(x);
-            const double prevY = lastSubmittedY_.exchange(y);
-            if (prevTs > 0 && ts > prevTs) {
-              const double dt = double(ts - prevTs) / 1e6;
-              const double dx = x - prevX, dy = y - prevY;
-              const double inst = std::sqrt(dx * dx + dy * dy) / dt;
-              const double old = adaptiveSpeed_.load();
-              const double sm = old <= 0 ? inst : old * 0.75 + inst * 0.25;
-              adaptiveSpeed_.store(sm);
-              int fps = 30;
-              if (sm < 150) fps = 30;
-              else if (sm < 350) fps = 45;
-              else fps = 60;
-              adaptiveIntervalUs_.store(1000000 / fps);
-            }
-          }
           if (e.kind == Event::Kind::Error) {
             ++warnings_;
             return;
@@ -490,12 +464,6 @@ class Worker {
     gapDetailCount_ = 0;
     framesSinceGap_ = 16;
     lastRawTimestamp_ = 0;
-    lastPushedTimestamp_ = 0;
-    adaptiveSpeed_.store(0.0);
-    adaptiveIntervalUs_.store(33333);
-    lastSubmittedTs_.store(0);
-    lastSubmittedX_.store(0.0);
-    lastSubmittedY_.store(0.0);
     captureFailure_.clear();
     afterStop_ = 0;
     sourceCutoffUs_ = 0;
@@ -517,9 +485,7 @@ class Worker {
     }
     light_.request(true);
     emit("started",
-         {{"pressedUs", pressTime_}, {"lightRequestedUs", lightRequestedUs_},
-          {"adaptive_fps", profile_.capture.adaptiveFps ? int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load())) : (profile_.capture.maxFps > 0 ? profile_.capture.maxFps : 0)},
-          {"adaptive_speed", int(adaptiveSpeed_.load())}});
+         {{"pressedUs", pressTime_}, {"lightRequestedUs", lightRequestedUs_}});
   }
   bool retryEmpty(int64_t pressedUs = 0) {
     if (!armed_ || !finished_ || !result_)
@@ -648,31 +614,7 @@ class Worker {
     }
     exportReplies_={};
   }
-  // 按扫描结果的墨迹行自动裁切：
-// - 多行文字：扩展到能同时容纳全部文字行的最大完整框（不做二次裁切）
-// - 单行文字：仅保留该行上下边界，去掉空白/漂移边
-// - 无法可靠分行时：保留原始画布边界（避免误裁）
-static Bounds autoCropBounds(const ResultHandle &result, const Bounds &orig) {
-    if (orig.width < 16 || orig.height < 8) return orig;
-    std::vector<uint8_t> gray(orig.width), mask(orig.width);
-    int firstInk = -1, lastInk = -1;
-    for (int y = 0; y < orig.height; ++y) {
-        if (result->readRow(y, gray.data(), mask.data(), orig.width) != Code::Ok) return orig;
-        int ink = 0;
-        for (int x = 0; x < orig.width; ++x) {
-            if (mask[x] && gray[x] < 190) ++ink;
-        }
-        if (ink >= 2) { if (firstInk < 0) firstInk = y; lastInk = y; }
-    }
-    if (firstInk < 0) return orig;
-    // 只去掉纯白边，留足上下余量；绝不裁掉任何一行有墨迹的内容
-    int y0 = std::max(0, firstInk - 24);
-    int y1 = std::min(orig.height, lastInk + 25);
-    if (y1 - y0 < 16) return orig;
-    return Bounds{orig.x, y0, orig.width, y1 - y0};
-}
-
-void exportResult(bool review = false, bool eager = false) {
+  void exportResult(bool review = false, bool eager = false) {
     if (!exported_.empty()) {
       if(!eager)emit(review?"review_ready":"exported", {{"image", exported_},{"prepare_us",exportElapsedUs_},{"cached",true}});
       return;
@@ -680,16 +622,10 @@ void exportResult(bool review = false, bool eager = false) {
     if(!eager)exportReplies_[review?0:1]={true,request_};
     if(exportTask_.valid())return;
     if (!finished_ || !result_)return;
-    const auto orig = result_->bounds();
-    if (orig.width < 1 || orig.height < 1 || orig.width > 1024 * 1024)
+    auto b = result_->bounds();
+    if (b.width < 1 || b.height < 1 || b.width > 1024 * 1024)
       throw std::runtime_error(
           "scan has no usable image or row exceeds export limit");
-    auto b = autoCropBounds(result_, orig);
-    // Clockwise90 工作帧为竖幅；导出时逆时针旋回 90° 得到与 0° 一致的横向图
-    const bool rotateExport = (config_.rotation == Rotation::Clockwise90);
-    if (rotateExport) {
-      b = Bounds{orig.x, orig.y, orig.height, orig.width};
-    }
     mkdir(directory_.c_str(), 0700);
     const auto stem = directory_ + "/scan_" + std::to_string(getpid()) + "_" +
                       std::to_string(generation_) + "_" + std::to_string(scan_);
@@ -724,7 +660,7 @@ void exportResult(bool review = false, bool eager = false) {
     if (profile_.optics.liftDarkPaper) image["metadata"]["paper_exposure"] = exposure_.info(lightRequestedUs_);
     exportCancel_=false;exportStartedUs_=clockUs();
     const auto encoding=profile_.platform==PlatformKind::Cvi?PngEncoding::Fast:PngEncoding::Standard;
-    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding,rotateExport,orig]() mutable {
+    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding]() mutable {
       try {
 #ifdef SCANNER_TEST_SOURCE
         if(mock_)if(const char *delay=getenv("PENCHAT_TEST_SCAN_EXPORT_MS")) {
@@ -739,22 +675,8 @@ void exportResult(bool review = false, bool eager = false) {
         const auto originalStart=clockUs();
         const auto readRow=[&](int y,uint8_t *pixels) {
           const auto started=clockUs();
-          if (rotateExport) {
-            if (exportCancel_) throw std::runtime_error("scan image preparation cancelled");
-            // 输出横向图 (b.width x b.height) 对应竖幅画布 (x=orig.height-1-y, y=x_out)
-            const int srcY = y + b.x;
-            std::vector<uint8_t> col(b.height), colMask(b.height);
-            if (result->readRow(srcY, col.data(), colMask.data(), orig.height) != Code::Ok)
-              throw std::runtime_error("scan image preparation cancelled or unavailable");
-            for (int x = 0; x < b.width; ++x) {
-              const int srcX = orig.height - 1 - x;
-              pixels[x] = col[srcX];
-              mask[x] = colMask[srcX];
-            }
-          } else {
-            if(exportCancel_ || result->readRow(y + b.y,pixels,mask.data(),b.width)!=Code::Ok)
-              throw std::runtime_error("scan image preparation cancelled or unavailable");
-          }
+          if(exportCancel_ || result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok)
+            throw std::runtime_error("scan image preparation cancelled or unavailable");
           rowUs+=clockUs()-started;
         };
         bool triedStandard=false;
@@ -1045,17 +967,6 @@ public:
         exposure_.settledAt = timestamp;
       }
     }
-    // 高帧率传感器（MELON OV7251 ~110fps）抽样送入引擎：
-    // 自适应模式下按笔尖移动速度选择采样帧率（快扫多取帧、慢扫少取帧），
-    // 固定 maxFps 仍保留给其它 profile 使用。
-    if (!mock_) {
-      int64_t interval = 0;
-      if (profile_.capture.adaptiveFps) interval = adaptiveIntervalUs_.load();
-      else if (profile_.capture.maxFps > 0) interval = 1000000 / profile_.capture.maxFps;
-      if (interval > 0 && lastPushedTimestamp_ > 0 && timestamp - lastPushedTimestamp_ < interval)
-        return;
-      lastPushedTimestamp_ = timestamp;
-    }
     const auto pushed=engine_->pushFrame(scan_,paper.y,paper.width,paper.height,paper.stride,sequence,timestamp);
 #ifdef SCANNER_DIAGNOSTIC_TRACE
     if(pushed.accepted)trace_.append(source.y,source.stride,sequence,timestamp);
@@ -1217,9 +1128,7 @@ public:
     if (scan_ && !finished_ && clockUs() >= nextPreview_) {
       nextPreview_ = clockUs() + 100000;
       requestPreview();
-      emit("progress", {{"counts", counts()}, {"phase", state_},
-                         {"adaptive_fps", profile_.capture.adaptiveFps ? int(1000000 / std::max<int64_t>(1, adaptiveIntervalUs_.load())) : (profile_.capture.maxFps > 0 ? profile_.capture.maxFps : 0)},
-          {"adaptive_speed", int(adaptiveSpeed_.load())}});
+      emit("progress", {{"counts", counts()}, {"phase", state_}});
     }
     publishPreview();
     if (armed_ || capturing_) {
