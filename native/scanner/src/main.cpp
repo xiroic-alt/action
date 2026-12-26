@@ -685,6 +685,11 @@ void exportResult(bool review = false, bool eager = false) {
       throw std::runtime_error(
           "scan has no usable image or row exceeds export limit");
     auto b = autoCropBounds(result_, orig);
+    // Clockwise90 工作帧为竖幅；导出时逆时针旋回 90° 得到与 0° 一致的横向图
+    const bool rotateExport = (profile_.optics.rotation == Rotation::Clockwise90);
+    if (rotateExport) {
+      b = Bounds{orig.x, orig.y, orig.height, orig.width};
+    }
     mkdir(directory_.c_str(), 0700);
     const auto stem = directory_ + "/scan_" + std::to_string(getpid()) + "_" +
                       std::to_string(generation_) + "_" + std::to_string(scan_);
@@ -734,8 +739,22 @@ void exportResult(bool review = false, bool eager = false) {
         const auto originalStart=clockUs();
         const auto readRow=[&](int y,uint8_t *pixels) {
           const auto started=clockUs();
-          if(exportCancel_ || result->readRow(y + b.y,pixels,mask.data(),b.width)!=Code::Ok)
-            throw std::runtime_error("scan image preparation cancelled or unavailable");
+          if (rotateExport) {
+            if (exportCancel_) throw std::runtime_error("scan image preparation cancelled");
+            // 输出横向图 (b.width x b.height) 对应竖幅画布 (x=orig.height-1-y, y=x_out)
+            const int srcY = y + b.x;
+            std::vector<uint8_t> col(b.height), colMask(b.height);
+            if (result->readRow(srcY, col.data(), colMask.data(), orig.height) != Code::Ok)
+              throw std::runtime_error("scan image preparation cancelled or unavailable");
+            for (int x = 0; x < b.width; ++x) {
+              const int srcX = orig.height - 1 - x;
+              pixels[x] = col[srcX];
+              mask[x] = colMask[srcX];
+            }
+          } else {
+            if(exportCancel_ || result->readRow(y + b.y,pixels,mask.data(),b.width)!=Code::Ok)
+              throw std::runtime_error("scan image preparation cancelled or unavailable");
+          }
           rowUs+=clockUs()-started;
         };
         bool triedStandard=false;
