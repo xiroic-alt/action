@@ -171,6 +171,10 @@ class WindowGeometry {
     std::uint64_t previousStart_ = 0, next_ = 0;
     bool hasPrevious_ = false;
     int carryX_ = 0, carryY_ = 0, carryScale_ = 0;
+    // 抑制直线划扫时 dy 的固定偏差累积（仅对 MELON 窄幅/横扫生效）
+    float dyBase_ = 0.0f;
+    int dySamples_ = 0;
+    float correctedDy(float dy);
 
   public:
     std::vector<Pose> consume(std::uint64_t start, const std::vector<y07::DecodedFrame> &,
