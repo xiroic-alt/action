@@ -1,4 +1,5 @@
 #include "internal.hpp"
+#include "phase_geometry.hpp"
 #include "photo_cpu.hpp"
 #include <cmath>
 #include <condition_variable>
@@ -256,6 +257,13 @@ struct Engine::Impl {
     }
     void preLoop() {
         Pages rotated;
+        // 相位相关方案不需要 NPU 模型，预热线程只保持待命。
+        preDone = true;
+        {
+            std::lock_guard<std::mutex> l(mutex);
+            preparation = {ModelState::Ready, "", 0};
+            cv.notify_all();
+        }
         for (;;) {
             std::shared_ptr<Scan> s;
             FramePtr f;
@@ -497,39 +505,26 @@ struct Engine::Impl {
             render.job = std::move(job);
             if (!render.job.scan->broken && !render.job.flush && render.job.frames.size() > 1) {
                 try {
-                    if (render.job.frames.size() > 32)
-                        throw std::runtime_error("internal_batch_overflow");
-                    if (!opened) {
-                        inference->open();
-                        opened = true;
-                        budget->loaded = true;
+                    // 用 OpenCV 相位相关按文字纹理逐帧配准，替代 pintu_32 模型推理。
+                    pen::pc::PhaseTracker tracker;
+                    std::vector<pen::pc::PhasePose> poses;
+                    poses.reserve(32);
+                    for (unsigned i = 0; i < render.job.frames.size(); ++i) {
+                        cv::Mat m(144, 80, CV_8UC1, render.job.frames[i]->match());
+                        poses.push_back(tracker.track(m));
                     }
-                    NetworkBatch batch;
-                    batch.validCount = render.job.frames.size();
-                    for (unsigned i = 0; i < batch.validCount; ++i)
-                        batch.gray[i] = render.job.frames[i]->match();
-                    Heads heads;
-                    inference->infer(batch, heads);
-                    if (inference->managedBytes() > 6 * MiB)
-                        throw std::runtime_error("backend_feature_budget_exceeded");
-                    std::array<y07::FloatHead, 9> views;
-                    for (unsigned h = 0; h < 9; ++h)
-                        views[h] = {heads[h].data(), heads[h].size()};
-                    render.decoded = y07::decodeBatch(views, 32);
+                    // 转换为 WindowGeometry 期望的 y07::DecodedFrame 契约
+                    render.decoded.clear();
+                    render.decoded.reserve(32);
+                    for (const auto &p : poses)
+                        render.decoded.push_back({p.dx, p.dy, p.angle_degrees, p.scale_delta,
+                                                  p.x2, p.y2, p.x3, p.y3, p.bug_logit});
                     {
                         std::lock_guard<std::mutex> l(render.job.scan->result->mutex);
                         ++render.job.scan->result->count.inferenceBatches;
                     }
                 } catch (const std::exception &e) {
                     render.error = e.what();
-                    inference->close();
-                    opened = false;
-                    budget->loaded = false;
-                    {
-                        std::lock_guard<std::mutex> guard(mutex);
-                        preparation.state = ModelState::Failed;
-                        preparation.error = render.error;
-                    }
                 }
             }
             {
