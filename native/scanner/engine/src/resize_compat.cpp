@@ -12,16 +12,6 @@ void resizeCamera(const cv::Mat &src, cv::Mat &dst, int width, int height) {
     if (src.type() != CV_8UC1 || width < 1 || height < 1 || width > 1024 || height > 1024)
         throw std::invalid_argument("resize_contract");
     dst.create(height, width, CV_8UC1);
-    // 横幅传感器进入竖幅模型输入：先按竖幅比例居中裁剪（保持等比），
-    // 再缩放到目标尺寸；这样文字在模型输入中的尺度接近训练分布，
-    // 同时不产生非等比压扁。
-    if (src.cols * height > src.rows * width) {
-        const int cropW = std::max(1, std::min(src.cols, int(src.rows) * width / height));
-        const int x0 = (src.cols - cropW) / 2;
-        cv::Mat cropped = src(cv::Rect(x0, 0, cropW, src.rows));
-        resizeCamera(cropped, dst, width, height);
-        return;
-    }
     const float sx = float(src.cols) / width, sy = float(src.rows) / height, ox = .5f * sx - .5f,
                 oy = .5f * sy - .5f;
     std::array<int, 1024> left, right, wx;
