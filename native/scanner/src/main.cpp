@@ -614,6 +614,11 @@ class Worker {
     }
     exportReplies_={};
   }
+static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int x, int y) {
+    std::vector<uint8_t> row(b.width), mask(b.width);
+    if (result->readRow(y, row.data(), mask.data(), b.width) != Code::Ok) return 255;
+    return x >= 0 && x < b.width ? row[x] : 255;
+}
   void exportResult(bool review = false, bool eager = false) {
     if (!exported_.empty()) {
       if(!eager)emit(review?"review_ready":"exported", {{"image", exported_},{"prepare_us",exportElapsedUs_},{"cached",true}});
@@ -629,10 +634,15 @@ class Worker {
     mkdir(directory_.c_str(), 0700);
     const auto stem = directory_ + "/scan_" + std::to_string(getpid()) + "_" +
                       std::to_string(generation_) + "_" + std::to_string(scan_);
+    // 竖幅工作帧(CounterClockwise90)导出时精确转置回横向：
+    // 画布 (cx,cy) -> 横向 (x=cy, y=cx) 的逆时针转置，保持全部像素不裁切。
+    const bool rotateExport = (config_.rotation == Rotation::CounterClockwise90);
+    const int outW = rotateExport ? b.height : b.width;
+    const int outH = rotateExport ? b.width : b.height;
     Json image = {{"path", stem + ".png"},
                  {"previewPath", stem + ".preview.png"},
-                 {"width", b.width},
-                 {"height", b.height},
+                 {"width", outW},
+                 {"height", outH},
                  {"source", "scan"}};
     auto c = counts();
     image["metadata"] = {
@@ -660,40 +670,57 @@ class Worker {
     if (profile_.optics.liftDarkPaper) image["metadata"]["paper_exposure"] = exposure_.info(lightRequestedUs_);
     exportCancel_=false;exportStartedUs_=clockUs();
     const auto encoding=profile_.platform==PlatformKind::Cvi?PngEncoding::Fast:PngEncoding::Standard;
-    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding]() mutable {
+    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding,rotateExport,outW,outH]() mutable {
       try {
-#ifdef SCANNER_TEST_SOURCE
-        if(mock_)if(const char *delay=getenv("PENCHAT_TEST_SCAN_EXPORT_MS")) {
-          const auto end=clockUs()+std::max(0,std::min(2000,atoi(delay)))*1000;
-          while(!exportCancel_&&clockUs()<end)std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-#endif
         std::vector<uint8_t> mask(b.width);
-        const double scale=std::min(1.,std::min(double(PreviewWidth)/b.width,double(PreviewHeight)/b.height));
-        const int w=std::max(1,int(b.width*scale)),h=std::max(1,int(b.height*scale));
+        std::vector<uint8_t> transposed;
+        if (rotateExport) {
+          // 按行读竖幅画布并把每列散射到横向输出，只占一份输出缓冲
+          transposed.assign(size_t(outW) * outH, 255);
+          std::vector<uint8_t> row(b.width);
+          for (int cy = 0; cy < b.height; ++cy) {
+            if (exportCancel_ || result->readRow(cy, row.data(), mask.data(), b.width) != Code::Ok)
+              throw std::runtime_error("scan image preparation cancelled or unavailable");
+            const int xOut = outW - 1 - cy;
+            for (int cx = 0; cx < b.width; ++cx)
+              transposed[size_t(cx) * outW + xOut] = row[cx];
+          }
+        }
+        const double scale=std::min(1.,std::min(double(PreviewWidth)/outW,double(PreviewHeight)/outH));
+        const int w=std::max(1,int(outW*scale)),h=std::max(1,int(outH*scale));
         PngTiming originalTiming,previewTiming;int64_t rowUs=0;
         const auto originalStart=clockUs();
         const auto readRow=[&](int y,uint8_t *pixels) {
           const auto started=clockUs();
-          if(exportCancel_ || result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok)
+          if(exportCancel_) throw std::runtime_error("scan image preparation cancelled or unavailable");
+          if (rotateExport) {
+            memcpy(pixels, transposed.data() + size_t(y) * outW, outW);
+          } else if (result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok) {
             throw std::runtime_error("scan image preparation cancelled or unavailable");
+          }
           rowUs+=clockUs()-started;
         };
         bool triedStandard=false;
         try {
-          writeGrayPng(image["path"],b.width,b.height,readRow,&originalTiming,encoding);
+          writeGrayPng(image["path"],outW,outH,readRow,&originalTiming,encoding);
         } catch (const PngSizeLimit &) {
           if(encoding==PngEncoding::Standard || exportCancel_)throw;
-          // Do not reject a scan that previously fit the size limit.
           triedStandard=true;
-          writeGrayPng(image["path"],b.width,b.height,readRow,&originalTiming);
+          writeGrayPng(image["path"],outW,outH,readRow,&originalTiming);
         }
         const auto originalDone=clockUs();
         if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
         const auto previewStart=clockUs();
-        std::vector<uint8_t> preview(size_t(w)*h),valid(preview.size());
-        if (result->readPreview(w,h,preview.data(),valid.data(),preview.size())!=Code::Ok)
-          throw std::runtime_error("scan preview unavailable");
+        // 预览图从已转置的横向缓冲按最近邻缩放，保持与原图同方向
+        std::vector<uint8_t> preview(size_t(w)*h);
+        for (int y=0;y<h;++y) {
+          const int sy=std::min(outH-1,int((y+0.5)*outH/h));
+          for (int x=0;x<w;++x) {
+            const int sx=std::min(outW-1,int((x+0.5)*outW/w));
+            preview[size_t(y)*w+x]=rotateExport ? transposed[size_t(sy)*outW+sx]
+                                                 : readPreviewPixel(result,b,sx,sy);
+          }
+        }
         const auto previewReadUs=clockUs()-previewStart;
         writeGrayPng(image["previewPath"],w,h,[&](int y,uint8_t *row) {
           if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
