@@ -80,16 +80,6 @@ cv::Matx33d rawToWork(int w, int h, Rotation r, int tw, int th) {
     }
     if (r == Rotation::HalfTurn)
         R = {-1, 0, double(w - 1), 0, -1, double(h - 1), 0, 0, 1};
-    // 与 resizeCamera 的等比补灰边保持一致：横幅传感器进入竖幅工作坐标时
-    // 按宽度等比缩放并垂直居中，避免非等比压扁。
-    if (r == Rotation::None && w * th > h * tw) {
-        // 与 resizeCamera 的居中裁剪一致：横幅源裁成竖幅比例后等比缩放
-        const double cropW = double(h) * double(tw) / double(th);
-        const double x0 = (double(w) - cropW) * .5;
-        const double s = double(tw) / cropW;
-        cv::Matx33d M(s, 0, -x0 * s, 0, s, 0, 0, 0, 1);
-        return M * R;
-    }
     double sx = double(tw) / ow, sy = double(th) / oh;
     return cv::Matx33d(sx, 0, (sx - 1) * .5, 0, sy, (sy - 1) * .5, 0, 0, 1) * R;
 }
