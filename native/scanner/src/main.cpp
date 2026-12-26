@@ -648,7 +648,59 @@ class Worker {
     }
     exportReplies_={};
   }
-  void exportResult(bool review = false, bool eager = false) {
+  // 按扫描结果的墨迹行自动裁切：
+// - 多行文字：扩展到能同时容纳全部文字行的最大完整框（不做二次裁切）
+// - 单行文字：仅保留该行上下边界，去掉空白/漂移边
+// - 无法可靠分行时：保留原始画布边界（避免误裁）
+struct TextBand { int y0, y1, ink, span; };
+static std::vector<TextBand> detectTextBands(const ResultHandle &result, const Bounds &b) {
+    std::vector<TextBand> bands;
+    if (b.width < 16 || b.height < 8) return bands;
+    const int W = std::min(b.width, 1024);
+    const int sampleW = std::max(1, W / 4);
+    std::vector<double> inkRatio(b.height, 0.0);
+    std::vector<uint8_t> gray(b.width), mask(b.width);
+    for (int y = 0; y < b.height; ++y) {
+        if (result->readRow(y, gray.data(), mask.data(), b.width) != Code::Ok) return {};
+        int ink = 0, valid = 0;
+        for (int i = 0; i < sampleW; ++i) {
+            int x = int((i + 0.5) * b.width / sampleW);
+            if (!mask[x]) continue;
+            ++valid;
+            if (gray[x] < 175) ++ink;  // 墨迹（比纯白背景明显暗）
+        }
+        inkRatio[y] = valid > 0 ? double(ink) / double(valid) : 0.0;
+    }
+    // 找连续墨迹行段（允许行内 1~2 行空隙用于笔画断裂）
+    const double thr = 0.008;
+    int y = 0;
+    while (y < b.height) {
+        if (inkRatio[y] < thr) { ++y; continue; }
+        int y0 = y, y1 = y, gap = 0, count = 0;
+        while (y < b.height) {
+            if (inkRatio[y] >= thr) { y1 = y; gap = 0; ++count; ++y; }
+            else { ++gap; ++y; if (gap > 3) break; }
+        }
+        // 过滤孤立噪点（极短高度或极低墨量）
+        if (count >= 3 && y1 - y0 >= 2) bands.push_back({y0, y1, count, y1 - y0 + 1});
+    }
+    return bands;
+}
+
+static Bounds autoCropBounds(const ResultHandle &result, const Bounds &orig) {
+    if (orig.width < 16 || orig.height < 8) return orig;
+    auto bands = detectTextBands(result, orig);
+    if (bands.empty()) return orig;
+    int y0 = bands.front().y0, y1 = bands.back().y1;
+    // 单行/多行只按纵向收紧，保留全部横向内容，避免左右裁掉未扫全的字
+    int pad = bands.size() == 1 ? 6 : 10;
+    y0 = std::max(0, y0 - pad);
+    y1 = std::min(orig.height, y1 + pad + 1);
+    if (y1 - y0 < 12 || y1 - y0 > orig.height - 4) return orig;
+    return Bounds{orig.x, y0, orig.width, y1 - y0};
+}
+
+void exportResult(bool review = false, bool eager = false) {
     if (!exported_.empty()) {
       if(!eager)emit(review?"review_ready":"exported", {{"image", exported_},{"prepare_us",exportElapsedUs_},{"cached",true}});
       return;
@@ -656,10 +708,11 @@ class Worker {
     if(!eager)exportReplies_[review?0:1]={true,request_};
     if(exportTask_.valid())return;
     if (!finished_ || !result_)return;
-    auto b = result_->bounds();
-    if (b.width < 1 || b.height < 1 || b.width > 1024 * 1024)
+    const auto orig = result_->bounds();
+    if (orig.width < 1 || orig.height < 1 || orig.width > 1024 * 1024)
       throw std::runtime_error(
           "scan has no usable image or row exceeds export limit");
+    auto b = autoCropBounds(result_, orig);
     mkdir(directory_.c_str(), 0700);
     const auto stem = directory_ + "/scan_" + std::to_string(getpid()) + "_" +
                       std::to_string(generation_) + "_" + std::to_string(scan_);
@@ -709,7 +762,7 @@ class Worker {
         const auto originalStart=clockUs();
         const auto readRow=[&](int y,uint8_t *pixels) {
           const auto started=clockUs();
-          if(exportCancel_ || result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok)
+          if(exportCancel_ || result->readRow(y + b.y,pixels,mask.data(),b.width)!=Code::Ok)
             throw std::runtime_error("scan image preparation cancelled or unavailable");
           rowUs+=clockUs()-started;
         };
