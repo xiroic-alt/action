@@ -29,8 +29,6 @@ struct CapturePolicy {
   // Optional input-rate cap. Some sensors (e.g. OV7251) deliver ~110 fps; the
   // 32-frame windows and 8-frame overlap are tuned for the lower training rate.
   int maxFps = 0;
-  // 按笔尖移动速度自适应采样帧率（快扫多取帧，慢扫少取帧）
-  bool adaptiveFps = false;
 };
 struct OpticalSpec {
   OpticalRotation rotation = OpticalRotation::CounterClockwise90;
@@ -162,8 +160,6 @@ inline const std::array<ProfileRegistration,6> &scanProfiles() {
     melon.videoNode="/dev/video12";
     melon.capture={StartupPolicy::StandardFirst,ScanBoundary::TimestampWindow,NodePolicy::RkIspPaths,
       {{"/dev/video12","rkisp_selfpath"},{"/dev/video11","rkisp_mainpath"}},CaptureFormat::Nv12};
-    melon.capture.maxFps=0;
-    melon.capture.adaptiveFps=false;
     melon.light=ScanLight::ConfiguredGpio;
     melon.boardIo={"RK3562_Melon_V0","ir_gpio_number","white_gpio_number",
       {"led_control","platform-led_control-event"},{"adc-keys","platform-adc-keys-event"},
