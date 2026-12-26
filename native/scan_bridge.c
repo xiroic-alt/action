@@ -220,32 +220,15 @@ static void process_one_packet(const char *buf, size_t n) {
     if (!json_str(buf, "type", type, sizeof(type))) return;
     if (strcmp(type, "lease") == 0) {
         if (n < sizeof(g_last_lease)) { memcpy(g_last_lease, buf, n); g_last_lease[n] = 0; }
-        // 构造去掉 "lease":{...} 后的 JSON 回执（保留原字段其余部分）
-        const char *lp = strstr(buf, "\"lease\":");
-        char out[16384];
-        if (lp) {
-            const char *lb = strchr(lp, '{');
-            if (lb) {
-                int depth = 0; const char *le = lb;
-                while (*le) { if (*le == '{') depth++; else if (*le == '}') { depth--; if (depth == 0) { le++; break; } } le++; }
-                // 去掉前面的逗号（如果有）
-                const char *cut_start = lp;
-                while (cut_start > buf && (*(cut_start - 1) == ',' || *(cut_start - 1) == ' ')) cut_start--;
-                // 复制前半段（带 generation/session/requestId）
-                size_t pre = (size_t)(cut_start - buf);
-                int m = snprintf(out, sizeof(out), "{\"v\":1,\"type\":\"lease_ack\",\"generation\":%llu,\"session\":\"%s\"}",
-                    (unsigned long long)json_num(buf, "generation", g_gen), g_session);
-                (void)pre; (void)out; (void)m;
-                // 直接用精确字段生成（避免复杂括号解析边界问题），包含 lease_stage
-                char stage[64] = "";
-                json_str(buf, "lease_stage", stage, sizeof(stage));
-                int len = snprintf(out, sizeof(out), "{\"v\":1,\"type\":\"lease_ack\",\"generation\":%llu,\"session\":\"%s\",\"requestId\":%llu,\"lease_stage\":\"%s\"}",
-                    (unsigned long long)json_num(buf, "generation", g_gen), g_session,
-                    (unsigned long long)json_num(buf, "requestId", 0), stage);
-                if (len > 0) send_raw(out, (size_t)len);
-                return;
-            }
-        }
+        char stage[64] = "";
+        json_str(buf, "lease_stage", stage, sizeof(stage));
+        char out[1024];
+        int len = snprintf(out, sizeof(out),
+            "{\"v\":1,\"type\":\"lease_ack\",\"generation\":%llu,\"session\":\"%s\",\"requestId\":%llu,\"lease_stage\":\"%s\"}",
+            (unsigned long long)json_num(buf, "generation", g_gen), g_session,
+            (unsigned long long)json_num(buf, "requestId", 0), stage);
+        if (len > 0) send_raw(out, (size_t)len);
+        return;
     } else if (strcmp(type, "media_yield") == 0) {
         // 回 media_ack
         char out[1024];
