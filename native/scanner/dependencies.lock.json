@@ -5,7 +5,7 @@
     "engine/include/pen_stream/stream.hpp": "a8e8aa423537bbdcb9d91fb2e0b259fc4e5e76b787c5c3f3fe1156cadf2d0ea9",
     "engine/include/rknn/rknn_api.h": "c48e11a6f41b451a5fd1e4ad774ea60252d3d94f78bee9b21ea3d21b21deba9a",
     "engine/src/canvas.cpp": "be90f755d2ba811034697ff7e7491be54a7554495233babc1a364b48d1b45982",
-    "engine/src/geometry.cpp": "cb9e9b28fde32e9d891f9ebaafb039f977397501ed9b68b36a90fc16e9eb6093",
+    "engine/src/geometry.cpp": "c000d303ebc84aa9696b658dae838499c0e0fb9152814e539b70d84625132842",
     "engine/src/geometry_decoder.cpp": "044f6de680b4514277b3691ad972facef29d48038a83423e312e2dfb5c932766",
     "engine/src/geometry_decoder.hpp": "055c87481ee716559b58f22adf997d7a1a0e9bd96d118e65ca434ce2ab8b8fdd",
     "engine/src/internal.hpp": "53450faf989fc557dc46b81891571a6519846565063159e5a98272575e3a57bf",
