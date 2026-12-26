@@ -160,7 +160,7 @@ std::vector<Pose> WindowGeometry::consume(std::uint64_t start,
         // on its eight shared frames. Do not substitute the offline averager.
         const auto &f = (hasPrevious_ && i < 8) ? previous_[24 + i] : now[i];
         x += f.dx;
-        y += correctedDy(f.dy);
+        y += f.dy;
         scale += f.scale_delta;
         out.push_back({start + i, construct(f, x + float(carryX_), y + float(carryY_),
                                             scale + float(carryScale_) + 1.f)});
@@ -184,7 +184,7 @@ std::vector<Pose> WindowGeometry::flush() {
     for (unsigned i = 24; i < 32; ++i) {
         auto &f = previous_[i];
         x += f.dx;
-        y += correctedDy(f.dy);
+        y += f.dy;
         scale += f.scale_delta;
         out.push_back({previousStart_ + i, construct(f, x + float(carryX_), y + float(carryY_),
                                                      scale + float(carryScale_) + 1.f)});
