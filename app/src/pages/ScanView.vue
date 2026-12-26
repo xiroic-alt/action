@@ -301,12 +301,13 @@ export default {
       this.ready = false; this.statusLabel = "已取消"; this.statusText = "已释放笔头。重新扫描请点“准备就绪”。";
     },
     discardImage() {
-      if (this.mod && this.imagePath) {
-        try { this.mod.command("discard", "\"scanId\":" + this.extractScanId(this.imagePath)); } catch { /* ignore */ }
-      }
-      this.imagePath = ""; this.ready = false;
-      this.pullPreview();
-      if (!this.previewTimer) this.previewTimer = setInterval(this.pullPreview, 280);
+      // 重新扫描：直接干净重启扫描器（避免 discard 命令等待导出线程导致卡顿/无响应）
+      try { this.stopWorkerOnly(); } catch { /* ignore */ }
+      this.imagePath = ""; this.previewSrc = ""; this.previewW = 0; this.previewH = 0;
+      this.ready = false;
+      this.statusLabel = "准备中";
+      this.statusText = "正在重新准备扫描引擎…";
+      this.startWorker();
     },
     extractScanId(p: string): number {
       const m = /scan_\d+_\d+_(\d+)\.png/.exec(p);
