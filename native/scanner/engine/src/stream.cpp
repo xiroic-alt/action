@@ -543,7 +543,8 @@ struct Engine::Impl {
         budget->loaded = false;
         {
             std::lock_guard<std::mutex> l(mutex);
-            preparation = {};
+            // 相位相关模式不使用模型；npuLoop 提前退出时不要清掉 Ready 状态，
+            // 否则 Worker 会永远停在 warming。
             npuDone = true;
             cv.notify_all();
         }
