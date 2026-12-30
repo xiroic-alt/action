@@ -12,7 +12,7 @@
     "engine/src/photo_cpu.hpp": "93853dd21d8d654c230e525149912be6a0e2408160ec9f586aa7a362068231b0",
     "engine/src/resize_compat.cpp": "cd379a3215484087753ef6d929c7e60d9b2db5e22daa589c67a5b58495a3fa82",
     "engine/src/rknn.cpp": "0012ef4a069673647aa6106f6aae151ac88fee3ef915755a89772fcc406ea442",
-    "engine/src/stream.cpp": "4699fd08b8dcb7f6dd02acbd0e88b0e3473c36ccad8fe0069039d393070e26f0",
+    "engine/src/stream.cpp": "6461248a86f7fe12db5956dcc147bcba64a7584be1d1109b764357d2f2255415",
     "engine/tests/fake_runtime.cpp": "2d7f7780a3faa239bb39c7e152a06a218554559a1f3b5f540602314a666a2da8",
     "engine/tests/test_adapter.cpp": "90d08f0fad9d704c7664f7c6c017638b7c9f24bc28fdff18bd3086de41e84cc0",
     "engine/tests/test_stream.cpp": "248e5990d942ca45f92d2adbb26e62ded2c8305356288785372b2fda7c62bbab",
