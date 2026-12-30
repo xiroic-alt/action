@@ -130,6 +130,9 @@ struct Engine::Impl {
         brightnessScratch.reserve(160 * 288);
         cv::setNumThreads(1);
         cv::ocl::setUseOpenCL(false);
+        // 相位相关方案不加载模型：引擎创建即视为就绪，避免 prepareModel 与
+        // 已提前退出的 npuLoop 竞态把状态卡在 Preparing。
+        preparation = {ModelState::Ready, "", 0};
         try {
             preThread = std::thread([this] { preLoop(); });
             npuThread = std::thread([this] { npuLoop(); });
