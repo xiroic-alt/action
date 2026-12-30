@@ -260,8 +260,8 @@ struct Engine::Impl {
     }
     void preLoop() {
         Pages rotated;
-        // 相位相关方案不需要 NPU 模型，预热线程只保持待命。
-        preDone = true;
+        // 相位相关方案不需要 NPU 模型，但 npuLoop 仍负责窗口切分与出队，
+        // 因此不能提前置 preDone（否则渲染线程永远收不到任务，扫描卡在 processing）。
         {
             std::lock_guard<std::mutex> l(mutex);
             preparation = {ModelState::Ready, "", 0};
