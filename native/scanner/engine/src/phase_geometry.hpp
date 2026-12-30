@@ -68,7 +68,10 @@ class PhaseTracker {
             dy = 0.6f * dy + 0.4f * prevDy_;
         }
         prevDx_ = dx; prevDy_ = dy;
-        p.dx = dx; p.dy = dy;
+        p.dx = dx;
+        // 水平字行扫描：纵向(垂直于字行)的相位相关容易受笔画结构干扰，
+        // 逐帧微小偏差累积会让整行文字上下重影/错位；这里锁定纵向为 0。
+        p.dy = 0.f;
         // 累计位移只用于调试；WindowGeometry 会自己累加 dx/dy
         accX_ += dx; accY_ += dy; ++count_;
         // 角度/缩放：相位相关本身不估旋转，保守给 0（横扫纸面基本无旋转，
