@@ -806,7 +806,8 @@ public:
          std::string directory, bool mock, const CaptureProfile &profile,
          std::string replay = std::string())
       : fd_(fd), slot_(slot), resources_(std::move(resources)),
-        directory_(std::move(directory)), mock_(mock), profile_(profile), light_(mock,[this](bool on){hardware_->light(on);}) {
+        directory_(std::move(directory)), mock_(mock || !replay.empty()), profile_(profile),
+        light_(mock || !replay.empty(), [this](bool on){hardware_->light(on);}) {
     replayDir_ = std::move(replay);
     if (!replayDir_.empty()) mock_ = true;
     if (!profile_.supported())
