@@ -166,8 +166,9 @@ inline const std::array<ProfileRegistration,6> &scanProfiles() {
       {"led_control","platform-led_control-event"},{"adc-keys","platform-adc-keys-event"},
       134,102,GpioOwnership::TrackExport,KeyDiscovery::NameAndCode};
     melon.homeName="adc-keys";
-    // 引擎内部用竖幅工作帧（模型无失真、能自动跟字）；导出 PNG 时旋转回横向。
-    melon.optics={OpticalRotation::CounterClockwise90,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
+    // 相位相关直接在原始横帧上做帧间配准（文字横向排列，扫描方向与字行一致），
+    // 不再需要为模型旋转成竖幅；输出即 0° 横向图。
+    melon.optics={OpticalRotation::None,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
     CaptureProfile s6{"s6-pag7920","pag7920",320,240};
     s6.platform=PlatformKind::Cvi;
     s6.capture={StartupPolicy::CviPipeline,ScanBoundary::TimestampWindow,NodePolicy::Fixed,{},CaptureFormat::CviGray8};
