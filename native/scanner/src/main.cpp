@@ -16,6 +16,8 @@
 #include <condition_variable>
 #include <csignal>
 #include <deque>
+#include <dirent.h>
+#include <atomic>
 #include <fcntl.h>
 #include <fstream>
 #include <future>
@@ -220,6 +222,10 @@ class Worker {
   uint64_t observedKeyEdges_=0, modelPrepareRequests_=0;
   unsigned ocrSequence_ = 0;
   bool mock_ = false, armed_ = false, capturing_ = false, finished_ = false;
+  std::string replayDir_;
+  std::thread replayThread_;
+  bool replayStarted_ = false;
+  std::atomic<bool> replayStop_{false};
 #ifdef SCANNER_TEST_SOURCE
   std::atomic<int> mockMemory_{0};
 #endif
@@ -741,11 +747,68 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
     });
   }
 
+  // ---- 自动回放测试模式：不依赖摄像头和人工划扫 ----
+  static bool loadPgm(const std::string &path, int &w, int &h, std::vector<uint8_t> &data) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    std::string magic; f >> magic;
+    if (magic != "P5") return false;
+    auto nextToken = [&](std::string &tok) -> bool {
+      for (;;) {
+        if (!(f >> tok)) return false;
+        if (!tok.empty() && tok[0] == '#') { std::string rest; std::getline(f, rest); continue; }
+        return true;
+      }
+    };
+    std::string t;
+    if (!nextToken(t)) return false; w = std::atoi(t.c_str());
+    if (!nextToken(t)) return false; h = std::atoi(t.c_str());
+    if (!nextToken(t)) return false; int maxv = std::atoi(t.c_str());
+    if (w < 2 || h < 2 || maxv <= 0 || maxv > 255) return false;
+    char sep = 0; f.get(sep);
+    data.resize(size_t(w) * h);
+    f.read(reinterpret_cast<char *>(data.data()), std::streamsize(data.size()));
+    return f.gcount() == std::streamsize(data.size());
+  }
+  void replayLoop() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    if (replayStop_) return;
+    std::vector<std::string> files;
+    DIR *d = opendir(replayDir_.c_str());
+    if (d) {
+      while (auto *e = readdir(d)) {
+        std::string n = e->d_name;
+        if (n.size() > 4 && n.rfind("frame_", 0) == 0 && n.substr(n.size() - 4) == ".pgm")
+          files.push_back(n);
+      }
+      closedir(d);
+    }
+    std::sort(files.begin(), files.end());
+    if (files.empty()) return;
+    keyEvent(true);
+    for (int i = 0; i < 200 && !capturing_ && !replayStop_; ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    uint64_t seq = 0;
+    for (const auto &name : files) {
+      if (replayStop_) break;
+      int w = 0, h = 0;
+      std::vector<uint8_t> pixels;
+      if (!loadPgm(replayDir_ + "/" + name, w, h, pixels)) continue;
+      if (w != profile_.width || h != profile_.height) continue;
+      frame({pixels.data(), pixels.size(), w, h, w, seq++, clockUs()});
+      std::this_thread::sleep_for(std::chrono::milliseconds(33));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    keyEvent(false);
+  }
 public:
   Worker(int fd, PreviewSlot *slot, std::string resources,
-         std::string directory, bool mock, const CaptureProfile &profile)
+         std::string directory, bool mock, const CaptureProfile &profile,
+         std::string replay = std::string())
       : fd_(fd), slot_(slot), resources_(std::move(resources)),
         directory_(std::move(directory)), mock_(mock), profile_(profile), light_(mock,[this](bool on){hardware_->light(on);}) {
+    replayDir_ = std::move(replay);
+    if (!replayDir_.empty()) mock_ = true;
     if (!profile_.supported())
       throw std::runtime_error("unsupported scan board or pen sensor");
     if(profile_.handoff.mediaHandoff)hardware_->beforeRestore([this]{yieldMedia();});
@@ -774,6 +837,8 @@ public:
     calibration();
   }
   ~Worker() {
+    replayStop_ = true;
+    if (replayThread_.joinable()) replayThread_.join();
     try {
       disarm();
     } catch (...) {
@@ -1030,6 +1095,11 @@ public:
           armed_ = true;
           state_ = "ready";
           emit("ready", {{"model_prepared_us", model.elapsedUs}});
+          if (!replayDir_.empty() && !replayStarted_) {
+            replayStarted_ = true;
+            replayStop_ = false;
+            replayThread_ = std::thread([this] { replayLoop(); });
+          }
         } else {
           hardware_->start();
           if(overlayObserving_)hardware_->observeKeysOnly(true);
@@ -1190,7 +1260,7 @@ public:
 int main(int argc, char **argv) {
   configureScannerAllocator();
   int fd = -1, preview = -1, processLock = -1;
-  std::string resources, directory;
+  std::string resources, directory, replay;
   bool mock = false;
 #ifdef SCANNER_TEST_SOURCE
   std::string mockProfile="orange";
@@ -1217,6 +1287,8 @@ int main(int argc, char **argv) {
       resources = v;
     else if (a == "--data-dir")
       directory = v;
+    else if (a == "--replay")
+      replay = v;
     else
       return 2;
   }
@@ -1252,7 +1324,7 @@ int main(int argc, char **argv) {
               : mockProfile=="s6" ? scanProfile("Cvitek Cv1826 for Youdao Plum V0 version", "PIXART_PAG7920_MIPI_240P_100FPS_10BIT")
               : scanProfile("Rockchip RK3562 ORANGE LP4 V10 Board", "sc2356");
 #endif
-    Worker worker(fd, slot, resources, directory, mock, profile);
+    Worker worker(fd, slot, resources, directory, mock, profile, replay);
     while (running) {
       pollfd p{fd, POLLIN, 0};
       poll(&p, 1, worker.idle() ? -1 : 5);
