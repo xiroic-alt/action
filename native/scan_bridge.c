@@ -309,6 +309,11 @@ static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValue
         const char *wd = JS_ToCString(ctx, argv[1]);
         if (wd) { snprintf(base_dir, sizeof(base_dir), "%s", wd); JS_FreeCString(ctx, wd); }
     }
+    char replay_dir[1024] = "";
+    if (argc > 2) {
+        const char *rd = JS_ToCString(ctx, argv[2]);
+        if (rd) { snprintf(replay_dir, sizeof(replay_dir), "%s", rd); JS_FreeCString(ctx, rd); }
+    }
     if (base_dir[0] == 0 && find_file_path(NULL, base_dir, sizeof(base_dir)) < 0)
         return JS_ThrowInternalError(ctx, "未找到本笔上的 penchat-scanner（请先安装原版 PenChat）");
     // 每次显式 start 都重建干净会话，避免旧进程卡在 disarmed / 无轮询状态
@@ -341,10 +346,13 @@ static JSValue js_start(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     if (pv == MAP_FAILED) { close(sv[0]); close(sv[1]); close(mpfd); return JS_ThrowInternalError(ctx, "mmap failed"); }
 
     char fd3[16] = "3", fd4[16] = "4";
-    char *args[11];
-    args[0] = bin; args[1] = "--bridge-fd"; args[2] = fd3;
-    args[3] = "--preview-fd"; args[4] = fd4; args[5] = "--resources"; args[6] = res;
-    args[7] = "--data-dir"; args[8] = g_out_dir; args[9] = NULL; args[10] = NULL;
+    char *args[15];
+    int ac = 0;
+    args[ac++] = bin; args[ac++] = "--bridge-fd"; args[ac++] = fd3;
+    args[ac++] = "--preview-fd"; args[ac++] = fd4; args[ac++] = "--resources"; args[ac++] = res;
+    args[ac++] = "--data-dir"; args[ac++] = g_out_dir;
+    if (replay_dir[0]) { args[ac++] = "--replay"; args[ac++] = replay_dir; }
+    args[ac] = NULL;
 
     g_bg_running = 0;
     usleep(60000);
