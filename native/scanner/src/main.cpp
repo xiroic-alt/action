@@ -689,7 +689,7 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
     const auto result=result_;
     if (profile_.optics.liftDarkPaper) image["metadata"]["paper_exposure"] = exposure_.info(lightRequestedUs_);
     exportCancel_=false;exportStartedUs_=clockUs();
-    const auto encoding=profile_.platform==PlatformKind::Cvi?PngEncoding::Fast:PngEncoding::Standard;
+    const auto encoding=PngEncoding::Fast;
     exportTask_=std::async(std::launch::async,[this,result,image,b,encoding,rotateExport,outW,outH]() mutable {
       try {
         std::vector<uint8_t> mask(b.width);
@@ -1272,7 +1272,7 @@ public:
       }
     }
     if (scan_ && !finished_ && clockUs() >= nextPreview_) {
-      nextPreview_ = clockUs() + 100000;
+      nextPreview_ = clockUs() + 250000;
       requestPreview();
       emit("progress", {{"counts", counts()}, {"phase", state_}});
     }
