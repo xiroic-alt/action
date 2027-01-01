@@ -83,6 +83,31 @@ class PhaseTracker {
         return (sab - sa * sb / n) / std::sqrt(va * vb);
     }
 
+    static double bandNccDy(const cv::Mat &a, const cv::Mat &b, int dx, int dy,
+                            int y0, int y1) {
+        const int W = a.cols, H = a.rows;
+        const auto *ap = a.ptr<std::uint8_t>(0);
+        const auto *bp = b.ptr<std::uint8_t>(0);
+        double sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0;
+        unsigned n = 0;
+        for (int y = std::max(y0, 1 - dy); y < std::min(y1, H - 1 - dy); y += 2) {
+            const int yy = y + dy;
+            const int rowA = y * W, rowB = yy * W;
+            for (int x = 7; x < W - 7; x += 2) {
+                const int xx = x + dx;
+                if (xx < 3 || xx >= W - 3) continue;
+                const int i = rowA + x, j = rowB + xx;
+                const double va = 4.0 * ap[i] - ap[i - 1] - ap[i + 1] - ap[i - W] - ap[i + W];
+                const double vb = 4.0 * bp[j] - bp[j - 1] - bp[j + 1] - bp[j - W] - bp[j + W];
+                sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb; ++n;
+            }
+        }
+        if (n < 80) return -2.0;
+        const double va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+        if (va < 2000.0 || vb < 2000.0) return -2.0;
+        return (sab - sa * sb / n) / std::sqrt(va * vb);
+    }
+
   public:
     void reset() { prev_.release(); havePrev_ = false; count_ = 0; }
 
@@ -109,6 +134,7 @@ class PhaseTracker {
         const int R = std::max(4, W / 5); // 80 -> 16, 160 -> 32
         std::array<double, 6> shifts{};
         std::array<double, 6> peaks{};
+        std::array<double, 6> dys{};
         unsigned used = 0;
         for (int band = 0; band < 6; ++band) {
             std::vector<double> score(2 * R + 1, -2.0);
@@ -129,6 +155,17 @@ class PhaseTracker {
             }
             shifts[used] = refineBandDx(prev_, gray, bestDx + sub, bandY0[band], bandY1[band]);
             peaks[used] = best;
+            // Vertical displacement is only trusted when it is clearly above
+            // the per-frame correlation noise; otherwise keep the baseline.
+            double bestDy = 0.0, bestDyScore = bandNccDy(prev_, gray, bestDx, 0,
+                                                        bandY0[band], bandY1[band]);
+            const int dyRange = std::max(2, H / 96);
+            for (int dy = -dyRange; dy <= dyRange; ++dy) {
+                if (dy == 0) continue;
+                const double score = bandNccDy(prev_, gray, bestDx, dy, bandY0[band], bandY1[band]);
+                if (score > bestDyScore) { bestDyScore = score; bestDy = dy; }
+            }
+            dys[used] = bestDy;
             ++used;
         }
         // Advance the reference even when this frame is rejected, otherwise the
@@ -143,8 +180,14 @@ class PhaseTracker {
         if (consistent < 3) return p;
         // Convert image-pixel displacement to 80x144 model units and invert
         // the sign (WindowGeometry dx is canvas progression, not image shift).
-        p.dx = float(-median * (80.0 / double(W)));
-        p.dy = 0.f; // Keep horizontal text baselines from accumulating vertical noise.
+        const double unit = 80.0 / double(W);
+        p.dx = float(-median * unit);
+        std::sort(dys.begin(), dys.begin() + used);
+        const double medianDy = dys[used / 2];
+        // Deadband: a sub-pixel vertical jitter is noise; only a clear line
+        // movement is followed. This preserves the anti-drift behavior while
+        // allowing the stitcher to track real vertical pen motion.
+        p.dy = std::fabs(medianDy) >= 1.0 ? float(-medianDy * unit) : 0.f;
         p.angle_degrees = 0.f;
         p.scale_delta = 0.f;
         ++count_;
