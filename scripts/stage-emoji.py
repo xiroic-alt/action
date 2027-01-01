@@ -18,7 +18,7 @@ INPUTS = {
                    'd841b5761c3b633905ffead6399683971cea33735e4c05833a2d6efbb3ba1a00'),
     'emoji-test.txt': ('https://unicode.org/Public/emoji/16.0/emoji-test.txt',
                        '24f0c534e86cf142e2496953e8f0e46a3e702392911eddcd29c6cced85139697'),
-    'unicode-LICENSE.txt': ('https://www.unicode.org/license.txt', 'e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96'),
+    'unicode-LICENSE.txt': ('https://www.unicode.org/license.txt', '03a3b92269da0ea598414e4bd3a1684731ab824ee00c25069f1229c8df07210d'),
 }
 
 def fetch(name, url, digest):

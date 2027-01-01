@@ -2,8 +2,10 @@
 #include <array>
 #include <cstddef>
 #include <vector>
+#include <cmath>
+#include <algorithm>
+#include <cstdint>
 #include <opencv2/core.hpp>
-#include <opencv2/imgproc.hpp>
 
 // 基于 OpenCV 相位相关的帧间配准，替代 pintu_32 的几何位姿输出。
 // 对相邻帧的 80x144 灰度纹理做 Hann 窗相位相关，得到亚像素位移；
@@ -19,66 +21,129 @@ struct PhasePose {
 };
 
 class PhaseTracker {
-    cv::Mat hann_;
     cv::Mat prev_;
-    float accX_ = 0.f, accY_ = 0.f;
-    float prevDx_ = 0.f, prevDy_ = 0.f;
+    bool havePrev_ = false;
+    float prevDx_ = 0.f;
     int count_ = 0;
-    double confidence_ = 1.0;
 
-  public:
-    PhaseTracker() {
-        hann_ = cv::Mat::ones(144, 80, CV_32F);
-        // 二维 Hann 窗：抑制边缘，提升相位相关峰的信噪比
-        for (int y = 0; y < 144; ++y) {
-            float wy = 0.5f * (1.f - std::cos(2.f * 3.14159265358979323846f * y / 143.f));
-            for (int x = 0; x < 80; ++x) {
-                float wx = 0.5f * (1.f - std::cos(2.f * 3.14159265358979323846f * x / 79.f));
-                hann_.at<float>(y, x) = wx * wy;
+    static double refineBandDx(const cv::Mat &a, const cv::Mat &b, double initial,
+                               int y0, int y1) {
+        const auto *ap = a.ptr<std::uint8_t>(0);
+        const auto *bp = b.ptr<std::uint8_t>(0);
+        double dx = initial;
+        for (int iteration = 0; iteration < 6; ++iteration) {
+            double numerator = 0.0, denominator = 0.0;
+            unsigned used = 0;
+            for (int y = y0; y < y1; y += 2) {
+                const int row = y * 80;
+                for (int x = 5; x < 75; x += 2) {
+                    const double q = x + dx;
+                    if (q < 2.0 || q > 77.0) continue;
+                    const int ix = int(std::floor(q));
+                    const double alpha = q - ix;
+                    const double left = bp[row + ix];
+                    const double right = bp[row + ix + 1];
+                    const double current = left * (1.0 - alpha) + right * alpha;
+                    const double gradient = (double(bp[row + ix + 1]) - bp[row + ix - 1]) * 0.5;
+                    const double residual = current - double(ap[row + x]);
+                    // Huber weight prevents saturated/specular pixels dominating.
+                    const double weight = std::fabs(residual) <= 48.0 ? 1.0 : 48.0 / std::fabs(residual);
+                    numerator += weight * gradient * residual;
+                    denominator += weight * gradient * gradient;
+                    ++used;
+                }
+            }
+            if (used < 120 || denominator < 1e-6) break;
+            const double step = std::max(-1.0, std::min(1.0, -numerator / denominator));
+            dx += step;
+            if (std::fabs(step) < 0.002) break;
+        }
+        return dx;
+    }
+
+    static double bandNcc(const cv::Mat &a, const cv::Mat &b, int dx, int y0, int y1) {
+        const auto *ap = a.ptr<std::uint8_t>(0);
+        const auto *bp = b.ptr<std::uint8_t>(0);
+        double sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0;
+        unsigned n = 0;
+        for (int y = y0; y < y1; y += 2) {
+            const int row = y * 80;
+            for (int x = 7; x < 73; x += 2) {
+                const int xx = x + dx;
+                if (xx < 3 || xx >= 77) continue;
+                // High-pass samples reduce sensitivity to slow illumination ramps.
+                const int i = row + x, j = row + xx;
+                const double va = 4.0 * ap[i] - ap[i - 1] - ap[i + 1] - ap[i - 80] - ap[i + 80];
+                const double vb = 4.0 * bp[j] - bp[j - 1] - bp[j + 1] - bp[j - 80] - bp[j + 80];
+                sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb; ++n;
             }
         }
+        if (n < 80) return -2.0;
+        const double va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+        if (va < 2000.0 || vb < 2000.0) return -2.0;
+        return (sab - sa * sb / n) / std::sqrt(va * vb);
     }
-    void reset() { prev_.release(); accX_ = accY_ = 0.f; prevDx_ = prevDy_ = 0.f; count_ = 0; }
 
-    // 输入 80x144 CV_8UC1（与 FramePtr::match() 一致），返回 batch-local 位姿增量
+  public:
+    void reset() { prev_.release(); havePrev_ = false; prevDx_ = 0.f; count_ = 0; }
+
+    // Multi-band normalized cross-correlation on 80x144 text patches.
+    // Independent horizontal strips vote for one common x shift. This is more
+    // robust than a whole-frame phase peak when the image contains repeated
+    // strokes, blank margins, or vertically varying print density.
     PhasePose track(const cv::Mat &gray) {
         PhasePose p;
-        if (gray.empty() || gray.cols != 80 || gray.rows != 144) return p;
-        cv::Mat f;
-        gray.convertTo(f, CV_32F, 1.0 / 255.0);
-        f -= cv::mean(f);
-        cv::Mat win;
-        cv::multiply(f, hann_, win);
-        if (prev_.empty()) {
-            prev_ = win.clone();
+        if (gray.empty() || gray.cols != 80 || gray.rows != 144 || gray.type() != CV_8UC1) return p;
+        if (!havePrev_) {
+            gray.copyTo(prev_);
+            havePrev_ = true;
             return p;
         }
-        double response = 0.0;
-        cv::Point2d shift = cv::phaseCorrelate(prev_, win, cv::Mat(), &response);
-        prev_ = win.clone();
-        // 位移是“当前帧相对上一帧”的移动；原始模型输出的 dx/dy 是负号约定（纸面相对镜头）
-        float dx = -float(shift.x), dy = -float(shift.y);
-        // 低响应时保守地认为纸面没有可用位移证据，不外推旧速度；
-        // 将旧速度继续乘 0.5 会在停笔后产生累积假位移。
-        if (!std::isfinite(response) || response < 0.10 ||
-            !std::isfinite(dx) || !std::isfinite(dy) ||
-            std::fabs(dx) > 16.f || std::fabs(dy) > 24.f) {
-            dx = 0.f;
-            dy = 0.f;
+        static constexpr int bands[][2] = {{8,32},{32,56},{56,80},{80,104},{104,128},{112,136}};
+        std::array<double, 6> shifts{};
+        std::array<double, 6> peaks{};
+        unsigned used = 0;
+        for (unsigned band = 0; band < 6; ++band) {
+            std::array<double, 33> score{};
+            double best = -2.0;
+            int bestDx = 0;
+            for (int dx = -16; dx <= 16; ++dx) {
+                score[dx + 16] = bandNcc(prev_, gray, dx, bands[band][0], bands[band][1]);
+                if (score[dx + 16] > best) { best = score[dx + 16]; bestDx = dx; }
+            }
+            const double side = bestDx >= -14 && bestDx <= 14
+                ? std::max(score[bestDx + 16 - 2], score[bestDx + 16 + 2]) : best;
+            // Reject weak/flat strips, but allow a smooth fractional peak.
+            if (best < 0.16 || best - side < 0.006 || std::abs(bestDx) >= 15) continue;
+            double sub = 0.0;
+            if (bestDx > -16 && bestDx < 16) {
+                const double l = score[bestDx + 15], c = score[bestDx + 16], r = score[bestDx + 17];
+                const double denom = l - 2.0 * c + r;
+                if (std::fabs(denom) > 1e-9) sub = std::max(-0.5, std::min(0.5, 0.5 * (l - r) / denom));
+            }
+            shifts[used] = refineBandDx(prev_, gray, bestDx + sub,
+                                        bands[band][0], bands[band][1]);
+            peaks[used] = best;
+            ++used;
         }
-        // 不做带记忆平滑：相位相关的逐帧位移是增量，EMA 的历史尾巴会
-        // 在起停时被逐帧积分成实际画布漂移。保留原始可靠增量。
-        prevDx_ = dx; prevDy_ = dy;
-        p.dx = dx;
-        // 水平字行扫描：纵向(垂直于字行)的相位相关容易受笔画结构干扰，
-        // 逐帧微小偏差累积会让整行文字上下重影/错位；这里锁定纵向为 0。
-        p.dy = 0.f;
-        // 累计位移只用于调试；WindowGeometry 会自己累加 dx/dy
-        accX_ += dx; accY_ += dy; ++count_;
-        // 角度/缩放：相位相关本身不估旋转，保守给 0（横扫纸面基本无旋转，
-        // 且 GeometryQuality 不会因角度突变拒绝有效帧）
+        // Advance reference even on a rejected frame to avoid matching against
+        // a stale page position after the pen has moved.
+        gray.copyTo(prev_);
+        if (used < 3) return p;
+        std::sort(shifts.begin(), shifts.begin() + used);
+        const double median = shifts[used / 2];
+        unsigned consistent = 0;
+        for (unsigned i = 0; i < used; ++i)
+            if (std::fabs(shifts[i] - median) <= 0.75) ++consistent;
+        if (consistent < 3) return p;
+        // Current patch has shifted opposite the page advance. WindowGeometry's
+        // dx convention is the inverse (positive canvas progression).
+        p.dx = float(-median);
+        p.dy = 0.f; // Keep horizontal text baselines from accumulating vertical noise.
         p.angle_degrees = 0.f;
         p.scale_delta = 0.f;
+        prevDx_ = p.dx;
+        ++count_;
         return p;
     }
 };
