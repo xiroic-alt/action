@@ -91,6 +91,9 @@ struct Engine::Impl {
         penchat_scan::DarkPaperTone lastDarkPaper;
         WindowGeometry geometry;
         GeometryQuality quality;
+        // One registration state per scan, retained across 32/24/8 windows.
+        pen::pc::PhaseTracker phaseTracker;
+        bool phaseHasTrackedFrame = false;
         bool sealed = false, preprocessed = false, npuSealed = false, capacity = false, haveBatch = false;
         std::atomic<bool> broken{false}, cancelled{false};
         const char *pendingStop = nullptr;
@@ -509,19 +512,20 @@ struct Engine::Impl {
             if (!render.job.scan->broken && !render.job.flush && render.job.frames.size() > 1) {
                 try {
                     // 用 OpenCV 相位相关按文字纹理逐帧配准，替代 pintu_32 模型推理。
-                    pen::pc::PhaseTracker tracker;
-                    std::vector<pen::pc::PhasePose> poses;
-                    poses.reserve(32);
-                    for (unsigned i = 0; i < render.job.frames.size(); ++i) {
+                    auto &scan = *render.job.scan;
+                    render.decoded.assign(32, y07::DecodedFrame{0,0,0,0,0,0,0,0,0});
+                    // Windows after the first contain eight frames already
+                    // registered by the preceding window. WindowGeometry gives
+                    // those shared frames priority from previous_[24..31], so
+                    // do not feed them through the persistent tracker twice.
+                    const unsigned overlap = scan.phaseHasTrackedFrame ? 8u : 0u;
+                    for (unsigned i = overlap; i < render.job.frames.size(); ++i) {
                         cv::Mat m(144, 80, CV_8UC1, render.job.frames[i]->match());
-                        poses.push_back(tracker.track(m));
+                        const auto p = scan.phaseTracker.track(m);
+                        render.decoded[i] = {p.dx, p.dy, p.angle_degrees, p.scale_delta,
+                                             p.x2, p.y2, p.x3, p.y3, p.bug_logit};
+                        scan.phaseHasTrackedFrame = true;
                     }
-                    // 转换为 WindowGeometry 期望的 y07::DecodedFrame 契约
-                    render.decoded.clear();
-                    render.decoded.reserve(32);
-                    for (const auto &p : poses)
-                        render.decoded.push_back({p.dx, p.dy, p.angle_degrees, p.scale_delta,
-                                                  p.x2, p.y2, p.x3, p.y3, p.bug_logit});
                     {
                         std::lock_guard<std::mutex> l(render.job.scan->result->mutex);
                         ++render.job.scan->result->count.inferenceBatches;

@@ -58,15 +58,16 @@ class PhaseTracker {
         prev_ = win.clone();
         // 位移是“当前帧相对上一帧”的移动；原始模型输出的 dx/dy 是负号约定（纸面相对镜头）
         float dx = -float(shift.x), dy = -float(shift.y);
-        // 置信度过滤：响应过低（纯白/无纹理）时保持上一帧趋势，避免乱飘
-        if (response < 0.12 || std::fabs(dx) > 24.f || std::fabs(dy) > 40.f) {
-            dx = prevDx_ * 0.5f;
-            dy = prevDy_ * 0.5f;
-        } else {
-            // 平滑单次抖动，保留真实移动
-            dx = 0.6f * dx + 0.4f * prevDx_;
-            dy = 0.6f * dy + 0.4f * prevDy_;
+        // 低响应时保守地认为纸面没有可用位移证据，不外推旧速度；
+        // 将旧速度继续乘 0.5 会在停笔后产生累积假位移。
+        if (!std::isfinite(response) || response < 0.10 ||
+            !std::isfinite(dx) || !std::isfinite(dy) ||
+            std::fabs(dx) > 16.f || std::fabs(dy) > 24.f) {
+            dx = 0.f;
+            dy = 0.f;
         }
+        // 不做带记忆平滑：相位相关的逐帧位移是增量，EMA 的历史尾巴会
+        // 在起停时被逐帧积分成实际画布漂移。保留原始可靠增量。
         prevDx_ = dx; prevDy_ = dy;
         p.dx = dx;
         // 水平字行扫描：纵向(垂直于字行)的相位相关容易受笔画结构干扰，
