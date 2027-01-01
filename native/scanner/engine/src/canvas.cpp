@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <thread>
+#include <vector>
+#include <atomic>
 namespace pen::stream {
 namespace {
 constexpr std::size_t hotBytes = 128 * 128 * 5;
@@ -188,62 +191,93 @@ bool MemoryCanvas::draw(const cv::Mat &gray, const cv::Matx33d &h, const cv::Mat
                 return false;
             }
         }
-    for (int ty = divide(y0); ty <= divide(y1); ++ty)
-        for (int tx = divide(x0); tx <= divide(x1); ++tx) {
-            auto &t = *tiles_.at({tx, ty});
-            // No allocations or compression after the first pixel is written.
-            if (!t.hot.size())
-                throw std::runtime_error("canvas_hot_reservation_lost");
-            auto *g = reinterpret_cast<float *>(t.hot.bytes());
-            auto *mask = t.hot.bytes() + N * 4;
-            for (int y = std::max(y0, ty * T); y <= std::min(y1, (ty + 1) * T - 1); ++y) {
-                int begin = std::max(x0, tx * T), end = std::min(x1, (tx + 1) * T - 1),
-                    validBegin = end + 1, validEnd = begin - 1;
-                double nx = inv(0, 0) * begin + inv(0, 1) * y + inv(0, 2),
-                       ny = inv(1, 0) * begin + inv(1, 1) * y + inv(1, 2),
-                       den = inv(2, 0) * begin + inv(2, 1) * y + inv(2, 2);
-                for (int x = begin; x <= end;
-                     ++x, nx += inv(0, 0), ny += inv(1, 0), den += inv(2, 0)) {
-                    if (!std::isfinite(den) || std::abs(den) < 1e-12)
-                        continue;
-                    double reciprocal = 1. / den, qx = nx * reciprocal, qy = ny * reciprocal;
-                    if (qx < -.5 || qy < -.5 || qx >= gray.cols - .5 || qy >= gray.rows - .5)
-                        continue;
-                    double sx = bounded(qx, 0., double(gray.cols - 1)),
-                           sy = bounded(qy, 0., double(gray.rows - 1));
-                    int ix = int(sx), iy = int(sy), jx = std::min(ix + 1, gray.cols - 1),
-                        jy = std::min(iy + 1, gray.rows - 1);
-                    float ax = float(sx - ix), ay = float(sy - iy);
-                    const auto *a = gray.ptr<std::uint8_t>(iy);
-                    const auto *b = gray.ptr<std::uint8_t>(jy);
-                    float v = (a[ix] * (1 - ax) + a[jx] * ax) * (1 - ay) +
-                              (b[ix] * (1 - ax) + b[jx] * ax) * ay;
-                    // rawToWork is affine. Avoid a second projective division
-                    // and general matrix product at every output pixel.
-                    double smallX = toSmall(0, 0) * qx + toSmall(0, 1) * qy + toSmall(0, 2),
-                           smallY = toSmall(1, 0) * qx + toSmall(1, 1) * qy + toSmall(1, 2);
-                    float alpha = first ? 1.f : bounded(float((smallX - 32.) / 7.), 0.f, 1.f);
-                    if (smallX < 0 || smallX >= 159 || smallY < 0 || smallY >= 287)
-                        alpha = 0;
-                    int k = (y - ty * T) * T + (x - tx * T);
-                    if (!mask[k]) {
-                        g[k] = v;
-                        mask[k] = 255;
-                    } else
-                        g[k] = g[k] * (1 - alpha) + v * alpha;
-                    validBegin = std::min(validBegin, x);
-                    validEnd = x;
-                }
-                if (validBegin <= validEnd) {
-                    if (!bounds_.width)
-                        bounds_ = {validBegin, y, validEnd - validBegin + 1, 1};
-                    else {
-                        int bx = std::min(bounds_.x, validBegin), by = std::min(bounds_.y, y),
-                            ex = std::max(bounds_.x + bounds_.width, validEnd + 1),
-                            ey = std::max(bounds_.y + bounds_.height, y + 1);
-                        bounds_ = {bx, by, ex - bx, ey - by};
+    // Paint in parallel across tile rows: each tile row is disjoint, so the
+    // per-pixel writes and bounds accumulation can be split across cores.
+    struct Acc { int x0 = std::numeric_limits<int>::max(), y0 = std::numeric_limits<int>::max(),
+                 x1 = -1, y1 = -1; };
+    const int tyBegin = divide(y0), tyEnd = divide(y1);
+    const int threads = std::max(1, std::min(4, tyEnd - tyBegin + 1));
+    std::vector<Acc> acc(threads);
+    std::atomic<bool> failed{false};
+    auto paint = [&](int tid, int tb, int te) {
+        auto &A = acc[tid];
+        for (int ty = tb; ty <= te; ++ty)
+            for (int tx = divide(x0); tx <= divide(x1); ++tx) {
+                if (failed.load(std::memory_order_relaxed)) return;
+                auto &t = *tiles_.at({tx, ty});
+                // No allocations or compression after the first pixel is written.
+                if (!t.hot.size()) { failed.store(true); return; }
+                auto *g = reinterpret_cast<float *>(t.hot.bytes());
+                auto *mask = t.hot.bytes() + N * 4;
+                for (int y = std::max(y0, ty * T); y <= std::min(y1, (ty + 1) * T - 1); ++y) {
+                    int begin = std::max(x0, tx * T), end = std::min(x1, (tx + 1) * T - 1),
+                        validBegin = end + 1, validEnd = begin - 1;
+                    double nx = inv(0, 0) * begin + inv(0, 1) * y + inv(0, 2),
+                           ny = inv(1, 0) * begin + inv(1, 1) * y + inv(1, 2),
+                           den = inv(2, 0) * begin + inv(2, 1) * y + inv(2, 2);
+                    for (int x = begin; x <= end;
+                         ++x, nx += inv(0, 0), ny += inv(1, 0), den += inv(2, 0)) {
+                        if (!std::isfinite(den) || std::abs(den) < 1e-12)
+                            continue;
+                        double reciprocal = 1. / den, qx = nx * reciprocal, qy = ny * reciprocal;
+                        if (qx < -.5 || qy < -.5 || qx >= gray.cols - .5 || qy >= gray.rows - .5)
+                            continue;
+                        double sx = bounded(qx, 0., double(gray.cols - 1)),
+                               sy = bounded(qy, 0., double(gray.rows - 1));
+                        int ix = int(sx), iy = int(sy), jx = std::min(ix + 1, gray.cols - 1),
+                            jy = std::min(iy + 1, gray.rows - 1);
+                        float ax = float(sx - ix), ay = float(sy - iy);
+                        const auto *a = gray.ptr<std::uint8_t>(iy);
+                        const auto *b = gray.ptr<std::uint8_t>(jy);
+                        float v = (a[ix] * (1 - ax) + a[jx] * ax) * (1 - ay) +
+                                  (b[ix] * (1 - ax) + b[jx] * ax) * ay;
+                        // rawToWork is affine. Avoid a second projective division
+                        // and general matrix product at every output pixel.
+                        double smallX = toSmall(0, 0) * qx + toSmall(0, 1) * qy + toSmall(0, 2),
+                               smallY = toSmall(1, 0) * qx + toSmall(1, 1) * qy + toSmall(1, 2);
+                        float alpha = first ? 1.f : bounded(float((smallX - 32.) / 7.), 0.f, 1.f);
+                        if (smallX < 0 || smallX >= 159 || smallY < 0 || smallY >= 287)
+                            alpha = 0;
+                        int k = (y - ty * T) * T + (x - tx * T);
+                        if (!mask[k]) {
+                            g[k] = v;
+                            mask[k] = 255;
+                        } else
+                            g[k] = g[k] * (1 - alpha) + v * alpha;
+                        validBegin = std::min(validBegin, x);
+                        validEnd = x;
+                    }
+                    if (validBegin <= validEnd) {
+                        A.x0 = std::min(A.x0, validBegin);
+                        A.x1 = std::max(A.x1, validEnd);
+                        A.y0 = std::min(A.y0, y);
+                        A.y1 = std::max(A.y1, y);
                     }
                 }
+            }
+    };
+    if (threads <= 1) {
+        paint(0, tyBegin, tyEnd);
+    } else {
+        std::vector<std::thread> workers;
+        workers.reserve(threads);
+        for (int t = 0; t < threads; ++t) {
+            const int tb = tyBegin + (tyEnd - tyBegin + 1) * t / threads;
+            const int te = tyBegin + (tyEnd - tyBegin + 1) * (t + 1) / threads - 1;
+            workers.emplace_back(paint, t, tb, te);
+        }
+        for (auto &w : workers) w.join();
+    }
+    if (failed.load()) throw std::runtime_error("canvas_hot_reservation_lost");
+    for (auto &A : acc)
+        if (A.x1 >= A.x0) {
+            if (!bounds_.width) {
+                bounds_ = {A.x0, A.y0, A.x1 - A.x0 + 1, A.y1 - A.y0 + 1};
+            } else {
+                int bx = std::min(bounds_.x, A.x0), by = std::min(bounds_.y, A.y0),
+                    ex = std::max(bounds_.x + bounds_.width, A.x1 + 1),
+                    ey = std::max(bounds_.y + bounds_.height, A.y1 + 1);
+                bounds_ = {bx, by, ex - bx, ey - by};
             }
         }
     return true;
