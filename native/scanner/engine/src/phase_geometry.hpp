@@ -157,15 +157,18 @@ class PhaseTracker {
             peaks[used] = best;
             // Vertical displacement is only trusted when it is clearly above
             // the per-frame correlation noise; otherwise keep the baseline.
-            double bestDy = 0.0, bestDyScore = bandNccDy(prev_, gray, bestDx, 0,
-                                                        bandY0[band], bandY1[band]);
+            const double score0 = bandNccDy(prev_, gray, bestDx, 0,
+                                            bandY0[band], bandY1[band]);
+            double bestDy = 0.0, bestDyScore = score0;
             const int dyRange = std::max(2, H / 96);
             for (int dy = -dyRange; dy <= dyRange; ++dy) {
                 if (dy == 0) continue;
                 const double score = bandNccDy(prev_, gray, bestDx, dy, bandY0[band], bandY1[band]);
                 if (score > bestDyScore) { bestDyScore = score; bestDy = dy; }
             }
-            dys[used] = bestDy;
+            // Only accept a vertical shift when it clearly improves the match;
+            // horizontal-stroke text gives a broad, noisy NCC response in y.
+            dys[used] = (bestDyScore - score0 >= 0.012) ? bestDy : 0.0;
             ++used;
         }
         // Advance the reference even when this frame is rejected, otherwise the
