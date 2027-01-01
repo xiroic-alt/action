@@ -102,13 +102,16 @@ def main():
     if not a.skip_install:
         if a.scanner:
             rc, _, err = run_ssh(pen, "cat > /tmp/pc-scanner-new", data=open(a.scanner, "rb").read())
+            if rc != 0:
+                report("upload_scanner", False, err.strip()[:100])
             rc, out, err = run_ssh(pen, f"""
 for p in $(ps | grep penchat-scanner | grep -v grep | awk '{{print $1}}'); do kill -9 $p 2>/dev/null; done
 for d in a b; do [ -d {SCANNER_PKG}/$d/assets/bin ] && cp /tmp/pc-scanner-new {SCANNER_PKG}/$d/assets/bin/penchat-scanner && chmod 755 {SCANNER_PKG}/$d/assets/bin/penchat-scanner; done
 rm -f /tmp/pc-scanner-new
 sha256sum {SCANNER_PKG}/a/assets/bin/penchat-scanner | cut -c1-12
 """)
-            report("install_scanner", rc == 0, out.strip()[-12:])
+            expected = __import__("hashlib").sha256(open(a.scanner, "rb").read()).hexdigest()[:12]
+            report("install_scanner", rc == 0 and expected in out, out.strip()[-12:])
         if a.app:
             rc, _, err = run_ssh(pen, "cat > /tmp/pc-app.amr", data=open(a.app, "rb").read())
             rc, out, err = run_ssh(pen, f"""
