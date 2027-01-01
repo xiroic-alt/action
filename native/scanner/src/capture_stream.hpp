@@ -34,6 +34,8 @@ public:
   virtual ~CaptureStream()=default;
   virtual bool read(const FrameConsumer &)=0;
   virtual void exposure(bool) {}
+  virtual void setExposure(int) {}
+  virtual int getExposure() { return -1; }
   // Compatibility for device probes; the production path uses FrameView.
   bool read(const LegacyFrameConsumer &consume) {
     return read(FrameConsumer([&](const FrameView &f){consume(f.y,f.stride,f.sequence,f.timestamp);}));

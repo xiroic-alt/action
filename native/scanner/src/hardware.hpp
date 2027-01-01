@@ -42,5 +42,7 @@ public:
   }
   void light(bool) override;
   void exposure(bool) override;
+  void setExposure(int) override;
+  int getExposure() override;
 };
 } // namespace penchat_scan

@@ -270,6 +270,7 @@ class Worker {
   int64_t lightRequestedUs_ = 0;
   int64_t ownerDeadline_ = 0, nextOwner_ = 0;
   int64_t nextPreview_ = 0, lastFrame_ = 0, pressTime_ = 0, firstFrame_ = 0,
+          lastExposureAdjustUs_ = 0,
           drainDeadline_ = 0, sourceCutoffUs_ = 0;
   std::future<Json> exportTask_;
   std::atomic<bool> exportCancel_{false};
@@ -437,6 +438,19 @@ class Worker {
           }
           if (e.kind == Event::Kind::Error) {
             ++warnings_;
+            // 纸面过曝（高光饱和）时亮度估计找不到纸面背景。逐步降低传感器
+            // 曝光，避免白纸/反光区域把文字冲成白色；每 150ms 最多调整一次。
+            if (!mock_ && e.reason &&
+                std::string(e.reason) == "insufficient_paper_background_retained") {
+              const auto now = clockUs();
+              if (now - lastExposureAdjustUs_ > 150000) {
+                const int current = hardware_->getExposure();
+                if (current > 24) {
+                  hardware_->setExposure(std::max(24, current * 3 / 4));
+                  lastExposureAdjustUs_ = now;
+                }
+              }
+            }
             return;
           }
           if (e.kind == Event::Kind::StopRequested ||
@@ -725,7 +739,7 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
             return 255;
           };
           const int p5 = pct(0.05), p10 = pct(0.10), p50 = pct(0.50);
-          if (p50 > 225 && p50 - p10 < 45) {
+          if (p50 > 150 && p50 - p10 < 45) {
             const int lo = std::max(0, p5 - 8), hi = p50;
             if (hi - lo > 8) {
               for (uint8_t &v : full) {

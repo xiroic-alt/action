@@ -145,6 +145,12 @@ bool Hardware::keyEvent(bool &down, int64_t *timestamp) {
 void Hardware::exposure(bool enabled) {
   require(bool(capture_),"scan capture unavailable");capture_->exposure(enabled);
 }
+void Hardware::setExposure(int value) {
+  if (capture_) capture_->setExposure(value);
+}
+int Hardware::getExposure() {
+  return capture_ ? capture_->getExposure() : -1;
+}
 bool Hardware::readFrame(const FrameConsumer &consume) {
   require(bool(capture_),"scan capture unavailable");return capture_->read(consume);
 }

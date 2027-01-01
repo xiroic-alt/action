@@ -22,6 +22,8 @@ public:
   virtual bool keyEvent(bool &, std::int64_t *timestamp=nullptr)=0;
   virtual void light(bool)=0;
   virtual void exposure(bool)=0;
+  virtual void setExposure(int) {}
+  virtual int getExposure() { return -1; }
   virtual void cameraToOcr()=0;
   virtual void observeKeysOnly(bool)=0;
   virtual void beforeRestore(std::function<void()>)=0;

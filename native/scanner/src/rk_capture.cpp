@@ -118,6 +118,17 @@ public:
     int value=enabled?1:0;
     require(sensor_>=0 && io(sensor_,0x400456ca,&value)==0,"cannot change pen exposure");
   }
+  void setExposure(int value) override {
+    if (sensor_ < 0) return;
+    v4l2_control c{}; c.id = V4L2_CID_EXPOSURE; c.value = value;
+    (void)io(sensor_, VIDIOC_S_CTRL, &c);
+  }
+  int getExposure() override {
+    if (sensor_ < 0) return -1;
+    v4l2_control c{}; c.id = V4L2_CID_EXPOSURE;
+    if (io(sensor_, VIDIOC_G_CTRL, &c) != 0) return -1;
+    return c.value;
+  }
   bool read(const FrameConsumer &consume) override {
     v4l2_buffer b{};
     v4l2_plane p[VIDEO_MAX_PLANES]{};
