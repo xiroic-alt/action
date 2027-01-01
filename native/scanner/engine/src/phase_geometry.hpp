@@ -23,11 +23,11 @@ struct PhasePose {
 class PhaseTracker {
     cv::Mat prev_;
     bool havePrev_ = false;
-    float prevDx_ = 0.f;
     int count_ = 0;
 
     static double refineBandDx(const cv::Mat &a, const cv::Mat &b, double initial,
                                int y0, int y1) {
+        const int W = a.cols;
         const auto *ap = a.ptr<std::uint8_t>(0);
         const auto *bp = b.ptr<std::uint8_t>(0);
         double dx = initial;
@@ -35,10 +35,10 @@ class PhaseTracker {
             double numerator = 0.0, denominator = 0.0;
             unsigned used = 0;
             for (int y = y0; y < y1; y += 2) {
-                const int row = y * 80;
-                for (int x = 5; x < 75; x += 2) {
+                const int row = y * W;
+                for (int x = 5; x < W - 5; x += 2) {
                     const double q = x + dx;
-                    if (q < 2.0 || q > 77.0) continue;
+                    if (q < 2.0 || q > W - 3.0) continue;
                     const int ix = int(std::floor(q));
                     const double alpha = q - ix;
                     const double left = bp[row + ix];
@@ -46,7 +46,6 @@ class PhaseTracker {
                     const double current = left * (1.0 - alpha) + right * alpha;
                     const double gradient = (double(bp[row + ix + 1]) - bp[row + ix - 1]) * 0.5;
                     const double residual = current - double(ap[row + x]);
-                    // Huber weight prevents saturated/specular pixels dominating.
                     const double weight = std::fabs(residual) <= 48.0 ? 1.0 : 48.0 / std::fabs(residual);
                     numerator += weight * gradient * residual;
                     denominator += weight * gradient * gradient;
@@ -62,19 +61,19 @@ class PhaseTracker {
     }
 
     static double bandNcc(const cv::Mat &a, const cv::Mat &b, int dx, int y0, int y1) {
+        const int W = a.cols;
         const auto *ap = a.ptr<std::uint8_t>(0);
         const auto *bp = b.ptr<std::uint8_t>(0);
         double sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0;
         unsigned n = 0;
         for (int y = y0; y < y1; y += 2) {
-            const int row = y * 80;
-            for (int x = 7; x < 73; x += 2) {
+            const int row = y * W;
+            for (int x = 7; x < W - 7; x += 2) {
                 const int xx = x + dx;
-                if (xx < 3 || xx >= 77) continue;
-                // High-pass samples reduce sensitivity to slow illumination ramps.
+                if (xx < 3 || xx >= W - 3) continue;
                 const int i = row + x, j = row + xx;
-                const double va = 4.0 * ap[i] - ap[i - 1] - ap[i + 1] - ap[i - 80] - ap[i + 80];
-                const double vb = 4.0 * bp[j] - bp[j - 1] - bp[j + 1] - bp[j - 80] - bp[j + 80];
+                const double va = 4.0 * ap[i] - ap[i - 1] - ap[i + 1] - ap[i - W] - ap[i + W];
+                const double vb = 4.0 * bp[j] - bp[j - 1] - bp[j + 1] - bp[j - W] - bp[j + W];
                 sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb; ++n;
             }
         }
@@ -85,49 +84,55 @@ class PhaseTracker {
     }
 
   public:
-    void reset() { prev_.release(); havePrev_ = false; prevDx_ = 0.f; count_ = 0; }
+    void reset() { prev_.release(); havePrev_ = false; count_ = 0; }
 
-    // Multi-band normalized cross-correlation on 80x144 text patches.
-    // Independent horizontal strips vote for one common x shift. This is more
-    // robust than a whole-frame phase peak when the image contains repeated
-    // strokes, blank margins, or vertically varying print density.
+    // Multi-band normalized cross-correlation on a text patch (80x144 or
+    // higher resolution, e.g. 160x288). The returned dx is expressed in the
+    // 80x144 model units expected by WindowGeometry.
     PhasePose track(const cv::Mat &gray) {
         PhasePose p;
-        if (gray.empty() || gray.cols != 80 || gray.rows != 144 || gray.type() != CV_8UC1) return p;
-        if (!havePrev_) {
+        if (gray.empty() || gray.type() != CV_8UC1 || gray.cols < 80 || gray.rows < 144) return p;
+        if (!havePrev_ || prev_.size() != gray.size()) {
             gray.copyTo(prev_);
             havePrev_ = true;
             return p;
         }
-        static constexpr int bands[][2] = {{8,32},{32,56},{56,80},{80,104},{104,128},{112,136}};
+        const int W = gray.cols, H = gray.rows;
+        // Six horizontal strips spanning the text height. Each strip votes for
+        // one common x displacement; outliers are rejected by the median vote.
+        std::array<int, 6> bandY0{}, bandY1{};
+        const int span = (H - 16) / 6;
+        for (int b = 0; b < 6; ++b) {
+            bandY0[b] = 8 + b * span;
+            bandY1[b] = bandY0[b] + span;
+        }
+        const int R = std::max(4, W / 5); // 80 -> 16, 160 -> 32
         std::array<double, 6> shifts{};
         std::array<double, 6> peaks{};
         unsigned used = 0;
-        for (unsigned band = 0; band < 6; ++band) {
-            std::array<double, 33> score{};
+        for (int band = 0; band < 6; ++band) {
+            std::vector<double> score(2 * R + 1, -2.0);
             double best = -2.0;
             int bestDx = 0;
-            for (int dx = -16; dx <= 16; ++dx) {
-                score[dx + 16] = bandNcc(prev_, gray, dx, bands[band][0], bands[band][1]);
-                if (score[dx + 16] > best) { best = score[dx + 16]; bestDx = dx; }
+            for (int dx = -R; dx <= R; ++dx) {
+                score[dx + R] = bandNcc(prev_, gray, dx, bandY0[band], bandY1[band]);
+                if (score[dx + R] > best) { best = score[dx + R]; bestDx = dx; }
             }
-            const double side = bestDx >= -14 && bestDx <= 14
-                ? std::max(score[bestDx + 16 - 2], score[bestDx + 16 + 2]) : best;
-            // Reject weak/flat strips, but allow a smooth fractional peak.
-            if (best < 0.16 || best - side < 0.006 || std::abs(bestDx) >= 15) continue;
+            const double side = (bestDx >= -R + 2 && bestDx <= R - 2)
+                ? std::max(score[bestDx + R - 2], score[bestDx + R + 2]) : best;
+            if (best < 0.16 || best - side < 0.006 || std::abs(bestDx) >= R - 1) continue;
             double sub = 0.0;
-            if (bestDx > -16 && bestDx < 16) {
-                const double l = score[bestDx + 15], c = score[bestDx + 16], r = score[bestDx + 17];
+            if (bestDx > -R && bestDx < R) {
+                const double l = score[bestDx + R - 1], c = score[bestDx + R], r = score[bestDx + R + 1];
                 const double denom = l - 2.0 * c + r;
                 if (std::fabs(denom) > 1e-9) sub = std::max(-0.5, std::min(0.5, 0.5 * (l - r) / denom));
             }
-            shifts[used] = refineBandDx(prev_, gray, bestDx + sub,
-                                        bands[band][0], bands[band][1]);
+            shifts[used] = refineBandDx(prev_, gray, bestDx + sub, bandY0[band], bandY1[band]);
             peaks[used] = best;
             ++used;
         }
-        // Advance reference even on a rejected frame to avoid matching against
-        // a stale page position after the pen has moved.
+        // Advance the reference even when this frame is rejected, otherwise the
+        // next comparison would use a stale page position.
         gray.copyTo(prev_);
         if (used < 3) return p;
         std::sort(shifts.begin(), shifts.begin() + used);
@@ -136,13 +141,12 @@ class PhaseTracker {
         for (unsigned i = 0; i < used; ++i)
             if (std::fabs(shifts[i] - median) <= 0.75) ++consistent;
         if (consistent < 3) return p;
-        // Current patch has shifted opposite the page advance. WindowGeometry's
-        // dx convention is the inverse (positive canvas progression).
-        p.dx = float(-median);
+        // Convert image-pixel displacement to 80x144 model units and invert
+        // the sign (WindowGeometry dx is canvas progression, not image shift).
+        p.dx = float(-median * (80.0 / double(W)));
         p.dy = 0.f; // Keep horizontal text baselines from accumulating vertical noise.
         p.angle_degrees = 0.f;
         p.scale_delta = 0.f;
-        prevDx_ = p.dx;
         ++count_;
         return p;
     }
