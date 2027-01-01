@@ -519,16 +519,13 @@ struct Engine::Impl {
                     // those shared frames priority from previous_[24..31], so
                     // do not feed them through the persistent tracker twice.
                     const unsigned overlap = scan.phaseHasTrackedFrame ? 8u : 0u;
-                    const auto rotation = render.job.scan->result->config.rotation;
                     for (unsigned i = overlap; i < render.job.frames.size(); ++i) {
                         auto frame = render.job.frames[i];
-                        // Register on a 160x288 upright image (2x the 80x144
-                        // model match) for twice the displacement resolution.
-                        cv::Mat raw(frame->height, frame->width, CV_8UC1, frame->y());
-                        cv::Mat upright = rotateY(raw, rotation);
-                        cv::Mat reg;
-                        resizeCamera(upright, reg, 160, 288);
-                        const auto p = scan.phaseTracker.track(reg);
+                        // 80x144 match image is the proven phase-correlation
+                        // input on MELON; larger images slow the loop without
+                        // improving real-frame small displacements.
+                        cv::Mat m(144, 80, CV_8UC1, frame->match());
+                        const auto p = scan.phaseTracker.track(m);
                         render.decoded[i] = {p.dx, p.dy, p.angle_degrees, p.scale_delta,
                                              p.x2, p.y2, p.x3, p.y3, p.bug_logit};
                         scan.phaseHasTrackedFrame = true;
