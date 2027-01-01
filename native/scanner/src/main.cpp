@@ -706,13 +706,46 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
           }
           rowUs+=clockUs()-started;
         };
+        // 过曝低对比页面（白纸反光）会让亮度估计失效，文字发虚。
+        // 在导出时按直方图做一次自适应对比度拉伸：只有背景明显过曝且
+        // 中间调与背景区分度很低时才生效，正常扫描不受影响。
+        std::vector<uint8_t> full;
+        bool haveFull = false;
+        if (size_t(outW) * size_t(outH) <= 16u * 1024u * 1024u) {
+          full.resize(size_t(outW) * size_t(outH));
+          for (int y = 0; y < outH; ++y)
+            readRow(y, full.data() + size_t(y) * outW);
+          haveFull = true;
+          std::array<uint32_t, 256> hist{};
+          for (uint8_t v : full) ++hist[v];
+          auto pct = [&](double p) {
+            uint64_t target = uint64_t(double(full.size()) * p);
+            uint64_t acc = 0;
+            for (int i = 0; i < 256; ++i) { acc += hist[i]; if (acc >= target) return i; }
+            return 255;
+          };
+          const int p5 = pct(0.05), p10 = pct(0.10), p50 = pct(0.50);
+          if (p50 > 225 && p50 - p10 < 45) {
+            const int lo = std::max(0, p5 - 8), hi = p50;
+            if (hi - lo > 8) {
+              for (uint8_t &v : full) {
+                int x = int((int(v) - lo) * 255 / (hi - lo));
+                v = uint8_t(std::max(0, std::min(255, x)));
+              }
+            }
+          }
+        }
+        const auto writeRow = [&](int y, uint8_t *pixels) {
+          if (haveFull) memcpy(pixels, full.data() + size_t(y) * outW, outW);
+          else readRow(y, pixels);
+        };
         bool triedStandard=false;
         try {
-          writeGrayPng(image["path"],outW,outH,readRow,&originalTiming,encoding);
+          writeGrayPng(image["path"],outW,outH,writeRow,&originalTiming,encoding);
         } catch (const PngSizeLimit &) {
           if(encoding==PngEncoding::Standard || exportCancel_)throw;
           triedStandard=true;
-          writeGrayPng(image["path"],outW,outH,readRow,&originalTiming);
+          writeGrayPng(image["path"],outW,outH,writeRow,&originalTiming);
         }
         const auto originalDone=clockUs();
         if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
@@ -723,8 +756,9 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
           const int sy=std::min(outH-1,int((y+0.5)*outH/h));
           for (int x=0;x<w;++x) {
             const int sx=std::min(outW-1,int((x+0.5)*outW/w));
-            preview[size_t(y)*w+x]=rotateExport ? transposed[size_t(sy)*outW+sx]
-                                                 : readPreviewPixel(result,b,sx,sy);
+            preview[size_t(y)*w+x]=haveFull ? full[size_t(sy)*outW+sx]
+                                           : (rotateExport ? transposed[size_t(sy)*outW+sx]
+                                                           : readPreviewPixel(result,b,sx,sy));
           }
         }
         const auto previewReadUs=clockUs()-previewStart;
