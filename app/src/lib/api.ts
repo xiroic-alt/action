@@ -35,18 +35,23 @@ function b64Encode(bytes: Uint8Array): string {
 
 export function uriToDataUrl(uri: string): string {
   if (!uri) return "";
-  if (uri.startsWith("data:") || uri.startsWith("http")) return uri;
+  // 真正的 data URL 直接使用；注意 data:// 是 OpenFalcon 虚拟路径，不是 data URL！
+  if (/^data:image\//i.test(uri) || uri.startsWith("http")) return uri;
   try {
     const req = (globalThis as any).require;
     const fs = req ? req("fs") : null;
     if (fs) {
-      const path = uri.replace(/^file:\/\//, "");
+      const path = uri.startsWith("file://") ? uri.slice(7) : uri;
       const buf = fs.readFileSync(path, "buffer");
       const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-      const ext = path.toLowerCase().endsWith(".png") ? "png" : "jpeg";
+      if (!bytes.length) throw new Error("empty image file");
+      const lower = path.toLowerCase();
+      const ext = lower.endsWith(".png") ? "png" : lower.endsWith(".webp") ? "webp" : lower.endsWith(".gif") ? "gif" : "jpeg";
       return `data:image/${ext};base64,` + b64Encode(bytes);
     }
-  } catch { /* fall through */ }
+  } catch (e: any) {
+    throw new Error("图片文件已失效或无法读取（" + uri.slice(0, 48) + "），请重新扫描或重新选图");
+  }
   return uri;
 }
 
@@ -93,7 +98,15 @@ export function buildRequest(
         msgs.push({ role: "assistant", content });
       } else {
         const content: any[] = [];
-        for (const img of h.images || []) content.push({ type: "image", source: { type: "base64", media_type: img.mimeType || "image/jpeg", data: uriToDataUrl(img.uri).split(",")[1] || "" } });
+        for (const img of h.images || []) {
+          const url = uriToDataUrl(img.uri);
+          if (/^https?:\/\//i.test(url)) content.push({ type: "image", source: { type: "url", url } });
+          else {
+            const prefix = /^data:(image\/[^;,]+);base64,/i.exec(url);
+            if (!prefix || url.length === prefix[0].length) throw new Error("图片格式无效，请重新选图");
+            content.push({ type: "image", source: { type: "base64", media_type: prefix[1], data: url.slice(prefix[0].length) } });
+          }
+        }
         if (h.text) content.push({ type: "text", text: h.text });
         msgs.push({ role: h.role === "assistant" ? "assistant" : "user", content });
       }

@@ -109,8 +109,8 @@ export default {
 <style>
 .plotCard { background-color: #0f172a; border-radius: 10px; padding: 6px; margin-top: 4px; border-width: 1px; border-color: #334155; }
 .plotHead { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 2px 4px 4px 4px; }
-.plotTitle { font-size: 12px; color: #e2e8f0; font-weight: 700; }
-.plotHint { font-size: 10px; color: #38bdf8; }
+.plotTitle { font-size: 13px; color: #e2e8f0; font-weight: 700; }
+.plotHint { font-size: 13px; color: #38bdf8; }
 .plotCanvas { width: 680px; height: 170px; border-radius: 6px; }
-.plotEq { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+.plotEq { font-size: 13px; color: #94a3b8; margin-top: 3px; }
 </style>

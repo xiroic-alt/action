@@ -13,7 +13,7 @@
           <text :style="styleCode" class="mdCodeText">{{ b.text }}</text>
         </scroller>
       </div>
-      <div v-else-if="b.kind === 'quote'" class="mdQuote">
+      <div v-else-if="b.kind === 'quote'" class="mdQuote" :style="quoteStyle">
         <text :style="styleText" class="mdQuoteText">{{ b.text }}</text>
       </div>
       <div v-else-if="b.kind === 'ul'" class="mdUl">
@@ -23,22 +23,22 @@
         <scroller scrollDirection="horizontal" class="mdTableScroll">
           <div class="mdTableInner">
             <div class="mdTr">
-              <div v-for="(h, c) in b.headers" :key="'h' + c" class="mdTdHead">
+              <div v-for="(h, c) in b.headers" :key="'h' + c" class="mdTdHead" :style="headCellStyle">
                 <text :style="styleTable" class="mdTdTextB">{{ h }}</text>
               </div>
             </div>
             <div v-for="(row, r) in b.rows" :key="'r' + r" class="mdTr">
-              <div v-for="(cell, c) in row" :key="c" class="mdTd">
+              <div v-for="(cell, c) in row" :key="c" class="mdTd" :style="cellStyle">
                 <text :style="styleTable" class="mdTdText">{{ cell }}</text>
               </div>
             </div>
           </div>
         </scroller>
       </div>
-      <div v-else-if="b.kind === 'math'" class="mdMathBox">
+      <div v-else-if="b.kind === 'math'" class="mdMathBox" :style="mathBoxStyle">
         <text :style="styleMath" class="mdMathText">{{ b.text }}</text>
       </div>
-      <div v-else-if="b.kind === 'hr'" class="mdHr"></div>
+      <div v-else-if="b.kind === 'hr'" class="mdHr" :style="hrStyle"></div>
       <text v-else :style="styleText" class="mdP">{{ b.text }}</text>
     </div>
   </div>
@@ -51,18 +51,25 @@ import { setClipboardText, toast } from "@openfalcon/sdk";
 
 export default {
   name: "MarkdownView",
-  props: { text: { type: String, default: "" }, fontSize: { type: Number, default: 16 } },
+  props: { text: { type: String, default: "" }, fontSize: { type: Number, default: 16 }, theme: { type: String, default: "light" } },
   computed: {
     blocks(): MdBlock[] { return parseMarkdown(this.text as string); },
     fs(): number { return this.fontSize as number; },
     wrapStyle(): any { return { marginBottom: "4px" }; },
-    styleH1(): any { return { fontSize: Math.round(this.fs * 1.3) + "px", fontWeight: "700", color: "#ffffff" }; },
-    styleH2(): any { return { fontSize: Math.round(this.fs * 1.2) + "px", fontWeight: "700", color: "#ffffff" }; },
-    styleH3(): any { return { fontSize: Math.round(this.fs * 1.1) + "px", fontWeight: "700", color: "#ffffff" }; },
-    styleText(): any { return { fontSize: this.fs + "px", color: "#ffffff", lineHeight: Math.round(this.fs * 1.45) + "px" }; },
+    dark(): boolean { return this.theme === "dark"; },
+    textColor(): string { return this.dark ? "#F2EFE9" : "#201B16"; },
+    styleH1(): any { return { fontSize: Math.round(this.fs * 1.3) + "px", fontWeight: "700", color: this.textColor }; },
+    styleH2(): any { return { fontSize: Math.round(this.fs * 1.2) + "px", fontWeight: "700", color: this.textColor }; },
+    styleH3(): any { return { fontSize: Math.round(this.fs * 1.1) + "px", fontWeight: "700", color: this.textColor }; },
+    styleText(): any { return { fontSize: this.fs + "px", color: this.textColor, lineHeight: Math.round(this.fs * 1.45) + "px" }; },
     styleCode(): any { return { fontSize: Math.round(this.fs * 0.85) + "px", color: "#f8fafc", whiteSpace: "pre" }; },
-    styleTable(): any { return { fontSize: Math.round(this.fs * 0.88) + "px", color: "#f4f4f5" }; },
-    styleMath(): any { return { fontSize: Math.round(this.fs * 0.92) + "px", color: "#fde68a" }; },
+    styleTable(): any { return { fontSize: Math.round(this.fs * 0.88) + "px", color: this.textColor }; },
+    styleMath(): any { return { fontSize: Math.round(this.fs * 0.92) + "px", color: this.dark ? "#fde68a" : "#8A5A00" }; },
+    quoteStyle(): any { return { backgroundColor: this.dark ? "#1c1d24" : "#F0EBE0" }; },
+    headCellStyle(): any { return { backgroundColor: this.dark ? "#2a2c35" : "#E7E1D6", borderColor: this.dark ? "#3a3d48" : "#DDD6C9" }; },
+    cellStyle(): any { return { borderColor: this.dark ? "#2e303a" : "#DDD6C9" }; },
+    mathBoxStyle(): any { return { backgroundColor: this.dark ? "#1b1c26" : "#EFEAE0" }; },
+    hrStyle(): any { return { backgroundColor: this.dark ? "#34363f" : "#E2DACB" }; },
   },
   methods: {
     copyCode(code: string) {

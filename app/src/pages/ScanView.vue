@@ -1,58 +1,57 @@
 <template>
-  <div class="scanRoot">
-    <div class="header">
-      <text class="backTxt" @click="stopAndBack">‹</text>
-      <text class="title">{{ title }}</text>
-      <text class="statusTxt">{{ statusLabel }}</text>
+  <div class="scanRoot" :style="tBg">
+    <div class="header" :style="tBg">
+      <div class="iconBtn" :style="tCard" @click="stopAndBack"><text class="iconText" :style="tText">‹</text></div>
+      <text class="title" :style="tText">{{ title }}</text>
+      <text class="statusTxt" :style="tSub">{{ (queued ? '已选 ' + queued + ' 张  ·  ' : '') + statusLabel }}</text>
+      <template v-if="imagePath">
+        <text class="hdrBtn" :style="chip" @click="saveToAlbum">保存</text>
+        <text class="hdrBtn" :style="chip" @click="appendImage">＋ 再扫一张</text>
+        <text class="hdrBtn" style="color:#FFFFFF;background-color:#514CC4;" @click="useImage">用图</text>
+        <text class="hdrBtn" :style="chip" @click="discardImage">重扫</text>
+      </template>
+      <template v-else>
+        <text class="hdrBtn" :style="chip" @click="startWorker">{{ ready ? '已就绪' : '准备' }}</text>
+        <text class="hdrBtn" :style="chip" @click="disarm">取消</text>
+        <text class="hdrBtn" :style="chip" @click="useOcrMode = true">OCR</text>
+      </template>
     </div>
 
     <!-- 扫描预览/结果显示区 -->
     <div class="body">
-      <div v-if="!imagePath" class="previewBox">
-        <image v-if="previewSrc" :src="previewSrc" style="width: 800px; height: 118px;" resize="contain" />
+      <div v-if="!imagePath" class="previewBox" :style="tSurface">
+        <image v-if="previewSrc" :src="previewSrc" style="width: 928px; height: 188px;" resize="contain" />
         <div v-if="!previewSrc" class="hintBox">
-          <text class="hintTitle">{{ statusText }}</text>
-          <text class="hintSub">提示：右上角显示“就绪”后，用笔尖抵住纸面触发笔头键并匀速划动，抬起笔头自动拼接成图</text>
+          <text class="hintTitle" :style="tText">{{ statusText }}</text>
+          <text class="hintSub" :style="tSub">多张拼图：每行扫完点「再扫一张」，最后点「用图」回到聊天页拼图</text>
         </div>
       </div>
-      <div v-else class="resultBox" @click="zoomed = !zoomed" title="点击切换缩放">
-        <image :src="fileSrc(imagePath)" :style="zoomed ? { width: '600px', height: '130px' } : { width: '880px', height: '140px' }" resize="contain" />
-      </div>
-
-      <div class="bottomBar">
-        <div v-if="!imagePath" class="btnRow">
-          <MdButton :label="ready ? '已就绪（可按笔头扫）' : '准备就绪'" :variant="ready ? 'tonal' : 'filled'" @click="startWorker" />
-          <MdButton label="取消本次" variant="outlined" @click="disarm" />
-          <MdButton label="改用笔尖OCR文字" variant="outlined" @click="useOcrMode = true" />
-        </div>
-        <div v-else class="btnRow">
-          <MdButton label="使用图片加入聊天" variant="filled" @click="useImage" />
-          <MdButton label="保存到相册" variant="tonal" @click="saveToAlbum" />
-          <MdButton label="重新扫描" variant="outlined" @click="discardImage" />
-          <MdButton label="取消返回" variant="text" @click="stopAndBack" />
-        </div>
+      <div v-else class="resultBox" @click="zoomed = !zoomed">
+        <image :src="fileSrc(imagePath)" :style="zoomed ? {width:'936px',height:'204px'} : {width:'936px',height:'166px'}" resize="contain" />
       </div>
     </div>
 
     <!-- 笔尖 OCR 连续文字模式浮层 -->
     <div v-if="useOcrMode" class="ocrOverlay">
-      <div class="ocrCard">
-        <text class="title">笔尖 OCR 文字模式</text>
-        <text class="hintSub">笔头靠近纸面划动即可识别文字（受系统输入法状态影响）。</text>
-        <MdTextField :value="ocrText" :multiline="true" placeholder="识别结果会显示在这里，可编辑后插入聊天" @input="ocrText = $event" />
+      <div class="ocrCard" :style="tSurface">
+        <text class="ocrTitle" :style="tText">笔尖 OCR 文字模式</text>
+        <text class="hintSub" :style="tSub">笔头靠近纸面划动即可识别文字（受系统输入法状态影响）。</text>
+        <div class="inputBox" :style="tCard" @click="editOcrText"><text class="inputText" :style="tText">{{ ocrText || '识别结果会显示在这里，可编辑后插入聊天' }}</text></div>
         <div class="btnRow">
-          <MdChip :label="multiline ? '多行' : '单行'" :selected="multiline" @click="multiline = !multiline" />
-          <MdButton label="开始监听" variant="tonal" @click="startOcrListen" />
-          <MdButton label="插入到输入框" variant="filled" @click="useOcrText" />
-          <MdButton label="关闭" variant="outlined" @click="stopOcr" />
+          <div class="pillBtn" :style="tCard" @click="multiline = !multiline"><text class="pillBtnText" :style="tText">{{ multiline ? '多行' : '单行' }}</text></div>
+          <div class="pillBtn" :style="tCard" @click="startOcrListen"><text class="pillBtnText" :style="tText">开始监听</text></div>
+          <div class="pillBtn primary" @click="useOcrText"><text class="pillBtnText light">插入到输入框</text></div>
+          <div class="pillBtn" :style="tCard" @click="stopOcr"><text class="pillBtnText" :style="tText">关闭</text></div>
         </div>
       </div>
     </div>
   </div>
 </template>
 
+
 <script lang="ts">
-import { MdButton, MdChip, MdTextField } from "@openfalcon/ui";
+
+import { saveScan } from "../lib/collage";
 import { toast, onScanResult, recognizeImageFile } from "@openfalcon/sdk";
 import { openIme } from "@openfalcon/sdk";
 
@@ -126,7 +125,8 @@ function decodeB64(s: string): Uint8Array {
 
 export default {
   name: "ScanView",
-  components: { MdButton, MdChip, MdTextField },
+  components: {},
+  props: { queued: {type:Number, default:0}, theme: { type: String, default: "light" } },
   data() {
     return {
       mod: null as any, ready: false, statusLabel: "未连接", statusText: "正在初始化扫描引擎…",
@@ -134,10 +134,22 @@ export default {
       timer: null as any, previewTimer: null as any,
       useOcrMode: false, ocrText: "", multiline: false, offScan: null as null | (() => void),
       mountTime: Date.now(),
+      sessionStart: Date.now(),
       scanGen: 1, outputDir: "/tmp/penchat-of-scan",
     };
   },
-  computed: { title(): string { return this.useOcrMode ? "笔尖文字扫描" : "划扫拼接成图"; } },
+  computed: {
+    chip(): any { return {...this.tAccentBg,...this.tAccent}; },
+    title(): string { return this.useOcrMode ? "笔尖文字扫描" : "划扫拼接成图"; },
+    dark(): boolean { return this.theme === "dark"; },
+    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
+    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
+    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
+    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
+    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
+    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
+    tAccentBg(): any { return { backgroundColor: this.dark ? "#2A2A4A" : "#E5E3FB" }; },
+  },
   mounted() {
     (this as any).scanEpoch = ((globalThis as any).__ofScanEpoch || 0) + 1;
     (globalThis as any).__ofScanEpoch = (this as any).scanEpoch;
@@ -172,13 +184,31 @@ export default {
         // 使用 OpenFalcon data:// 对应的物理目录作为输出目录，方便 native 直接写
         self.stopWorkerOnly();
         self.outputDir = "/tmp/penchat-of-scan";
+        self.sessionStart = Date.now();
         self.mod.start(self.outputDir, "");
         self.ready = false; self.imagePath = "";
-        self.statusText = "引擎正在启动并加载拼接模型（首次约数秒），请稍候…";
+        self.statusText = "正在准备扫描器…";
         self.statusLabel = "启动中";
         self.startPolling();
       } catch (e: any) {
         self.statusText = "启动扫描引擎失败：" + (e?.message || e);
+      }
+    },
+    // 自动测试入口：从目录回放 PGM 帧序列，不需要人工划扫
+    startReplay(dir: string) {
+      const self = this as any;
+      if (!self.mod) return;
+      try {
+        self.stopWorkerOnly();
+        self.outputDir = "/tmp/penchat-of-scan";
+        self.sessionStart = Date.now();
+        self.mod.start(self.outputDir, "", dir);
+        self.ready = false; self.imagePath = "";
+        self.statusText = "自动回放测试中，请稍候…";
+        self.statusLabel = "回放中";
+        self.startPolling();
+      } catch (e: any) {
+        self.statusText = "回放启动失败：" + (e?.message || e);
       }
     },
     pullPreview() {
@@ -209,7 +239,7 @@ export default {
           self.ready = true;
           if (self.statusLabel !== "正在扫描…" && self.statusLabel !== "拼接中…") {
             self.statusLabel = "就绪";
-            self.statusText = "模型已就绪：现在按住笔头扫描键在纸面划动即可";
+            self.statusText = "按下笔尖划扫，抬笔成图";
           }
         }
       }
@@ -276,7 +306,8 @@ export default {
           const t = Number(st && (st.mtimeMs || st.mtime)) || 0;
           if (t > bestT) { bestT = t; best = full; }
         }
-        if (best && bestT >= (self.mountTime || 0) - 60000) {
+        // 只接受本次会话开始之后生成的文件，避免点“重新扫描”后被旧结果再次拉回待审查页
+        if (best && bestT >= (self.sessionStart || self.mountTime || 0)) {
           self.imagePath = best;
           self.statusLabel = "待审查";
           self.statusText = "扫描完成！已生成拼图（可点击使用加入聊天）";
@@ -311,21 +342,17 @@ export default {
         toast("已保存到相册：" + dst);
       } catch (e: any) { toast("保存失败：" + (e?.message || e)); }
     },
-    useImage() {
+    keepImage(more: boolean) {
       if (!this.imagePath) return;
-      // 把 PNG 拷贝到 data:// 持久目录避免临时目录被清理
-      const dst = "data://scans/scan_" + Date.now() + ".png";
       try {
-        const req = (globalThis as any).require;
-        const fs = req("fs");
-        const bytes = fs.readFileSync(this.imagePath, "buffer");
-        const { writeBytesSync } = require("@openfalcon/sdk");
-        writeBytesSync(dst, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
-        this.emitDone(dst);
-      } catch (e: any) {
-        this.emitDone("file://" + this.imagePath);
-      }
+        const fs = (globalThis as any).require('fs');
+        const uri = saveScan(fs.readFileSync(this.imagePath, 'buffer'), 'scan');
+        if (more) { this.$emit('append', uri); this.discardImage(); }
+        else this.emitDone(uri);
+      } catch (e: any) { toast('未加入：' + (e.message || e)); }
     },
+    useImage() { this.keepImage(false); },
+    appendImage() { this.keepImage(true); },
     async ocrExtract() {
       try {
         const r = await recognizeImageFile("file://" + this.imagePath, { singleLine: false });
@@ -364,6 +391,12 @@ export default {
         if (r && r.text) self.ocrText = self.ocrText ? self.ocrText + "\n" + r.text : r.text;
       }).catch(() => {});
     },
+    async editOcrText() {
+      try {
+        const r = await openIme({ text: this.ocrText || "", placeholder: "识别结果可编辑", keyboardMode: "pinyin26" } as any);
+        if (r && (r as any).text !== undefined) this.ocrText = (r as any).text;
+      } catch { /* ignore */ }
+    },
     stopOcr() { this.useOcrMode = false; if (this.offScan) { this.offScan(); this.offScan = null; } },
     useOcrText() { if (this.ocrText.trim()) this.$emit("ocrText", this.ocrText.trim()); this.stopOcr(); },
   },
@@ -371,20 +404,29 @@ export default {
 </script>
 
 <style>
-.scanRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #000000; position: relative; }
-.header { flex-direction: row; align-items: center; height: 44px; padding: 0 12px; border-bottom-width: 1px; border-bottom-color: #262626; }
-.backTxt { font-size: 24px; color: #ffffff; width: 32px; }
-.title { font-size: 16px; font-weight: 700; color: #ffffff; flex: 1; }
-.statusTxt { font-size: 13px; color: #34d399; }
-.body { flex: 1; align-items: center; justify-content: center; padding: 8px; }
-.previewBox { width: 880px; height: 120px; background-color: #121216; border-radius: 12px; align-items: center; justify-content: center; }
-.previewCanvas { width: 640px; height: 112px; }
-.resultBox { width: 880px; height: 130px; background-color: #121216; border-radius: 12px; align-items: center; justify-content: center; }
+.scanRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; position: relative; }
+.header { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; background-color: #F7F3EB; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.iconBtn { width: 44px; height: 44px; border-radius: 22px; align-items: center; justify-content: center; background-color: #EFEAE0; }
+.iconText { font-size: 24px; color: #2A251F; }
+.title { font-size: 17px; font-weight: 700; color: #201B16; flex: 1; padding-left: 8px; }
+.statusTxt { font-size: 13px; color: #2E7D32; margin-right: 6px; }
+.hdrBtn { height: 42px; line-height: 42px; padding: 0 12px; margin-left: 4px; font-size: 14px; font-weight: 700; color: #5B57D6; text-align: center; background-color: #E5E3FB; border-radius: 18px; }
+.body { flex: 1; align-items: center; justify-content: center; padding: 4px; }
+.previewBox { width: 940px; height: 202px; background-color: #FFFDF9; border-radius: 18px; border-width: 1px; border-color: #E2DACB; align-items: center; justify-content: center; }
+.resultBox { width: 940px; height: 208px; background-color: #FFFDF9; border-radius: 18px; border-width: 1px; border-color: #E2DACB; align-items: center; justify-content: center; }
 .hintBox { align-items: center; padding: 8px; }
-.hintTitle { font-size: 13px; color: #e4e4e7; text-align: center; }
-.hintSub { font-size: 13px; color: #d4d4d8; margin-top: 6px; text-align: center; }
-.bottomBar { margin-top: 10px; align-items: center; }
+.hintTitle { font-size: 14px; color: #2A251F; text-align: center; }
+.hintSub { font-size: 13px; color: #7A7267; margin-top: 6px; text-align: center; }
+.bottomBar { margin-top: 2px; align-items: center; }
 .btnRow { flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
-.ocrOverlay { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.75); align-items: center; justify-content: center; }
-.ocrCard { width: 780px; background-color: #1c1c1f; border-radius: 14px; padding: 12px; }
+.pillBtn { height: 44px; padding: 0 18px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin: 0 4px; }
+.pillBtn.primary { background-color: #5B57D6; }
+.pillBtnText { font-size: 14px; font-weight: 700; color: #3A342C; }
+.pillBtnText.light { color: #FFFFFF; }
+.ocrOverlay { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(32,27,22,0.45); align-items: center; justify-content: center; }
+.ocrCard { width: 780px; background-color: #FFFDF9; border-radius: 20px; padding: 14px; }
+.ocrTitle { font-size: 18px; font-weight: 700; color: #201B16; }
+.inputBox { height: 46px; border-radius: 23px; background-color: #F2EDE3; padding: 0 16px; justify-content: center; margin: 8px 0; }
+.inputText { font-size: 14px; color: #4A443B; lines: 1; text-overflow: ellipsis; }
 </style>
+

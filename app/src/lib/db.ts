@@ -260,7 +260,7 @@ export function deleteSessionRow(id: string): void {
 }
 
 export function loadMessages(sessionId: string): Msg[] {
-  const rows = getDb().all("SELECT * FROM messages WHERE session_id=? ORDER BY seq, created_at") as any[];
+  const rows = getDb().all("SELECT * FROM messages WHERE session_id=? ORDER BY seq, created_at", [sessionId]) as any[];
   return rows.map((r) => ({
     id: r.id, sessionId: r.session_id, seq: r.seq, role: r.role as any, status: r.status as any,
     createdAt: r.created_at, providerId: r.provider_id, modelId: r.model_id,

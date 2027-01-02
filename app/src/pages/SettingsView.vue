@@ -1,25 +1,25 @@
 <template>
-  <div class="pageRoot">
-    <div class="pageHeader">
-      <div class="backBtn" @click="emit('back')"><text class="backTxt">‹</text></div>
-      <text class="pageTitle">{{ headerTitle }}</text>
-      <text v-if="sub !== 'home'" class="subClose" @click="sub = 'home'">返回上级</text>
+  <div class="pageRoot" :style="tBg">
+    <div class="pageHeader" :style="tBg">
+      <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
+      <text class="pageTitle" :style="tText">{{ headerTitle }}</text>
+      <text v-if="sub !== 'home'" class="subClose" :style="tAccent" @click="sub = 'home'">返回上级</text>
     </div>
 
     <!-- 设置主分组页（对齐原应用顺序） -->
     <scroller v-if="sub === 'home'" class="listArea" scrollDirection="vertical">
-      <div v-for="g in groups" :key="g.key" class="groupBox">
-        <div class="groupHead" @click="toggleGroup(g.key)">
-          <text class="groupTitle">{{ g.title }}</text>
-          <text class="groupArrow">{{ openGroups[g.key] ? '▾' : '▸' }}</text>
+      <div v-for="g in groups" :key="g.key" class="groupBox" :style="tSurface">
+        <div class="groupHead" :style="tCard" @click="toggleGroup(g.key)">
+          <text class="groupTitle" :style="tAccent">{{ g.title }}</text>
+          <text class="groupArrow" :style="tSub">{{ openGroups[g.key] ? '▾' : '▸' }}</text>
         </div>
         <div v-if="openGroups[g.key]" class="groupBody">
           <div v-for="row in g.rows" :key="row.key" class="settingRow" @click="onRowClick(row)">
             <div class="rowTextBox">
-              <text class="rowTitle">{{ row.label }}</text>
-              <text v-if="row.desc" class="rowDesc">{{ row.desc }}</text>
+              <text class="rowTitle" :style="tText">{{ row.label }}</text>
+              <text v-if="row.desc" class="rowDesc" :style="tSub">{{ row.desc }}</text>
             </div>
-            <text class="rowValue" :class="row.action ? 'linkColor' : ''">{{ row.value || (row.action ? '›' : '') }}</text>
+            <text class="rowValue" :class="row.action ? 'linkColor' : ''" :style="tSub">{{ row.value || (row.action ? '›' : '') }}</text>
           </div>
         </div>
       </div>
@@ -27,31 +27,31 @@
 
     <!-- 字体大小预览页（对齐原应用 75-150%） -->
     <scroller v-else-if="sub === 'font'" class="listArea" scrollDirection="vertical">
-      <div class="cardBox">
-        <text class="tipText">预览效果（未保存前不影响其他页面）</text>
-        <text :style="{ fontSize: previewFont(22) + 'px', color: '#ffffff', fontWeight: 700, marginTop: '8px' }">标题示例：一元二次方程</text>
-        <text :style="{ fontSize: previewFont(15) + 'px', color: '#e4e4e7', marginTop: '6px' }">正文示例：x = (-b ± √(b² - 4ac)) / 2a。调整字体后所有气泡、菜单、代码块同步缩放。</text>
-        <text class="bigVal" :style="{ fontSize: previewFont(18) + 'px', color: '#60a5fa', marginTop: '10px' }">当前预览：{{ fontDraft }}%</text>
+      <div class="cardBox" :style="tSurface">
+        <text class="tipText" :style="tSub">预览效果（未保存前不影响其他页面）</text>
+        <text :style="{ fontSize: previewFont(22) + 'px', color: '#201B16', fontWeight: 700, marginTop: '8px' }">标题示例：一元二次方程</text>
+        <text :style="{ fontSize: previewFont(15) + 'px', color: '#4A443B', marginTop: '6px' }">正文示例：x = (-b ± √(b² - 4ac)) / 2a。调整字体后所有气泡、菜单、代码块同步缩放。</text>
+        <text class="bigVal" :style="{ fontSize: previewFont(18) + 'px', color: '#5B57D6', marginTop: '10px' }">当前预览：{{ fontDraft }}%</text>
         <div class="chipRow">
-          <MdChip v-for="v in [75, 85, 95, 100, 110, 125, 150]" :key="v" :label="v + '%'" :selected="fontDraft === v" @click="fontDraft = v" />
+          <div class="rkChip" v-for="v in [75, 85, 95, 100, 110, 125, 150]" :key="v" :class="{ 'rkChipOn': fontDraft === v }" @click="fontDraft = v"><text class="rkChipText" :class="{ 'rkChipTextOn': fontDraft === v }">{{ v + '%' }}</text></div>
         </div>
         <div class="btnRow">
-          <MdButton label="恢复默认" variant="tonal" @click="fontDraft = 100" />
-          <MdButton label="保存" variant="filled" @click="saveFont" />
+          <div class="rkBtn" @click="fontDraft = 100"><text class="rkBtnText">恢复默认</text></div>
+          <div class="rkBtn rkBtnPrimary" @click="saveFont"><text class="rkBtnText rkBtnTextLight">保存</text></div>
         </div>
       </div>
     </scroller>
 
     <!-- 余额面板 -->
     <scroller v-else-if="sub === 'balance'" class="listArea" scrollDirection="vertical">
-      <div class="cardBox">
+      <div class="cardBox" :style="tSurface">
         <div class="rowBetween">
-          <text class="rowTitle">账户余额</text>
-          <MdButton :label="balanceLoading ? '刷新中…' : '刷新'" variant="tonal" @click="refreshBalances" />
+          <text class="rowTitle" :style="tText">账户余额</text>
+          <div class="rkBtn" @click="refreshBalances"><text class="rkBtnText">{{ balanceLoading ? '刷新中…' : '刷新' }}</text></div>
         </div>
-        <text class="tipText">查询所有配置了“余额查询厂商”的渠道（不查询的渠道自动跳过）。</text>
-        <div v-for="(b, i) in balances" :key="i" class="balItem">
-          <text class="provName">{{ b.name }}（{{ b.vendor }}）</text>
+        <text class="tipText" :style="tSub">查询所有配置了“余额查询厂商”的渠道（不查询的渠道自动跳过）。</text>
+        <div v-for="(b, i) in balances" :key="i" class="balItem" :style="tCard">
+          <text class="provName" :style="tText">{{ b.name }}（{{ b.vendor }}）</text>
           <text v-if="b.error" class="errTxt">查询失败：{{ b.error }}<template v-if="b.items.length"> · 上次结果：{{ b.items[0] }}</template></text>
           <text v-for="(it, j) in b.items" :key="j" class="balText">{{ it }}</text>
         </div>
@@ -60,42 +60,41 @@
 
     <!-- 关于页 -->
     <scroller v-else-if="sub === 'about'" class="listArea" scrollDirection="vertical">
-      <div class="cardBox">
+      <div class="cardBox" :style="tSurface">
         <text class="bigTitle">PenChat (OpenFalcon)</text>
         <text class="provSub">版本 0.2.0 · OpenFalcon QuickJS 运行时 · 对标 PenChat 0.4.1</text>
         <text class="provSub">原项目作者：ls-jl · 上游仓库：github.com/ls-jl/PenChat</text>
         <text class="provSub">本移植基于 OpenFalcon SDK（MIT License）编写，保留与上游一致的核心交互、模型配置与提示词预设。</text>
         <div class="btnRow">
-          <MdButton label="重看 7 页使用引导" variant="tonal" @click="emit('onboarding')" />
+          <div class="rkBtn" @click="emit('onboarding')"><text class="rkBtnText">重看 7 页使用引导</text></div>
         </div>
       </div>
     </scroller>
 
     <!-- 导入与导出子页 -->
     <scroller v-else class="listArea" scrollDirection="vertical">
-      <div class="cardBox">
-        <text class="rowTitle">导出聊天</text>
-        <text class="tipText">将最近 20 个会话导出为 Markdown 文件到公共目录 /userdisk/Favorite/PenChat/导出/聊天/（不含 API Key）。</text>
+      <div class="cardBox" :style="tSurface">
+        <text class="rowTitle" :style="tText">导出聊天</text>
+        <text class="tipText" :style="tSub">将最近 20 个会话导出为 Markdown 文件到公共目录 /userdisk/Favorite/PenChat/导出/聊天/（不含 API Key）。</text>
         <div class="btnRow">
-          <MdButton label="导出全部会话(.md)" variant="filled" @click="doExportChats" />
-          <MdButton label="导出预设(.json)" variant="tonal" @click="doExportPresets" />
+          <div class="rkBtn rkBtnPrimary" @click="doExportChats"><text class="rkBtnText rkBtnTextLight">导出全部会话(.md)</text></div>
+          <div class="rkBtn" @click="doExportPresets"><text class="rkBtnText">导出预设(.json)</text></div>
         </div>
       </div>
-      <div class="cardBox">
-        <text class="rowTitle">导入聊天 / 预设</text>
-        <text class="tipText">支持从系统文件选择器选择 .md / .txt 导入为会话，或导入 .penchat-presets.json 预设文件。</text>
+      <div class="cardBox" :style="tSurface">
+        <text class="rowTitle" :style="tText">导入聊天 / 预设</text>
+        <text class="tipText" :style="tSub">支持从系统文件选择器选择 .md / .txt 导入为会话，或导入 .penchat-presets.json 预设文件。</text>
         <div class="btnRow">
-          <MdButton label="导入聊天(.md/.txt)" variant="tonal" @click="doImportChat" />
-          <MdButton label="导入预设(.json)" variant="tonal" @click="doImportPresets" />
+          <div class="rkBtn" @click="doImportChat"><text class="rkBtnText">导入聊天(.md/.txt)</text></div>
+          <div class="rkBtn" @click="doImportPresets"><text class="rkBtnText">导入预设(.json)</text></div>
         </div>
-        <text class="tipText">持久化导出目录：{{ settings.persistentExportDir ? '开启（保留导出文件）' : '关闭（普通导出仍保留，便于分享）' }}</text>
+        <text class="tipText" :style="tSub">持久化导出目录：{{ settings.persistentExportDir ? '开启（保留导出文件）' : '关闭（普通导出仍保留，便于分享）' }}</text>
       </div>
     </scroller>
   </div>
 </template>
 
 <script lang="ts">
-import { MdButton, MdChip } from "@openfalcon/ui";
 import { toast, openIme, pickFile, setKeepScreenOn } from "@openfalcon/sdk";
 import { httpGet, getGripHand, setGripHand, getRuntimeInfo } from "@openfalcon/sdk";
 import type { Settings, ChatSession, Provider } from "../lib/types";
@@ -105,7 +104,7 @@ import { uid, exportSessionMarkdown } from "../lib/service";
 
 export default {
   name: "SettingsView",
-  components: { MdButton, MdChip },
+  components: {},
   props: {
     settings: { type: Object, required: true },
     initialSub: { type: String, default: "" },
@@ -122,6 +121,14 @@ export default {
     };
   },
   computed: {
+    dark(): boolean { return (this.settings as any)?.theme === "dark"; },
+    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
+    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
+    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
+    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
+    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
+    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
+
     headerTitle(): string {
       if (this.sub === "font") return "字体大小";
       if (this.sub === "balance") return "账户余额";
@@ -169,7 +176,7 @@ export default {
         {
           key: "app", title: "应用",
           rows: [
-            { key: "theme", label: "主题", desc: "深色纯黑（#000/#171717/#3464ef） / 浅色", value: s.theme === "dark" ? "深色" : "浅色" },
+            { key: "theme", label: "主题", desc: "深色纯黑（#000/#FFFDF9/#5B57D6） / 浅色", value: s.theme === "dark" ? "深色" : "浅色" },
             { key: "font", label: "字体大小", desc: "75%～150%，全局文字缩放", value: s.fontPercent + "% ›", action: true },
             { key: "uiScale", label: "界面缩放", desc: "按钮与间距缩放 75%～150%（当前保留 px 稳定）", value: s.uiScalePercent + "%" },
             { key: "refreshHz", label: "界面刷新率", desc: "30Hz / 60Hz", value: s.refreshHz + "Hz" },
@@ -370,34 +377,34 @@ export default {
 </script>
 
 <style>
-.pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #000000; }
-.pageHeader { flex-direction: row; align-items: center; height: 44px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #262626; }
-.backBtn { width: 32px; height: 32px; border-radius: 16px; background-color: #1c1c1e; align-items: center; justify-content: center; margin-right: 8px; }
-.backTxt { font-size: 22px; color: #ffffff; margin-top: -2px; }
-.pageTitle { font-size: 16px; font-weight: 700; color: #ffffff; flex: 1; }
-.subClose { font-size: 13px; color: #60a5fa; padding: 4px 8px; }
+.pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; }
+.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.backBtn { width: 44px; height: 44px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin-right: 8px; }
+.backTxt { font-size: 26px; color: #201B16; margin-top: -2px; }
+.pageTitle { font-size: 16px; font-weight: 700; color: #201B16; flex: 1; }
+.subClose { font-size: 14px; color: #5B57D6; padding: 10px 14px; }
 .listArea { flex: 1; height: 222px; padding: 4px 10px; }
-.groupBox { background-color: #171717; border-radius: 12px; margin-bottom: 8px; border-width: 1px; border-color: #262626; }
-.groupHead { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 10px; background-color: #1f1f24; border-top-left-radius: 12px; border-top-right-radius: 12px; }
-.groupTitle { font-size: 14px; font-weight: 700; color: #93c5fd; }
-.groupArrow { font-size: 13px; color: #d4d4d8; }
+.groupBox { background-color: #FFFDF9; border-radius: 12px; margin-bottom: 8px; border-width: 1px; border-color: #E9E4DA; }
+.groupHead { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 12px; background-color: #EFEAE0; border-top-left-radius: 12px; border-top-right-radius: 12px; }
+.groupTitle { font-size: 14px; font-weight: 700; color: #3B38A5; }
+.groupArrow { font-size: 13px; color: #7A7267; }
 .groupBody { padding: 2px 8px; }
-.settingRow { flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 2px; border-bottom-width: 1px; border-bottom-color: #242428; }
+.settingRow { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 8px; min-height: 48px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
 .rowTextBox { flex: 1; padding-right: 8px; }
-.rowTitle { font-size: 13px; font-weight: 700; color: #f4f4f5; }
-.rowDesc { font-size: 13px; color: #e4e4e7; margin-top: 1px; }
-.rowValue { font-size: 13px; color: #d4d4d8; }
-.linkColor { color: #60a5fa; }
-.cardBox { background-color: #171717; border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+.rowTitle { font-size: 13px; font-weight: 700; color: #201B16; }
+.rowDesc { font-size: 13px; color: #4A443B; margin-top: 1px; }
+.rowValue { font-size: 13px; color: #7A7267; }
+.linkColor { color: #5B57D6; }
+.cardBox { background-color: #FFFDF9; border-radius: 12px; padding: 10px; margin-bottom: 8px; }
 .rowBetween { flex-direction: row; justify-content: space-between; align-items: center; }
-.tipText { font-size: 13px; color: #d4d4d8; margin-top: 6px; line-height: 16px; }
+.tipText { font-size: 13px; color: #7A7267; margin-top: 6px; line-height: 16px; }
 .chipRow { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
 .btnRow { flex-direction: row; align-items: center; margin-top: 10px; gap: 8px; }
 .bigVal { margin-top: 8px; }
-.balItem { background-color: #202024; border-radius: 8px; padding: 6px; margin-top: 6px; }
-.provName { font-size: 13px; font-weight: 700; color: #ffffff; }
-.provSub { font-size: 13px; color: #e4e4e7; margin-top: 4px; }
-.balText { font-size: 13px; color: #6ee7b7; margin-top: 3px; }
-.errTxt { font-size: 13px; color: #fca5a5; margin-top: 3px; }
-.bigTitle { font-size: 20px; font-weight: 700; color: #ffffff; }
+.balItem { background-color: #F2EDE3; border-radius: 8px; padding: 6px; margin-top: 6px; }
+.provName { font-size: 13px; font-weight: 700; color: #201B16; }
+.provSub { font-size: 13px; color: #4A443B; margin-top: 4px; }
+.balText { font-size: 13px; color: #2E7D32; margin-top: 3px; }
+.errTxt { font-size: 13px; color: #B3261E; margin-top: 3px; }
+.bigTitle { font-size: 20px; font-weight: 700; color: #201B16; }
 </style>

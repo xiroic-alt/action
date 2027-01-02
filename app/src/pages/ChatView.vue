@@ -1,182 +1,200 @@
 <template>
-  <div class="chatRoot" @touchstart="onTouchStart" @touchend="onTouchEnd">
-    <div class="topBar">
-      <div class="iconBtn" @click="openHistoryDrawer"><text class="iconText">≡</text></div>
-      <div class="titleBox" @click="emit('sessionInfo')">
-        <text class="topTitle">{{ sessionTitle }}</text>
-        <text class="topSub">{{ providerLabel }} · {{ presetLabel }}</text>
+  <div class="chatRoot" :style="tBg" @touchstart="onTouchStart" @touchend="onTouchEnd">
+    <div class="topBar" :style="tBg">
+      <div class="iconBtn" :style="tCard" @click="openHistoryDrawer"><text class="iconText" :style="tText">☰</text></div>
+      <div class="titleBox" @click="emit('menuAction', 'model')">
+        <text class="topTitle" :style="tText">{{ sessionTitle }}</text>
+        <text class="topSub" :style="tSub">{{ providerLabel }} · {{ modelShort }} ▾</text>
       </div>
-      <div class="topChip" @click="cycleModel"><text class="topChipText">{{ modelShort }}</text></div>
-      <div class="topChip" @click="cycleEffort"><text class="topChipText">{{ effortLabel }}</text></div>
-      <div class="topChip" :style="webOn ? { backgroundColor: '#1d4ed8' } : {}" @click="toggleWeb">
-        <text class="topChipText">{{ webOn ? '联网开' : '联网关' }}</text>
-      </div>
-      <div class="iconBtn" @click="openAddMenu"><text class="iconText">＋</text></div>
+      <div class="topPill" :style="tAccentBg" @click="cycleModel"><text class="topPillText" :style="tAccent">{{ modelShort }}</text></div>
+      <div class="iconBtn" style="background-color:#5B57D6;" @click="openAddMenu"><text class="iconText" style="color:#FFFFFF;">＋</text></div>
     </div>
+    <div v-if="pendingImages.length" class="attachBar" :style="tBg">
+      <text class="attachAction" :style="chipStyle" @click="emit('scanStitch')">＋ 继续扫</text>
+      <text class="attachAction" :style="chipStyle" @click="emit('pickImage')">相册</text>
+      <scroller class="thumbStrip" scrollDirection="horizontal">
+        <div class="thumbRow">
+          <div v-for="(img, i) in pendingImages" :key="img + i" class="thumbCell" :style="tSurface" @click="emit('reviewImages',i)">
+            <text class="thumbNumber" :style="tAccent">{{ i+1 }}</text>
+            <image :src="img" style="width:88px;height:36px;" resize="contain" />
+          </div>
+        </div>
+      </scroller>
+      <text class="attachAction" :style="chipStyle" @click="emit('reviewImages',0)">{{ pendingImages.length }} 张 · 管理</text>
+      <text v-if="pendingImages.length > 1" class="attachAction" style="background-color:#5B57D6;color:#FFFFFF;" @click="emit('stitchImages')">拼图</text>
+    </div>
+    <scroller v-else class="quickScroller" :style="tBg" scrollDirection="horizontal">
+      <div class="quickRow">
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('scanStitch')">🔍 划扫成图</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('scanOcr')">📝 笔尖OCR</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('pickImage')">🖼 相册</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('imageGen')">🎨 文生图</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('voice')">🎤 语音</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('sessionInfo')">会话信息</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('compress')">{{ compressing ? '压缩中…' : '压缩上下文' }}</text>
+        <text class="quickBtn" :style="[tCard, tText]" @click="emit('clearDraft')">清空草稿</text>
+      </div>
+    </scroller>
 
     <scroller ref="chatScroll" class="msgScroller" scrollDirection="vertical">
-      <div v-if="!visibleMessages.length" class="emptyBox">
-        <text class="emptyTitle" :style="{ fontSize: fs(24) + 'px' }">PenChat</text>
-        <text class="emptySub" :style="{ fontSize: fs(13) + 'px' }">扫一道题、拍一张图，或直接输入问题</text>
+      <div v-if="!visibleMessages.length && !pendingImages.length" class="emptyBox">
+        <text class="emptyTitle" :style="[tText, { fontSize: fs(26) + 'px' }]">PenChat</text>
+        <text class="emptySub" :style="{ fontSize: fs(14) + 'px', color: dark ? '#A8A094' : '#7A7267' }">扫一道题、拍一张图，或直接输入问题</text>
         <div class="presetRow">
-          <text class="chipLabel" @click="cyclePreset">预设：{{ presetLabel }} ⇄</text>
-          <text class="chipLabel" @click="emit('openOnboarding')">使用引导</text>
+          <text class="chipLabel" :style="[tAccentBg, tAccent]" @click="cyclePreset">预设：{{ presetLabel }} ⇄</text>
+          <text class="chipLabel" :style="[tAccentBg, tAccent]" @click="emit('openOnboarding')">使用引导</text>
         </div>
       </div>
 
-      <div v-for="m in visibleMessages" :key="m.id" :class="m.role === 'user' ? 'rowUser' : 'rowAi'">
-        <div :class="m.role === 'user' ? 'bubbleUser' : 'bubbleAi'">
-          <text v-if="m.role === 'assistant'" class="roleTag" :style="{ fontSize: fs(10) + 'px' }">{{ modelDisplay(m) + (m.meta.reasoningMs ? " · " + (m.meta.reasoningMs / 1000).toFixed(1) + "s" : "") }}</text>
-          <div v-if="m.reasoning" class="thinkBox" @click="toggleReasonExpand(m.id)">
-            <text class="thinkHeader" :style="{ fontSize: fs(11) + 'px' }">{{ isReasonOpen(m) ? '▾ 思考过程（点击收起）' : '▸ 思考过程（点击展开）' }}</text>
-            <text v-if="isReasonOpen(m)" class="thinkBody" :style="{ fontSize: fs(11) + 'px' }">{{ m.reasoning }}</text>
-          </div>
-          <MarkdownView :text="m.text || ''" :font-size="fs(15)" />
-          <text v-if="!m.text && m.status === 'streaming'" class="streamingHint" :style="{ fontSize: fs(12) + 'px' }">{{ streamHint || '正在思考…' }}</text>
+      <div v-if="!visibleMessages.length && pendingImages.length" class="draftPreview" @click="emit('reviewImages', pendingImages.length-1)">
+        <image :src="pendingImages[pendingImages.length-1]" style="width:912px;height:88px;" resize="contain" />
+        <text class="draftTip" :style="tSub">{{ pendingImages.length === 1 ? '点图查看 · 继续扫可追加图片' : '上方按顺序排列，点「管理」调整顺序或移除' }}</text>
+      </div>
 
+      <div v-for="m in visibleMessages" :key="m.id" :class="m.role === 'user' ? 'rowUser' : 'rowAi'">
+        <div v-if="m.role === 'user'" class="userCol">
+          <div class="bubbleUser" :style="tCard">
+            <text class="userText" :style="[tText, { fontSize: fs(15) + 'px' }]">{{ m.text }}</text>
+            <div v-if="(m.meta.images || []).length" class="attachImgsRow">
+              <image v-for="(img, ii) in m.meta.images" :key="'ui' + ii" :src="img" style="width: 100px; height: 72px; margin-right: 6px;" resize="cover" />
+            </div>
+          </div>
+          <div class="actRow">
+            <text class="actBtn" :style="[tCard, tAccent]" @click="doCopy(m)">复制</text>
+            <text class="actBtn" :style="[tCard, tAccent]" @click="emit('editMsg', m)">编辑</text>
+          </div>
+        </div>
+
+        <div v-else class="aiBlock">
+          <div class="aiHead">
+            <div class="aiAvatar" :style="tAccentBg"><text class="aiAvatarTxt" :style="tAccent">✦</text></div>
+            <text class="roleTag" :style="{ fontSize: fs(12) + 'px', color: dark ? '#A8A094' : '#7A7267' }">{{ modelDisplay(m) + (m.meta.reasoningMs ? " · " + (m.meta.reasoningMs / 1000).toFixed(1) + "s" : "") }}</text>
+          </div>
+          <div v-if="m.reasoning" class="thinkBox" :style="tCard" @click="toggleReasonExpand(m.id)">
+            <text class="thinkHeader" :style="{ fontSize: fs(13) + 'px', color: dark ? '#C9C5FF' : '#5B57D6' }">{{ isReasonOpen(m) ? '▾ 思考过程' : '▸ 思考过程' }}</text>
+            <text v-if="isReasonOpen(m)" class="thinkBody" :style="{ fontSize: fs(13) + 'px', color: dark ? '#B8B2A8' : '#4A443B' }">{{ m.reasoning }}</text>
+          </div>
+          <MarkdownView :text="m.text || ''" :font-size="fs(15)" :theme="settings.theme || 'light'" />
+          <text v-if="!m.text && m.status === 'streaming'" class="streamingHint" :style="{ fontSize: fs(13) + 'px' }">{{ streamHint || '正在思考…' }}</text>
           <PlotCard v-for="(p, pi) in m.meta.plots || []" :key="'pl' + pi" :plot="p" :width="640" :height="160" @open="emit('plot', $event)" />
           <div v-for="(img, ii) in m.meta.generatedImages || []" :key="'im' + ii" class="genImgBox">
             <image :src="img" style="width: 260px; height: 170px;" resize="contain" @click="emit('viewImage', img)" />
           </div>
-          <div v-if="(m.meta.images || []).length && m.role === 'user'" class="attachImgsRow">
-            <image v-for="(img, ii) in m.meta.images" :key="'ui' + ii" :src="img" style="width: 90px; height: 64px; margin-right: 6px;" resize="cover" />
-          </div>
           <div v-if="(m.meta.sources || []).length" class="sourcesBox" @click="emit('webSources', m)">
-            <text class="sourcesLink" :style="{ fontSize: fs(11) + 'px' }">🔗 参考来源 {{ m.meta.sources.length }} 个（点击查看与阅读） ›</text>
+            <text class="sourcesLink" :style="{ fontSize: fs(13) + 'px', color: dark ? '#C9C5FF' : '#5B57D6' }">🔗 参考来源 {{ m.meta.sources.length }} 个 ›</text>
           </div>
-
-          <div v-if="m.role === 'assistant' && m.status !== 'streaming'" class="actRow">
-            <text class="actBtn" @click="doCopy(m)">复制</text>
-            <text class="actBtn" @click="emit('retry', m)">重试</text>
-            <text class="actBtn" @click="emit('branch', m)">分支</text>
+          <div v-if="m.status !== 'streaming'" class="actRow">
+            <text class="actBtn" :style="[tCard, tAccent]" @click="doCopy(m)">复制</text>
+            <text class="actBtn" :style="[tCard, tAccent]" @click="emit('retry', m)">重试</text>
+            <text class="actBtn" :style="[tCard, tAccent]" @click="emit('branch', m)">分支</text>
             <template v-if="retryTotal(m) > 1">
-              <text class="actBtn" @click="switchRetry(m, -1)">◀</text>
-              <text class="actMeta" :style="{ fontSize: fs(11) + 'px' }">{{ retryIndex(m) }}/{{ retryTotal(m) }}</text>
-              <text class="actBtn" @click="switchRetry(m, 1)">▶</text>
+              <text class="actBtn" :style="[tCard, tAccent]" @click="switchRetry(m, -1)">◀</text>
+              <text class="actMeta" :style="{ fontSize: fs(12) + 'px', color: dark ? '#A8A094' : '#7A7267' }">{{ retryIndex(m) }}/{{ retryTotal(m) }}</text>
+              <text class="actBtn" :style="[tCard, tAccent]" @click="switchRetry(m, 1)">▶</text>
             </template>
-          </div>
-          <div v-else-if="m.role === 'user'" class="actRow">
-            <text class="actBtn" @click="doCopy(m)">复制</text>
-            <text class="actBtn" @click="emit('editMsg', m)">编辑</text>
           </div>
         </div>
       </div>
 
       <div class="pullZone" @touchstart.stop="onPullStart" @touchmove.stop="onPullMove" @touchend.stop="onPullEnd">
         <div v-if="pullProgress > 2" class="pullRingBox">
-          <MdLinearProgress :value="pullProgress" />
+          <div class="pullBar"><div class="pullBarFill" :style="{ width: pullProgress + '%' }"></div></div>
           <text class="pullText">{{ pullProgress >= 90 ? '松手新建聊天' : '上拉新建聊天' }}</text>
         </div>
       </div>
     </scroller>
 
-    <div v-if="pendingImages.length" class="attachBar">
-      <image v-for="(img, i) in pendingImages" :key="i" :src="img" style="width: 58px; height: 40px;" resize="cover" @click="removePending(i)" />
-      <text class="attachHint">点图移除（{{ pendingImages.length }} 张待发）</text>
-    </div>
-
-    <div class="composerBox">
-      <div class="compRowTop">
-        <text class="compInfo" :style="{ fontSize: fs(11) + 'px' }" @click="emit('sessionInfo')">上下文 {{ tokenPercent }}%</text>
-        <text class="compInfo" :style="{ fontSize: fs(11) + 'px' }" @click="emit('compress')">{{ compressing ? '压缩中…' : '压缩上下文' }}</text>
-        <text class="compInfo" :style="{ fontSize: fs(11) + 'px' }" @click="emit('clearDraft')">清空草稿</text>
-      </div>
-      <div class="compRow">
-        <div class="sendWrap">
-          <MdPromptBar
-            :value="draft"
-            :placeholder="placeholderText"
-            :streaming="busy"
-            :showScan="true"
-            :showMic="true"
-            :keyboardMode="keyMode"
-            @input="onDraftInput"
-            @submit="onSubmit"
-            @stop="emit('stop')"
-            @scan="emit('scanText')"
-            @mic="emit('voice')"
-          />
+    <div class="composerBox" :style="tComposer">
+      <div class="inputRow">
+        <div class="inputBox" :style="tSurface" @click="openInput">
+          <text class="inputText" :style="tInputText">{{ draft || placeholderText }}</text>
         </div>
+        <div v-if="busy" class="sendBtn" @click="emit('stop')"><text class="sendIcon">■</text></div>
+        <div v-else class="sendBtn" @click="onSendTap"><text class="sendIcon">↑</text></div>
       </div>
-      <div class="quickRow">
-        <text class="quickBtn" @click="emit('scanStitch')">🔍 划扫成图</text>
-        <text class="quickBtn" @click="emit('scanOcr')">📝 笔尖OCR</text>
-        <text class="quickBtn" @click="emit('pickImage')">🖼 相册选图</text>
-        <text class="quickBtn" @click="emit('imageGen')">🎨 文生图</text>
-        <text class="quickBtn" @click="openAddMenu">＋ 菜单</text>
-      </div>
+
     </div>
 
     <div v-if="drawerOpen" class="drawerLayer">
       <div class="drawerMask" :style="{ opacity: maskOpacity }" @click="emit('closeDrawer')"></div>
-      <div class="drawerPanel" :style="{ transform: 'translateX(' + drawerX + 'px)' }">
+      <div class="drawerPanel" :style="{ transform: 'translateX(' + drawerX + 'px)', backgroundColor: dark ? '#1C1C1C' : '#FFFDF9' }">
         <div class="drawerHeader">
-          <text class="drawerTitle">历史会话</text>
-          <text class="drawerClose" @click="emit('closeDrawer')">✕</text>
+          <text class="drawerTitle" :style="tText">历史会话</text>
+          <div class="iconBtn small" @click="emit('closeDrawer')"><text class="iconText">✕</text></div>
         </div>
-        <div class="drawerSearch">
-          <MdTextField :value="historySearch" placeholder="搜索历史会话…" @input="historySearch = $event" />
+        <div class="searchBox" :style="tCard" @click="openSearch">
+          <text class="searchTxt" :style="tSub">{{ historySearch || '搜索历史会话…' }}</text>
         </div>
         <scroller class="drawerList" scrollDirection="vertical">
-          <div v-for="s in filteredHistory" :key="s.id" :class="s.id === currentSessionId ? 'sessItemActive' : 'sessItem'">
+          <div v-for="s in filteredHistory" :key="s.id" :class="s.id === currentSessionId ? 'sessItemActive' : 'sessItem'" :style="tCard">
             <div class="sessMain" @click="emit('openSession', s.id)">
               <div class="sessTitleRow">
                 <text v-if="s.pinnedAt > 0" class="pinMark">📌</text>
-                <text class="sessTitle" :lines="1">{{ s.title }}</text>
+                <text class="sessTitle" :style="tText" :lines="1">{{ s.title }}</text>
               </div>
-              <text class="sessMeta">{{ timeText(s.lastMessageAt) }} · {{ s.messageCount }} 条</text>
+              <text class="sessMeta" :style="tSub">{{ timeText(s.lastMessageAt) }} · {{ s.messageCount }} 条</text>
             </div>
             <div class="sessActions">
-              <text class="miniBtn" @click="emit('historyOp', { op: 'pin', id: s.id })">{{ s.pinnedAt ? '取消顶' : '置顶' }}</text>
-              <text class="miniBtn" @click="emit('historyOp', { op: 'rename', id: s.id })">改名</text>
-              <text class="miniBtn" @click="emit('historyOp', { op: 'archive', id: s.id })">归档</text>
-              <text class="miniBtn" @click="emit('historyOp', { op: 'export', id: s.id })">导出</text>
+              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'pin', id: s.id })">{{ s.pinnedAt ? '取消顶' : '置顶' }}</text>
+              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'rename', id: s.id })">改名</text>
+              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'archive', id: s.id })">归档</text>
+              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'export', id: s.id })">导出</text>
               <text class="miniBtnDanger" @click="emit('historyOp', { op: 'delete', id: s.id })">删除</text>
             </div>
           </div>
           <text v-if="!filteredHistory.length" class="emptySub" style="padding: 12px;">暂无历史会话</text>
         </scroller>
         <div class="drawerFooter">
-          <MdButton label="新聊天" variant="filled" @click="emit('newChat', true)" />
-          <MdButton label="余额" variant="tonal" @click="emit('balance')" />
-          <MdButton label="归档" variant="outlined" @click="emit('archives')" />
-          <MdButton label="设置" variant="outlined" @click="emit('openSettings')" />
+          <div class="pillBtn primary" @click="emit('newChat', true)"><text class="pillBtnText light">新聊天</text></div>
+          <div class="pillBtn" :style="tCard" @click="emit('balance')"><text class="pillBtnText" :style="tText">余额</text></div>
+          <div class="pillBtn" :style="tCard" @click="emit('archives')"><text class="pillBtnText" :style="tText">归档</text></div>
+          <div class="pillBtn" :style="tCard" @click="emit('openSettings')"><text class="pillBtnText" :style="tText">设置</text></div>
         </div>
       </div>
     </div>
 
     <div v-if="addMenu" class="menuLayer" @click="emit('closeAddMenu')">
-      <div class="menuCard" @click.stop>
-        <div class="menuGrid">
-          <div class="menuItem" @click="emit('menuAction', 'model')"><text class="menuItemText">模型</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'preset')"><text class="menuItemText">会话预设</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'effort')"><text class="menuItemText">思考强度</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'web')"><text class="menuItemText">联网搜索：{{ webOn ? '开' : '关' }}</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'compress')"><text class="menuItemText">压缩上下文</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'summary')"><text class="menuItemText">上下文摘要</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'sessionInfo')"><text class="menuItemText">会话信息</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'scanStitch')"><text class="menuItemText">划扫拼接图</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'camera')"><text class="menuItemText">拍照</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'album')"><text class="menuItemText">相册</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'branch')"><text class="menuItemText">创建分支</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'export')"><text class="menuItemText">导出会话</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'memoryPause')"><text class="menuItemText">暂停记忆</text></div>
-          <div class="menuItem" @click="emit('menuAction', 'keyboard')"><text class="menuItemText">键盘模式</text></div>
+      <div class="menuCard" :style="tSurface" @click.stop>
+        <div class="menuHead">
+          <text class="menuTitle" :style="tText">更多</text>
+          <div class="iconBtn small" @click="emit('closeAddMenu')"><text class="iconText">✕</text></div>
         </div>
+        <scroller class="menuScroller" scrollDirection="vertical">
+          <div class="menuGrid">
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'model')"><text class="menuItemText" :style="tText">模型</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'preset')"><text class="menuItemText" :style="tText">会话预设</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'effort')"><text class="menuItemText" :style="tText">思考强度</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'web')"><text class="menuItemText" :style="tText">联网搜索：{{ webOn ? '开' : '关' }}</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'scanStitch')"><text class="menuItemText" :style="tText">划扫拼接图</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'camera')"><text class="menuItemText" :style="tText">拍照</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'album')"><text class="menuItemText" :style="tText">相册</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'compress')"><text class="menuItemText" :style="tText">压缩上下文</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'summary')"><text class="menuItemText" :style="tText">上下文摘要</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'sessionInfo')"><text class="menuItemText" :style="tText">会话信息</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'branch')"><text class="menuItemText" :style="tText">创建分支</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'export')"><text class="menuItemText" :style="tText">导出会话</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'memoryPause')"><text class="menuItemText" :style="tText">暂停记忆</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'keyboard')"><text class="menuItemText" :style="tText">键盘模式</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'scanOcr')"><text class="menuItemText" :style="tText">笔尖OCR</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'imageGen')"><text class="menuItemText" :style="tText">文生图</text></div>
+            <div class="menuItem" :style="tCard" @click="emit('clearDraft')"><text class="menuItemText" :style="tText">清空草稿</text></div>
+          </div>
+        </scroller>
       </div>
     </div>
   </div>
 </template>
 
+
 <script lang="ts">
-import { MdButton, MdLinearProgress, MdPromptBar, MdTextField } from "@openfalcon/ui";
+import { openIme } from "@openfalcon/sdk";
 import MarkdownView from "../components/MarkdownView.vue";
 import PlotCard from "../components/PlotCard.vue";
 import { appState } from "../lib/state";
 
 export default {
   name: "ChatView",
-  components: { MdLinearProgress, MdPromptBar, MdButton, MdTextField, MarkdownView, PlotCard },
+  components: { MarkdownView, PlotCard },
   props: {
     session: { type: Object, default: null },
     messages: { type: Array, default: () => [] },
@@ -204,6 +222,17 @@ export default {
     };
   },
   computed: {
+    chipStyle(): any { return { ...this.tAccentBg, ...this.tAccent }; },
+    dark(): boolean { return (this.settings as any).theme === "dark"; },
+    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
+    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
+    tSurface(): any { return { backgroundColor: this.dark ? "#1E1E1E" : "#FFFDF9" }; },
+    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
+    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
+    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
+    tAccentBg(): any { return { backgroundColor: this.dark ? "#2A2A4A" : "#E5E3FB" }; },
+    tComposer(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB", borderTopColor: this.dark ? "#2A2A2A" : "#E9E4DA" }; },
+    tInputText(): any { return { color: (this.draft ? (this.dark ? "#F2EFE9" : "#201B16") : (this.dark ? "#8A8A8A" : "#8C8478")), fontSize: this.fs(15) + "px" }; },
     fs(): (base: number) => number {
       return (base: number) => Math.round(base * ((this.settings as any).fontPercent || 100) / 100);
     },
@@ -281,6 +310,28 @@ export default {
     },
     switchRetry(m: any, dir: number) { this.emit("switchRetry", { msg: m, dir }); },
     onDraftInput(v: any) { this.emit("draft", typeof v === "string" ? v : (v?.target?.value ?? "")); },
+    async openInput() {
+      if (this.busy) return;
+      try {
+        const r = await openIme({ text: this.draft || "", placeholder: this.placeholderText, keyboardMode: this.keyMode } as any);
+        if (r && (r as any).confirmed) {
+          this.emit("draft", (r as any).text || "");
+          if (((r as any).text || "").trim()) this.emit("submit", (r as any).text);
+        }
+      } catch { /* ignore */ }
+    },
+    onSendTap() {
+      if (this.busy) { this.emit("stop"); return; }
+      const t = (this.draft || "").trim();
+      if (t || this.pendingImages.length) this.emit("submit", t); else this.openInput();
+    },
+    async openSearch() {
+      try {
+        const r = await openIme({ text: this.historySearch || "", placeholder: "搜索历史会话", keyboardMode: "pinyin26" } as any);
+        if (r && (r as any).text !== undefined) this.historySearch = (r as any).text;
+      } catch { /* ignore */ }
+    },
+
     onSubmit(v: any) { this.emit("submit", typeof v === "string" ? v : this.draft); },
     doCopy(m: any) { this.emit("copy", m.text); },
     openHistoryDrawer() { this.emit("openDrawer"); },
@@ -325,69 +376,97 @@ export default {
 </script>
 
 <style>
-.chatRoot { display: flex; flex-direction: column; width: 960px; height: 266px; position: relative; overflow: hidden; }
-.topBar { display: flex; flex-direction: row; align-items: center; height: 44px; padding: 0 6px; background-color: #000000; border-bottom-width: 1px; border-bottom-color: #262626; }
-.iconBtn { width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 17px; background-color: #1c1c1e; }
-.iconText { font-size: 20px; color: #ffffff; }
-.titleBox { flex: 1; padding-left: 8px; }
-.topTitle { font-size: 16px; font-weight: 700; color: #ffffff; lines: 1; text-overflow: ellipsis; }
-.topSub { font-size: 13px; color: #d4d4d8; lines: 1; text-overflow: ellipsis; }
-.topChip { padding: 4px 8px; border-radius: 14px; background-color: #1c1c1e; margin-left: 5px; }
-.topChipText { font-size: 13px; color: #ffffff; font-weight: 600; }
-.msgScroller { flex: 1; height: 132px; padding: 6px 10px; }
-.emptyBox { align-items: center; justify-content: center; padding: 20px; }
-.emptyTitle { color: #ffffff; font-weight: 700; }
-.emptySub { color: #e4e4e7; margin-top: 8px; text-align: center; font-size: 15px; }
+.chatRoot { display: flex; flex-direction: column; width: 960px; height: 266px; position: relative; overflow: hidden; background-color: #F7F3EB; }
+.topBar { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; background-color: #F7F3EB; }
+.iconBtn { width: 44px; height: 44px; border-radius: 22px; align-items: center; justify-content: center; background-color: #EFEAE0; }
+.iconBtn.primary { background-color: #5B57D6; }
+.iconBtn.small { width: 36px; height: 36px; border-radius: 18px; }
+.iconText { font-size: 20px; color: #2A251F; }
+.iconText.light { color: #FFFFFF; }
+.titleBox { flex: 1; padding-left: 10px; }
+.topTitle { font-size: 17px; font-weight: 700; color: #201B16; lines: 1; text-overflow: ellipsis; }
+.topSub { font-size: 12px; color: #7A7267; lines: 1; text-overflow: ellipsis; }
+.topPill { height: 38px; padding: 0 14px; border-radius: 19px; background-color: #E5E3FB; align-items: center; justify-content: center; margin-right: 8px; }
+.topPillText { font-size: 13px; font-weight: 700; color: #3B38A5; }
+.msgScroller { flex: 1; padding: 4px 12px; }
+.emptyBox { align-items: center; justify-content: center; padding: 5px; }
+.emptyTitle { color: #201B16; font-weight: 700; }
+.emptySub { color: #7A7267; margin-top: 8px; text-align: center; font-size: 14px; }
 .presetRow { flex-direction: row; justify-content: center; margin-top: 12px; }
-.chipLabel { color: #93c5fd; font-size: 14px; font-weight: 600; padding: 5px 10px; background-color: #16213e; border-radius: 14px; margin-right: 8px; }
-.rowUser { flex-direction: row; justify-content: flex-end; margin-bottom: 6px; }
-.rowAi { flex-direction: row; justify-content: flex-start; margin-bottom: 8px; }
-.bubbleUser { max-width: 80%; padding: 6px 10px; border-radius: 14px; background-color: #3464ef; }
-.bubbleAi { max-width: 92%; padding: 6px 10px; border-radius: 14px; background-color: #171717; border-width: 1px; border-color: #262626; }
-.roleTag { font-size: 13px; color: #93c5fd; margin-bottom: 2px; }
-.thinkBox { background-color: #1e1b2e; border-radius: 8px; padding: 4px 8px; margin: 2px 0 6px 0; }
-.thinkHeader { font-size: 13px; color: #c4b5fd; font-weight: 600; }
-.thinkBody { font-size: 13px; color: #ddd6fe; line-height: 19px; margin-top: 2px; }
-.streamingHint { font-size: 13px; color: #e4e4e7; padding: 4px 2px; }
+.chipLabel { color: #3B38A5; font-size: 14px; font-weight: 600; padding: 8px 14px; background-color: #E5E3FB; border-radius: 18px; margin-right: 8px; }
+.rowUser { flex-direction: row; justify-content: flex-end; margin-bottom: 8px; }
+.rowAi { flex-direction: row; justify-content: flex-start; margin-bottom: 10px; }
+.userCol { align-items: flex-end; max-width: 80%; }
+.bubbleUser { max-width: 100%; padding: 8px 12px; border-radius: 18px; background-color: #E9E4DA; }
+.userText { color: #201B16; line-height: 21px; }
+.aiBlock { flex: 1; max-width: 94%; }
+.aiHead { flex-direction: row; align-items: center; margin-bottom: 4px; }
+.aiAvatar { width: 26px; height: 26px; border-radius: 13px; background-color: #E5E3FB; align-items: center; justify-content: center; margin-right: 8px; }
+.aiAvatarTxt { font-size: 14px; color: #5B57D6; }
+.roleTag { font-size: 12px; color: #7A7267; }
+.thinkBox { background-color: #F0EBE0; border-radius: 12px; padding: 8px 10px; margin: 2px 0 6px 0; }
+.thinkHeader { font-size: 13px; color: #5B57D6; font-weight: 700; }
+.thinkBody { font-size: 13px; color: #4A443B; line-height: 19px; margin-top: 4px; }
+.streamingHint { font-size: 13px; color: #7A7267; padding: 4px 2px; }
 .actRow { flex-direction: row; align-items: center; margin-top: 4px; flex-wrap: wrap; }
-.actBtn { font-size: 13px; color: #93c5fd; font-weight: 600; padding: 2px 6px; }
-.actMeta { font-size: 13px; color: #e4e4e7; }
+.actBtn { font-size: 13px; color: #5B57D6; font-weight: 600; padding: 6px 10px; background-color: #EFEAE0; border-radius: 14px; margin-right: 6px; margin-bottom: 4px; }
+.actMeta { font-size: 12px; color: #7A7267; margin-right: 6px; }
 .sourcesBox { margin-top: 4px; }
-.sourcesLink { font-size: 13px; color: #38bdf8; }
-.attachImgsRow { flex-direction: row; margin-bottom: 4px; }
+.sourcesLink { font-size: 13px; color: #5B57D6; }
+.attachImgsRow { flex-direction: row; margin-top: 4px; }
 .pullZone { height: 26px; align-items: center; justify-content: flex-end; }
-.pullRingBox { width: 360px; align-items: center; padding: 4px; background-color: #1e1b2e; border-radius: 12px; }
-.pullText { font-size: 13px; color: #c4b5fd; margin-top: 2px; }
-.attachBar { flex-direction: row; align-items: center; padding: 4px 10px; background-color: #111113; height: 48px; }
-.attachHint { font-size: 13px; color: #e4e4e7; margin-left: 10px; }
-.composerBox { padding: 2px 8px; height: 88px; background-color: #171717; border-top-width: 1px; border-top-color: #262626; }
-.compRowTop { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 4px 2px 4px; }
-.compInfo { font-size: 13px; color: #e4e4e7; padding: 2px 4px; }
-.compRow { flex-direction: row; height: 46px; }
-.sendWrap { flex: 1; }
-.quickRow { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 1px; height: 18px; }
-.quickBtn { font-size: 13px; color: #ffffff; font-weight: 600; padding: 2px 6px; background-color: #222226; border-radius: 10px; }
+.pullRingBox { width: 360px; align-items: center; padding: 4px; }
+.pullBar { width: 300px; height: 6px; border-radius: 3px; background-color: #E9E4DA; }
+.pullBarFill { height: 6px; border-radius: 3px; background-color: #5B57D6; }
+.pullText { font-size: 13px; color: #5B57D6; margin-top: 4px; }
+.attachBar { flex-direction:row; align-items:center; padding:0 10px; height:50px; }
+.attachAction { font-size:16px; font-weight:700; height:44px; line-height:44px; border-radius:22px; padding:0 18px; margin-right:6px; }
+.thumbStrip { flex:1; height:46px; margin-right:8px; }
+.thumbRow { flex-direction:row; height:46px; align-items:center; }
+.thumbCell { flex-direction:row; height:44px; width:120px; border-radius:12px; margin-right:6px; align-items:center; }
+.thumbNumber { font-size:14px; width:24px; text-align:center; font-weight:700; }
+.draftPreview { align-items:center; height:106px; }
+.draftTip { font-size:13px; line-height:18px; }
+.bottomSpacer { height: 70px; background-color: #F7F3EB; }
+.composerBox { padding: 4px 12px 4px 12px; height: 54px; background-color: #F7F3EB; border-top-width: 1px; border-top-color: #E9E4DA; }
+.inputRow { flex-direction: row; align-items: center; height: 46px; }
+.inputBox { flex: 1; height: 46px; border-radius: 23px; background-color: #FFFDF9; border-width: 1px; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
+.inputText { lines: 1; text-overflow: ellipsis; }
+.inputDraft { color: #201B16; }
+.inputPlaceholder { color: #8C8478; }
+.sendBtn { width: 46px; height: 46px; border-radius: 23px; background-color: #5B57D6; align-items: center; justify-content: center; margin-left: 8px; }
+.sendIcon { font-size: 22px; color: #FFFFFF; font-weight: 700; }
+.quickScroller { height: 42px; background-color: #F7F3EB; padding: 2px 8px; }
+.quickRow { flex-direction: row; align-items: center; height: 38px; }
+.quickBtn { font-size: 13px; color: #3A342C; font-weight: 600; padding: 0 12px; height: 34px; line-height: 34px; background-color: #EFEAE0; border-radius: 17px; margin-right: 7px; }
 .drawerLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; z-index: 30; }
-.drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: #000000; opacity: 0.5; }
-.drawerPanel { position: absolute; left: 0; top: 0; width: 340px; height: 266px; background-color: #141416; border-right-width: 1px; border-right-color: #303030; padding: 8px; }
-.drawerHeader { flex-direction: row; justify-content: space-between; align-items: center; height: 30px; }
-.drawerTitle { font-size: 16px; font-weight: 700; color: #ffffff; }
-.drawerClose { font-size: 16px; color: #d4d4d8; padding: 2px 8px; }
-.drawerSearch { margin: 2px 0; }
-.drawerList { flex: 1; height: 136px; }
-.sessItemActive { background-color: #1d2b53; border-radius: 10px; padding: 6px; margin-bottom: 6px; }
-.sessItem { background-color: #1b1b1f; border-radius: 10px; padding: 6px; margin-bottom: 6px; }
+.drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: #201B16; opacity: 0.35; }
+.drawerPanel { position: absolute; left: 0; top: 0; width: 380px; height: 266px; background-color: #FFFDF9; border-right-width: 1px; border-right-color: #E2DACB; padding: 8px 10px; }
+.drawerHeader { flex-direction: row; justify-content: space-between; align-items: center; height: 44px; }
+.drawerTitle { font-size: 18px; font-weight: 700; color: #201B16; }
+.searchBox { height: 44px; border-radius: 22px; background-color: #F2EDE3; padding: 0 16px; justify-content: center; margin: 2px 0 6px 0; }
+.searchTxt { font-size: 14px; color: #7A7267; }
+.drawerList { flex: 1; height: 126px; }
+.sessItemActive { background-color: #E5E3FB; border-radius: 16px; padding: 8px 10px; margin-bottom: 8px; }
+.sessItem { background-color: #F2EDE3; border-radius: 16px; padding: 8px 10px; margin-bottom: 8px; }
 .sessTitleRow { flex-direction: row; align-items: center; }
-.pinMark { font-size: 13px; margin-right: 3px; }
-.sessTitle { font-size: 15px; color: #ffffff; font-weight: 700; flex: 1; }
-.sessMeta { font-size: 13px; color: #d4d4d8; margin-top: 2px; }
+.pinMark { font-size: 13px; margin-right: 4px; }
+.sessTitle { font-size: 15px; color: #201B16; font-weight: 700; flex: 1; }
+.sessMeta { font-size: 12px; color: #7A7267; margin-top: 2px; }
 .sessActions { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
-.miniBtn { font-size: 13px; color: #93c5fd; padding: 2px 5px; background-color: #252838; border-radius: 6px; margin-right: 5px; }
-.miniBtnDanger { font-size: 13px; color: #fca5a5; padding: 2px 5px; background-color: #3b1f26; border-radius: 6px; }
+.miniBtn { font-size: 13px; color: #3B38A5; padding: 5px 10px; background-color: #FFFDF9; border-radius: 12px; margin-right: 6px; }
+.miniBtnDanger { font-size: 13px; color: #B3261E; padding: 5px 10px; background-color: #FBEAE8; border-radius: 12px; margin-right: 6px; }
 .drawerFooter { flex-direction: row; flex-wrap: wrap; justify-content: space-between; margin-top: 4px; }
-.menuLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.5); z-index: 25; justify-content: flex-end; }
-.menuCard { background-color: #1c1c1f; border-top-left-radius: 16px; border-top-right-radius: 16px; padding: 10px; width: 960px; }
+.pillBtn { height: 44px; padding: 0 18px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin: 3px 0; }
+.pillBtn.primary { background-color: #5B57D6; }
+.pillBtnText { font-size: 14px; font-weight: 700; color: #3A342C; }
+.pillBtnText.light { color: #FFFFFF; }
+.menuLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(32,27,22,0.35); z-index: 25; justify-content: flex-start; padding-top: 10px; }
+.menuCard { background-color: #FFFDF9; border-radius: 20px; padding: 8px 12px 10px 12px; width: 940px; }
+.menuHead { flex-direction: row; justify-content: space-between; align-items: center; height: 40px; }
+.menuTitle { font-size: 17px; font-weight: 700; color: #201B16; }
+.menuScroller { height: 132px; }
 .menuGrid { flex-direction: row; flex-wrap: wrap; }
-.menuItem { background-color: #2a2a30; border-radius: 10px; padding: 8px 10px; width: 170px; align-items: center; margin: 4px; }
-.menuItemText { font-size: 13px; color: #f4f4f5; }
+.menuItem { background-color: #F2EDE3; border-radius: 14px; height: 44px; width: 284px; align-items: center; justify-content: center; margin: 4px; }
+.menuItemText { font-size: 13px; color: #2A251F; font-weight: 600; }
 </style>

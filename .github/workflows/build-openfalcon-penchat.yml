@@ -28,7 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=20 -o Acquire::Retries=1 update -qq || true
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=20 -o Acquire::Retries=1 install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=20 -o Acquire::Retries=1 install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu libpng-dev
+          gcc -O2 -I native tools/test_collage.c -lpng -o /tmp/test_collage
+          /tmp/test_collage
           aarch64-linux-gnu-gcc -O2 -fPIC -shared -I native native/scan_bridge.c -o /tmp/libjsapi_penchatscan.so
           aarch64-linux-gnu-readelf -d /tmp/libjsapi_penchatscan.so | grep NEEDED || true
           aarch64-linux-gnu-readelf -V /tmp/libjsapi_penchatscan.so | grep GLIBC_ || true
@@ -36,11 +38,26 @@ jobs:
           aarch64-linux-gnu-nm -D /tmp/libjsapi_penchatscan.so | grep custom_init_jsapis
           ls -l /tmp/libjsapi_penchatscan.so
 
+      - name: Build separate PNG collage module against the pen runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download resources-0.4.1 --repo "$GITHUB_REPOSITORY" --pattern penchat-rk3562-resources.tar.gz --dir /tmp
+          echo 'e527661decb05d98eb10cb443f16015a901da3103e8db89bc24397535ac85db3  /tmp/penchat-rk3562-resources.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/penchat-rk3562-resources.tar.gz -C /tmp --wildcards '*board-libs/libpng16.so.16.37.0'
+          png=/tmp/board-libs/libpng16.so.16.37.0
+          echo "03366d21709a4f146b381e9aad452d7a9819316ca3f7cdcaddc00fc8dcf13451  $png" | sha256sum -c -
+          aarch64-linux-gnu-gcc -O2 -fPIC -shared -fvisibility=hidden -I native -I/usr/include/libpng16 native/collage.c "$png" -o /tmp/libjsapi_pencollage.so
+          aarch64-linux-gnu-readelf -d /tmp/libjsapi_pencollage.so | grep 'libpng16.so.16'
+          aarch64-linux-gnu-nm -D /tmp/libjsapi_pencollage.so | grep custom_init_jsapis
+
       - name: Clone OpenFalcon-SDK monorepo
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/POSC-PMC/OpenFalcon-SDK /tmp/ofsdk
-          rm -rf /tmp/ofsdk/templates/penchat-of
+          git init /tmp/ofsdk
+          git -C /tmp/ofsdk fetch --depth 1 https://github.com/POSC-PMC/OpenFalcon-SDK 81c03be288479e7af3b9f4fa3b7deb4f5656c11b
+          git -C /tmp/ofsdk checkout --detach FETCH_HEAD
           cp -a app /tmp/ofsdk/templates/penchat-of
 
       - name: Install and build OpenFalcon SDK packages
@@ -62,6 +79,7 @@ jobs:
           set -euo pipefail
           mkdir -p templates/penchat-of/dist/libs/arm64
           cp /tmp/libjsapi_penchatscan.so templates/penchat-of/dist/libs/arm64/libjsapi_penchatscan.so
+          install -m644 /tmp/libjsapi_pencollage.so templates/penchat-of/dist/libs/arm64/
           chmod 0644 templates/penchat-of/dist/libs/arm64/libjsapi_penchatscan.so
           rm -f templates/penchat-of/dist/org.openpen.penchat.amr
           mkdir -p out

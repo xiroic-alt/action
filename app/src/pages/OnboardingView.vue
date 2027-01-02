@@ -13,19 +13,18 @@
       </div>
     </div>
     <div class="obBtns">
-      <MdButton v-if="idx > 0" label="上一页" variant="tonal" @click="go(idx - 1)" />
-      <MdButton v-if="idx < 6" :label="idx < 2 ? '下一页' : '下一步'" variant="filled" @click="go(idx + 1)" />
-      <MdButton v-else label="开始使用 PenChat" variant="filled" @click="finish" />
+      <div class="rkBtn" v-if="idx > 0" @click="go(idx - 1)"><text class="rkBtnText">上一页</text></div>
+      <div class="rkBtn rkBtnPrimary" v-if="idx < 6" @click="go(idx + 1)"><text class="rkBtnText rkBtnTextLight">{{ idx < 2 ? '下一页' : '下一步' }}</text></div>
+      <div class="rkBtn rkBtnPrimary" @click="finish"><text class="rkBtnText rkBtnTextLight">开始使用 PenChat</text></div>
     </div>
   </div>
 </template>
 
 <script lang="ts">
-import { MdButton } from "@openfalcon/ui";
 
 export default {
   name: "OnboardingView",
-  components: { MdButton },
+  components: {},
   computed: {
     page(): any { return (this.pages as any[])[this.idx] || (this.pages as any[])[0]; },
   },
@@ -62,16 +61,16 @@ export default {
 </script>
 
 <style>
-.obRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #000000; align-items: center; }
+.obRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; align-items: center; }
 .obTop { flex-direction: row; justify-content: space-between; width: 920px; height: 30px; align-items: center; margin-top: 8px; }
-.obStep { font-size: 13px; color: #93c5fd; }
-.obSkip { font-size: 13px; color: #d4d4d8; padding: 4px 8px; }
-.obCard { width: 860px; height: 172px; background-color: #141418; border-radius: 18px; padding: 12px 16px; border-width: 1px; border-color: #2a2d3a; }
-.obTitle { font-size: 20px; font-weight: 700; color: #ffffff; }
-.obDesc { font-size: 13px; color: #c4c4cc; margin-top: 4px; }
+.obStep { font-size: 13px; color: #3B38A5; }
+.obSkip { font-size: 13px; color: #7A7267; padding: 4px 8px; }
+.obCard { width: 860px; height: 172px; background-color: #F7F3EB; border-radius: 18px; padding: 12px 16px; border-width: 1px; border-color: #F2EDE3; }
+.obTitle { font-size: 20px; font-weight: 700; color: #201B16; }
+.obDesc { font-size: 13px; color: #7A7267; margin-top: 4px; }
 .obDemo { margin-top: 8px; }
-.obBubbleA { background-color: #3464ef; border-radius: 12px; padding: 5px 10px; align-self: flex-end; margin-bottom: 5px; max-width: 65%; }
-.obBubbleB { background-color: #24242b; border-radius: 12px; padding: 5px 10px; max-width: 70%; }
-.obBubbleText { font-size: 13px; color: #ffffff; }
+.obBubbleA { background-color: #5B57D6; border-radius: 12px; padding: 5px 10px; align-self: flex-end; margin-bottom: 5px; max-width: 65%; }
+.obBubbleB { background-color: #EFEAE0; border-radius: 12px; padding: 5px 10px; max-width: 70%; }
+.obBubbleText { font-size: 13px; color: #201B16; }
 .obBtns { flex-direction: row; justify-content: center; margin-top: 8px; gap: 10px; }
 </style>

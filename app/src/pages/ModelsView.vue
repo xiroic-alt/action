@@ -1,8 +1,8 @@
 <template>
-  <div class="pageRoot">
-    <div class="pageHeader">
-      <div class="backBtn" @click="emit('back')"><text class="backTxt">‹</text></div>
-      <text class="pageTitle">{{ headerTitle }}</text>
+  <div class="pageRoot" :style="tBg">
+    <div class="pageHeader" :style="tBg">
+      <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
+      <text class="pageTitle" :style="tText">{{ headerTitle }}</text>
       <text v-if="view === 'providerList'" class="addLink" @click="startNewProvider">+ 添加渠道</text>
       <text v-else-if="view === 'providerDetail'" class="addLink" @click="saveProvider">保存</text>
       <text v-else-if="view === 'modelEdit'" class="addLink" @click="saveModel">保存模型</text>
@@ -12,11 +12,11 @@
     <scroller v-if="view === 'providerList'" class="listArea" scrollDirection="vertical">
       <div v-for="p in providers" :key="p.id" class="provCard" @click="openProvider(p)">
         <div class="rowBetween">
-          <text class="provName">{{ p.name }}</text>
+          <text class="provName" :style="tText">{{ p.name }}</text>
           <text class="provTag">{{ apiLabel(p.api) }}</text>
         </div>
-        <text class="provUrl">{{ p.baseUrl }}</text>
-        <text class="provSub">密钥：{{ maskKey(p.apiKey) }} · 已添加模型 {{ (p.modelConfigs || []).length }} 个</text>
+        <text class="provUrl" :style="tSub">{{ p.baseUrl }}</text>
+        <text class="provSub" :style="tSub">密钥：{{ maskKey(p.apiKey) }} · 已添加模型 {{ (p.modelConfigs || []).length }} 个</text>
         <text class="provSub" v-if="p.meta && p.meta.balanceVendor">余额查询：{{ p.meta.balanceVendor }}</text>
       </div>
       <text v-if="!providers.length" class="tipText">暂无渠道，点右上角“添加渠道”配置</text>
@@ -25,130 +25,130 @@
     <!-- Provider 详情工作区（对齐原应用一页表单） -->
     <scroller v-else-if="view === 'providerDetail'" class="listArea" scrollDirection="vertical">
       <text class="secTitle">基本信息</text>
-      <div class="formCard">
-        <MdTextField :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
-        <text class="lbl">接口类型</text>
+      <div class="formCard" :style="tSurface">
+        <RkTextField :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
+        <text class="lbl" :style="tSub">接口类型</text>
         <div class="chipRow">
-          <MdChip label="Responses" :selected="pf.api === 'responses'" @click="pf.api = 'responses'" />
-          <MdChip label="Chat Completions" :selected="pf.api === 'chat'" @click="pf.api = 'chat'" />
-          <MdChip label="Anthropic Messages" :selected="pf.api === 'anthropic'" @click="pf.api = 'anthropic'" />
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'responses' }" @click="pf.api = 'responses'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'responses' }">Responses</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'chat' }" @click="pf.api = 'chat'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'chat' }">Chat Completions</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'anthropic' }" @click="pf.api = 'anthropic'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'anthropic' }">Anthropic Messages</text></div>
         </div>
-        <MdTextField :value="pf.baseUrl" label="Base URL" placeholder="https://api.example.com/v1" @input="pf.baseUrl = $event" />
-        <div class="keyBox">
+        <RkTextField :value="pf.baseUrl" label="Base URL" placeholder="https://api.example.com/v1" @input="pf.baseUrl = $event" />
+        <div class="keyBox" :style="tCard">
           <div class="rowBetween">
-            <text class="keyText">API Key：{{ keyVisible ? pf.apiKey : maskKey(pf.apiKey) }}</text>
+            <text class="keyText" :style="tSub">API Key：{{ keyVisible ? pf.apiKey : maskKey(pf.apiKey) }}</text>
             <text class="linkTxt" @click="keyVisible = !keyVisible">{{ keyVisible ? '隐藏' : '显示' }}</text>
           </div>
           <div class="btnRow">
-            <MdButton label="修改密钥" variant="tonal" @click="editKey" />
-            <MdButton label="清除" variant="text" @click="pf.apiKey = ''" />
+            <div class="rkBtn" :style="tCard" @click="editKey"><text class="rkBtnText" :style="tText">修改密钥</text></div>
+            <div class="rkBtn rkBtnFlat" @click="pf.apiKey = ''"><text class="rkBtnText" :style="tText">清除</text></div>
           </div>
         </div>
-        <text class="lbl">余额查询厂商</text>
+        <text class="lbl" :style="tSub">余额查询厂商</text>
         <div class="chipRow">
-          <MdChip v-for="bv in balanceVendors" :key="bv.v" :label="bv.l" :selected="pf.balanceVendor === bv.v" @click="pf.balanceVendor = bv.v" />
+          <div class="rkChip" :style="tCard" v-for="bv in balanceVendors" :key="bv.v" :class="{ 'rkChipOn': pf.balanceVendor === bv.v }" @click="pf.balanceVendor = bv.v"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.balanceVendor === bv.v }">{{ bv.l }}</text></div>
         </div>
       </div>
 
       <text class="secTitle">模型列表（{{ draftModels.length }}）</text>
-      <div class="formCard">
+      <div class="formCard" :style="tSurface">
         <div class="btnRow">
-          <MdButton label="拉取候选模型" variant="tonal" :disabled="fetching" @click="fetchCandidates" />
-          <MdButton label="手动添加" variant="outlined" @click="manualModelModal" />
+          <div class="rkBtn" :style="tCard" @click="fetchCandidates"><text class="rkBtnText" :style="tText">拉取候选模型</text></div>
+          <div class="rkBtn rkBtnOutline" @click="manualModelModal"><text class="rkBtnText" :style="tText">手动添加</text></div>
         </div>
         <text v-if="fetchTip" class="tipText">{{ fetchTip }}</text>
         <div v-if="candidates.length" class="candBox">
-          <text class="lbl">候选（勾选后点“添加所选”）：</text>
+          <text class="lbl" :style="tSub">候选（勾选后点“添加所选”）：</text>
           <div class="btnRow">
-            <MdButton :label="'添加所选(' + pickedList.length + ')'" variant="filled" @click="addPicked" />
-            <MdButton label="全选" variant="outlined" @click="pickAll(true)" />
-            <MdButton label="清空候选" variant="text" @click="candidates = []" />
+            <div class="rkBtn rkBtnPrimary" @click="addPicked"><text class="rkBtnText rkBtnTextLight">{{ '添加所选(' + pickedList.length + ')' }}</text></div>
+            <div class="rkBtn rkBtnOutline" @click="pickAll(true)"><text class="rkBtnText" :style="tText">全选</text></div>
+            <div class="rkBtn rkBtnFlat" @click="candidates = []"><text class="rkBtnText" :style="tText">清空候选</text></div>
           </div>
           <div v-for="m in candidates" :key="m" class="candRow" @click="togglePick(m)">
             <text class="candCheck">{{ pickedMap[m] ? '☑' : '☐' }}</text>
-            <text class="candName">{{ m }}</text>
+            <text class="candName" :style="tText">{{ m }}</text>
           </div>
         </div>
         <div v-for="m in draftModels" :key="m.id" class="modelRow">
           <div class="modelRowMain" @click="openModel(m)">
-            <text class="mName">{{ m.displayName || m.name }}</text>
-            <text class="mSub">{{ m.name }} · 窗口 {{ m.contextBudget }} · {{ m.enabled ? '已启用' : '已停用' }}</text>
+            <text class="mName" :style="tText">{{ m.displayName || m.name }}</text>
+            <text class="mSub" :style="tSub">{{ m.name }} · 窗口 {{ m.contextBudget }} · {{ m.enabled ? '已启用' : '已停用' }}</text>
           </div>
           <text class="mDel" @click="removeDraftModel(m.id)">移除</text>
         </div>
       </div>
 
       <text class="secTitle">更多连接选项</text>
-      <div class="formCard">
-        <text class="lbl">默认推理强度</text>
+      <div class="formCard" :style="tSurface">
+        <text class="lbl" :style="tSub">默认推理强度</text>
         <div class="chipRow">
-          <MdChip v-for="ef in ['api_default','none','low','medium','high','max']" :key="ef" :label="ef" :selected="pf.defaultEffort === ef" @click="pf.defaultEffort = ef" />
+          <div class="rkChip" :style="tCard" v-for="ef in ['api_default','none','low','medium','high','max']" :key="ef" :class="{ 'rkChipOn': pf.defaultEffort === ef }" @click="pf.defaultEffort = ef"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.defaultEffort === ef }">{{ ef }}</text></div>
         </div>
-        <text class="lbl">API 兼容模式与超时（秒）</text>
+        <text class="lbl" :style="tSub">API 兼容模式与超时（秒）</text>
         <div class="btnRow">
-          <MdChip :label="'强制兼容：' + (pf.compatEnabled ? '开' : '关')" :selected="pf.compatEnabled" @click="pf.compatEnabled = !pf.compatEnabled" />
-          <MdChip :label="'流式：' + (pf.compatStreaming ? '开' : '关')" :selected="pf.compatStreaming" @click="pf.compatStreaming = !pf.compatStreaming" />
-          <MdChip :label="'用量统计：' + (pf.compatUsage ? '开' : '关')" :selected="pf.compatUsage" @click="pf.compatUsage = !pf.compatUsage" />
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.compatEnabled }" @click="pf.compatEnabled = !pf.compatEnabled"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.compatEnabled }">{{ '强制兼容：' + (pf.compatEnabled ? '开' : '关') }}</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.compatStreaming }" @click="pf.compatStreaming = !pf.compatStreaming"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.compatStreaming }">{{ '流式：' + (pf.compatStreaming ? '开' : '关') }}</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.compatUsage }" @click="pf.compatUsage = !pf.compatUsage"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.compatUsage }">{{ '用量统计：' + (pf.compatUsage ? '开' : '关') }}</text></div>
         </div>
         <div class="chipRow">
-          <MdChip v-for="ts in [60, 120, 600, 1800]" :key="ts" :label="ts + 's'" :selected="pf.timeoutSeconds === ts" @click="pf.timeoutSeconds = ts" />
+          <div class="rkChip" :style="tCard" v-for="ts in [60, 120, 600, 1800]" :key="ts" :class="{ 'rkChipOn': pf.timeoutSeconds === ts }" @click="pf.timeoutSeconds = ts"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.timeoutSeconds === ts }">{{ ts + 's' }}</text></div>
         </div>
         <template v-if="pf.api === 'anthropic'">
-          <text class="lbl">Anthropic 鉴权头与版本</text>
+          <text class="lbl" :style="tSub">Anthropic 鉴权头与版本</text>
           <div class="chipRow">
-            <MdChip label="x-api-key" :selected="pf.anthAuth === 'x-api-key'" @click="pf.anthAuth = 'x-api-key'" />
-            <MdChip label="Bearer" :selected="pf.anthAuth === 'bearer'" @click="pf.anthAuth = 'bearer'" />
+            <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.anthAuth === 'x-api-key' }" @click="pf.anthAuth = 'x-api-key'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.anthAuth === 'x-api-key' }">x-api-key</text></div>
+            <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.anthAuth === 'bearer' }" @click="pf.anthAuth = 'bearer'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.anthAuth === 'bearer' }">Bearer</text></div>
           </div>
         </template>
-        <text class="lbl">厂商思考参数适配</text>
+        <text class="lbl" :style="tSub">厂商思考参数适配</text>
         <div class="chipRow">
-          <MdChip v-for="ad in ['auto','standard','deepseek','qwen','glm','kimi','minimax']" :key="ad" :label="ad" :selected="pf.modelAdapter === ad" @click="pf.modelAdapter = ad" />
+          <div class="rkChip" :style="tCard" v-for="ad in ['auto','standard','deepseek','qwen','glm','kimi','minimax']" :key="ad" :class="{ 'rkChipOn': pf.modelAdapter === ad }" @click="pf.modelAdapter = ad"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.modelAdapter === ad }">{{ ad }}</text></div>
         </div>
       </div>
 
       <div class="bottomSaveBar">
-        <MdButton label="保存渠道与模型" variant="filled" @click="saveProvider" />
-        <MdButton v-if="editingProviderId" label="删除渠道" variant="outlined" @click="deleteProvider" />
+        <div class="rkBtn rkBtnPrimary" @click="saveProvider"><text class="rkBtnText rkBtnTextLight">保存渠道与模型</text></div>
+        <div class="rkBtn rkBtnOutline" v-if="editingProviderId" @click="deleteProvider"><text class="rkBtnText" :style="tText">删除渠道</text></div>
       </div>
     </scroller>
 
     <!-- 模型详情编辑页（对齐原应用模型设置页） -->
     <scroller v-else class="listArea" scrollDirection="vertical">
-      <div class="formCard">
-        <MdTextField :value="mf.name" label="模型 ID（API 调用名）" @input="mf.name = $event" />
-        <MdTextField :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
+      <div class="formCard" :style="tSurface">
+        <RkTextField :value="mf.name" label="模型 ID（API 调用名）" @input="mf.name = $event" />
+        <RkTextField :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
         <div class="btnRow">
-          <MdButton label="✦ 能力库自动填充" variant="tonal" @click="autofillFacts" />
+          <div class="rkBtn" :style="tCard" @click="autofillFacts"><text class="rkBtnText" :style="tText">✦ 能力库自动填充</text></div>
           <text v-if="mf.catalogHit" class="tipText">{{ mf.catalogHit }}</text>
         </div>
-        <text class="lbl">最大上下文（tokens，当前 {{ mf.contextBudget }}）</text>
+        <text class="lbl" :style="tSub">最大上下文（tokens，当前 {{ mf.contextBudget }}）</text>
         <div class="chipRow">
-          <MdChip v-for="c in [8192, 16384, 32768, 65536, 131072, 200000, 1000000]" :key="c" :label="c >= 1000 ? (c/1000)+'k' : c" :selected="mf.contextBudget === c" @click="mf.contextBudget = c" />
+          <div class="rkChip" :style="tCard" v-for="c in [8192, 16384, 32768, 65536, 131072, 200000, 1000000]" :key="c" :class="{ 'rkChipOn': mf.contextBudget === c }" @click="mf.contextBudget = c"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.contextBudget === c }">{{ c >= 1000 ? (c/1000)+'k' : c }}</text></div>
         </div>
-        <text class="lbl">思考模式与公开总结</text>
+        <text class="lbl" :style="tSub">思考模式与公开总结</text>
         <div class="chipRow">
-          <MdChip :label="'思考能力：' + (mf.reasoning ? '支持' : '关闭')" :selected="mf.reasoning" @click="mf.reasoning = !mf.reasoning" />
-          <MdChip :label="'公开总结：' + (mf.summary ? '开' : '关')" :selected="mf.summary" @click="mf.summary = !mf.summary" />
-          <MdChip :label="'可关闭思考：' + (mf.disableReasoning ? '是' : '否')" :selected="mf.disableReasoning" @click="mf.disableReasoning = !mf.disableReasoning" />
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.reasoning }" @click="mf.reasoning = !mf.reasoning"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.reasoning }">{{ '思考能力：' + (mf.reasoning ? '支持' : '关闭') }}</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.summary }" @click="mf.summary = !mf.summary"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.summary }">{{ '公开总结：' + (mf.summary ? '开' : '关') }}</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.disableReasoning }" @click="mf.disableReasoning = !mf.disableReasoning"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.disableReasoning }">{{ '可关闭思考：' + (mf.disableReasoning ? '是' : '否') }}</text></div>
         </div>
-        <text class="lbl">支持的思考档位（点选切换）</text>
+        <text class="lbl" :style="tSub">支持的思考档位（点选切换）</text>
         <div class="chipRow">
-          <MdChip v-for="ef in allEfforts" :key="ef" :label="ef" :selected="mf.efforts.indexOf(ef) >= 0" @click="toggleEffortChip(ef)" />
+          <div class="rkChip" :style="tCard" v-for="ef in allEfforts" :key="ef" :class="{ 'rkChipOn': mf.efforts.indexOf(ef) >= 0 }" @click="toggleEffortChip(ef)"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.efforts.indexOf(ef) >= 0 }">{{ ef }}</text></div>
         </div>
-        <text class="lbl">图片输入（视觉）与工具调用</text>
+        <text class="lbl" :style="tSub">图片输入（视觉）与工具调用</text>
         <div class="chipRow">
-          <MdChip :label="'图片输入：' + (mf.vision ? '支持' : '不支持')" :selected="mf.vision" @click="mf.vision = !mf.vision" />
-          <MdChip label="工具:auto" :selected="mf.toolSupport === 'auto'" @click="mf.toolSupport = 'auto'" />
-          <MdChip label="工具:支持" :selected="mf.toolSupport === 'supported'" @click="mf.toolSupport = 'supported'" />
-          <MdChip label="工具:不支持" :selected="mf.toolSupport === 'unsupported'" @click="mf.toolSupport = 'unsupported'" />
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.vision }" @click="mf.vision = !mf.vision"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.vision }">{{ '图片输入：' + (mf.vision ? '支持' : '不支持') }}</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.toolSupport === 'auto' }" @click="mf.toolSupport = 'auto'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.toolSupport === 'auto' }">工具:auto</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.toolSupport === 'supported' }" @click="mf.toolSupport = 'supported'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.toolSupport === 'supported' }">工具:支持</text></div>
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.toolSupport === 'unsupported' }" @click="mf.toolSupport = 'unsupported'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.toolSupport === 'unsupported' }">工具:不支持</text></div>
         </div>
-        <text class="lbl">状态与启用</text>
+        <text class="lbl" :style="tSub">状态与启用</text>
         <div class="chipRow">
-          <MdChip :label="mf.enabled ? '已启用' : '已停用'" :selected="mf.enabled" @click="mf.enabled = !mf.enabled" />
+          <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': mf.enabled }" @click="mf.enabled = !mf.enabled"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': mf.enabled }">{{ mf.enabled ? '已启用' : '已停用' }}</text></div>
         </div>
       </div>
       <div class="bottomSaveBar">
-        <MdButton label="保存模型" variant="filled" @click="saveModel" />
+        <div class="rkBtn rkBtnPrimary" @click="saveModel"><text class="rkBtnText rkBtnTextLight">保存模型</text></div>
       </div>
     </scroller>
   </div>
@@ -156,17 +156,17 @@
 
 <script lang="ts">
 import { openIme, toast } from "@openfalcon/sdk";
-import { MdButton, MdChip, MdTextField } from "@openfalcon/ui";
 import { listModels } from "../lib/api";
 import { matchModelFacts } from "../lib/catalog";
 import { saveProviderFull, deleteProvider as dbDeleteProvider, saveModelRow, loadProviders } from "../lib/db";
 import type { Provider, ModelConfig } from "../lib/types";
 import { uid } from "../lib/service";
+import RkTextField from "../components/RkTextField.vue";
 
 export default {
   name: "ModelsView",
-  components: { MdButton, MdChip, MdTextField },
-  props: { providers: { type: Array, default: () => [] } },
+  components: {RkTextField},
+  props: { providers: { type: Array, default: () => [] }, theme: { type: String, default: "light" } },
   data() {
     return {
       view: "providerList", // providerList | providerDetail | modelEdit
@@ -196,6 +196,13 @@ export default {
     };
   },
   computed: {
+    dark(): boolean { return this.theme === "dark"; },
+    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
+    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
+    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
+    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
+    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
+    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
     headerTitle(): string {
       if (this.view === "providerList") return "模型管理";
       if (this.view === "providerDetail") return this.editingProviderId ? "渠道详情" : "新增渠道";
@@ -376,36 +383,36 @@ export default {
 </script>
 
 <style>
-.pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #000000; }
-.pageHeader { flex-direction: row; align-items: center; height: 44px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #262626; }
-.backBtn { width: 32px; height: 32px; border-radius: 16px; background-color: #1c1c1e; align-items: center; justify-content: center; margin-right: 8px; }
-.backTxt { font-size: 22px; color: #ffffff; margin-top: -2px; }
-.pageTitle { font-size: 16px; font-weight: 700; color: #ffffff; flex: 1; }
-.addLink { font-size: 13px; color: #60a5fa; padding: 4px 10px; background-color: #172554; border-radius: 14px; }
+.pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; }
+.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.backBtn { width: 44px; height: 44px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin-right: 8px; }
+.backTxt { font-size: 26px; color: #201B16; margin-top: -2px; }
+.pageTitle { font-size: 16px; font-weight: 700; color: #201B16; flex: 1; }
+.addLink { font-size: 14px; color: #3B38A5; padding: 10px 16px; background-color: #E5E3FB; border-radius: 14px; }
 .listArea { flex: 1; height: 222px; padding: 4px 8px; }
-.provCard { background-color: #171717; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; border-width: 1px; border-color: #262626; }
+.provCard { background-color: #FFFDF9; border-radius: 16px; padding: 12px; margin-bottom: 6px; border-width: 1px; border-color: #E9E4DA; }
 .rowBetween { flex-direction: row; align-items: center; justify-content: space-between; }
-.provName { font-size: 15px; font-weight: 700; color: #ffffff; }
-.provTag { font-size: 13px; color: #93c5fd; background-color: #172554; padding: 2px 8px; border-radius: 10px; }
-.provUrl { font-size: 13px; color: #d4d4d8; margin-top: 3px; }
-.provSub { font-size: 13px; color: #d4d4d8; margin-top: 2px; }
-.secTitle { font-size: 13px; font-weight: 700; color: #d4d4d8; padding: 6px 4px 3px 4px; }
-.formCard { background-color: #171717; border-radius: 12px; padding: 8px; margin-bottom: 8px; border-width: 1px; border-color: #262626; }
-.lbl { font-size: 13px; color: #d4d4d8; margin-top: 4px; margin-bottom: 3px; }
+.provName { font-size: 15px; font-weight: 700; color: #201B16; }
+.provTag { font-size: 13px; color: #3B38A5; background-color: #E5E3FB; padding: 2px 8px; border-radius: 10px; }
+.provUrl { font-size: 13px; color: #7A7267; margin-top: 3px; }
+.provSub { font-size: 13px; color: #7A7267; margin-top: 2px; }
+.secTitle { font-size: 13px; font-weight: 700; color: #7A7267; padding: 6px 4px 3px 4px; }
+.formCard { background-color: #FFFDF9; border-radius: 16px; padding: 12px; margin-bottom: 8px; border-width: 1px; border-color: #E9E4DA; }
+.lbl { font-size: 13px; color: #7A7267; margin-top: 4px; margin-bottom: 3px; }
 .chipRow { flex-direction: row; flex-wrap: wrap; margin-bottom: 4px; }
 .btnRow { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; }
-.keyBox { background-color: #202024; border-radius: 8px; padding: 6px; margin-top: 6px; }
-.keyText { font-size: 13px; color: #e4e4e7; }
-.linkTxt { font-size: 13px; color: #60a5fa; padding: 2px 6px; }
-.candBox { background-color: #111827; border-radius: 8px; padding: 6px; margin-top: 6px; }
-.candRow { flex-direction: row; align-items: center; padding: 5px 4px; border-bottom-width: 1px; border-bottom-color: #1f2937; }
-.candCheck { font-size: 14px; color: #60a5fa; margin-right: 8px; width: 20px; }
-.candName { font-size: 13px; color: #f3f4f6; flex: 1; }
-.modelRow { flex-direction: row; align-items: center; justify-content: space-between; background-color: #202024; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+.keyBox { background-color: #F2EDE3; border-radius: 8px; padding: 6px; margin-top: 6px; }
+.keyText { font-size: 13px; color: #4A443B; }
+.linkTxt { font-size: 13px; color: #5B57D6; padding: 2px 6px; }
+.candBox { background-color: #F2EDE3; border-radius: 8px; padding: 6px; margin-top: 6px; }
+.candRow { flex-direction: row; align-items: center; padding: 10px 8px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.candCheck { font-size: 14px; color: #5B57D6; margin-right: 8px; width: 20px; }
+.candName { font-size: 13px; color: #201B16; flex: 1; }
+.modelRow { flex-direction: row; align-items: center; justify-content: space-between; background-color: #F2EDE3; border-radius: 12px; padding: 10px 12px; min-height: 48px; margin-top: 6px; }
 .modelRowMain { flex: 1; }
-.mName { font-size: 13px; font-weight: 700; color: #ffffff; }
-.mSub { font-size: 13px; color: #e4e4e7; margin-top: 2px; }
-.mDel { font-size: 13px; color: #f87171; padding: 4px 8px; }
-.tipText { font-size: 13px; color: #93c5fd; margin-top: 4px; padding: 2px 4px; }
+.mName { font-size: 13px; font-weight: 700; color: #201B16; }
+.mSub { font-size: 13px; color: #4A443B; margin-top: 2px; }
+.mDel { font-size: 13px; color: #B3261E; padding: 4px 8px; }
+.tipText { font-size: 13px; color: #3B38A5; margin-top: 4px; padding: 2px 4px; }
 .bottomSaveBar { flex-direction: row; padding: 6px 4px 14px 4px; gap: 10px; }
 </style>

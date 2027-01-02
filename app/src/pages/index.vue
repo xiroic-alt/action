@@ -1,5 +1,5 @@
 <template>
-  <div class="appRoot" @keyup.back="onBackPress" @touchstart="onRootTouchStart" @touchend="onRootTouchEnd">
+  <div class="appRoot" :class="'appTheme-' + (settings.theme || 'light')" @keyup.back="onBackPress" @touchstart="onRootTouchStart" @touchend="onRootTouchEnd">
     <!-- 页面切换滑入容器 -->
     <div class="pageViewport" :style="viewportStyle">
       <ChatView
@@ -18,11 +18,13 @@
         @switchRetry="switchRetry" @cycleModel="cycleModel" @cyclePreset="cyclePreset" @cycleEffort="cycleEffort"
         @toggleWeb="toggleWeb" @compress="doCompress" @sessionInfo="nav('sessionInfo')"
         @webSources="onOpenWebSources" @plot="onOpenPlot" @viewImage="onViewImage"
-        @scanStitch="openScanPage" @scanOcr="scanOcrModal" @scanText="onScanText"
+        @scanStitch="openScanPage" @scanOcr="scanOcrModal" @scanText="onScanText" @stitchImages="onStitchImages" @reviewImages="reviewImages"
         @pickImage="pickImageToDraft" @imageGen="nav('imageGen')" @voice="onVoice"
         @openOnboarding="page = 'onboarding'"
         @removePending="removePending" @clearDraft="draft = ''; saveDraft()" />
-      <ModelsView v-else-if="page === 'models'" :providers="providers" @back="back" @reload="reloadData" @promptModal="showPromptModal" />
+      <CollageView v-else-if="page === 'collage'" ref="collage" :images="pendingImages" :start="joinIndex" :auto="joinAuto" :dark="settings.theme === 'dark'"
+        @change="pendingImages = $event" @close="page = 'chat'" @accept="acceptCollage" @saved="collageSaved" />
+      <ModelsView v-else-if="page === 'models'" :theme="settings.theme || 'light'" :providers="providers" @back="back" @reload="reloadData" @promptModal="showPromptModal" />
       <SettingsView v-else-if="page === 'settings'" :settings="settings" :initialSub="(subArg && subArg.balance) ? 'balance' : ''" :providers="providers" :sessions="historyList"
         @back="back" @updateSettings="updateSettings" @gotoModels="nav('models')" @memory="nav('memory')"
         @imageGen="nav('imageGen')" @presets="nav('presets')" @archives="nav('archives')"
@@ -32,7 +34,7 @@
         @back="back" @reloadPresets="reloadData" @usePreset="usePreset"
         @updateSettings="updateSettings" @viewArchive="onViewArchive" @openSource="onOpenSource" @scalePlot="onScalePlot"
         @toggleMemory="updateSettings({ memoryEnabled: $event })" />
-      <ScanView v-else-if="page === 'scan'" :key="scanViewKey" @close="stopScanAndBack" @done="onScanDone" @ocrText="onScanOcrText" />
+      <ScanView v-else-if="page === 'scan'" :key="scanViewKey" :theme="settings.theme || 'light'" @close="stopScanAndBack" @done="onScanDone" @append="appendScan" :queued="pendingImages.length" @ocrText="onScanOcrText" />
       <OnboardingView v-else-if="page === 'onboarding'" @done="finishOnboarding" />
     </div>
 
@@ -42,9 +44,9 @@
         <text class="modalTitle">{{ modal.title }}</text>
         <text v-if="modal.body" class="modalBody">{{ modal.body }}</text>
         <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">
-          <MdTextField :value="modal.inputValue" :placeholder="modal.inputPlaceholder || '请输入…'" :inputType="modal.inputType || 'text'" @input="onModalInput" />
+          <RkTextField :value="modal.inputValue" :placeholder="modal.inputPlaceholder || '请输入…'" :inputType="modal.inputType || 'text'" @input="onModalInput" />
           <div class="btnRowModal">
-            <MdButton label="输入法编辑" variant="tonal" @click="imeEditModal" />
+            <div class="rkBtn" @click="imeEditModal"><text class="rkBtnText">输入法编辑</text></div>
           </div>
         </div>
         <!-- 选项列表型弹窗 -->
@@ -54,8 +56,8 @@
           </div>
         </scroller>
         <div class="modalBtns">
-          <MdButton :label="modal.cancelText || '取消'" variant="outlined" @click="cancelModal" />
-          <MdButton v-if="!modal.options || !modal.options.length" :label="modal.confirmText || '确定'" :variant="modal.danger ? 'tonal' : 'filled'" @click="confirmModal" />
+          <div class="rkBtn rkBtnOutline" @click="cancelModal"><text class="rkBtnText">{{ modal.cancelText || '取消' }}</text></div>
+          <div class="rkBtn" v-if="!modal.options || !modal.options.length" @click="confirmModal"><text class="rkBtnText">{{ modal.confirmText || '确定' }}</text></div>
         </div>
       </div>
     </div>
@@ -69,7 +71,7 @@
 
 <script lang="ts">
 import { onScanResult, setClipboardText, pickFile, openIme } from "@openfalcon/sdk";
-import { MdButton, MdTextField } from "@openfalcon/ui";
+import CollageView from "./CollageView.vue";
 import ChatView from "./ChatView.vue";
 import ModelsView from "./ModelsView.vue";
 import SettingsView from "./SettingsView.vue";
@@ -81,10 +83,11 @@ import type { Provider, ModelConfig, Preset, Settings, ChatSession, Msg } from "
 import { getDb, loadSettings, saveSettings, loadProviders, saveProviderFull, loadPresets, loadSession, saveSession, deleteSessionRow, listSessions, loadMessages, saveMsg, deleteMessagesFrom } from "../lib/db";
 import { uid, runChatTurn, quickComplete, compressSession, archiveSessionBefore, findModel, estimateTokens, exportSessionMarkdown } from "../lib/service";
 import { appState, openDrawer, closeDrawer as closeDrawerState, showModal, closeModal, toast } from "../lib/state";
+import RkTextField from "../components/RkTextField.vue";
 
 export default {
   name: "PenChatRoot",
-  components: { ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, MdButton, MdTextField },
+  components: {CollageView, ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, RkTextField},
   data() {
     return {
       page: "chat", subArg: null as any, viewStack: [] as { page: string; arg?: any }[],
@@ -96,7 +99,7 @@ export default {
       messages: [] as Msg[],
       historyList: [] as ChatSession[],
       draft: "",
-      pendingImages: [] as string[],
+      pendingImages: [] as string[], joinIndex: 0, joinAuto: false,
       busy: false, compressing: false, streamHint: "",
       abortCtrl: null as any,
       offScan: null as null | (() => void),
@@ -273,7 +276,8 @@ export default {
       closeDrawerState(() => {});
       appState.historyDrawerOpen = false; appState.drawerX = -360;
       this.session = s;
-      this.messages = loadMessages(id).filter((m) => m.activeBranch !== false);
+      const loaded = loadMessages(id);
+      this.messages = loaded.filter((m) => m.activeBranch !== false);
       if (s.meta?.presetId) this.activePresetId = s.meta.presetId;
       this.page = "chat";
     },
@@ -310,6 +314,7 @@ export default {
       this.animateEnter();
     },
     back() {
+      if (this.page === 'collage') { (this.$refs.collage as any)?.closeView(); return; }
       if (this.page === "scan") { this.page = "chat"; this.scanViewKey++; return; }
       if (this.viewStack.length) {
         const prev = this.viewStack.pop()!;
@@ -337,7 +342,7 @@ export default {
     onRootTouchEnd(e: any) {
       const sx = (this as any)._tx || 0;
       const ex = e?.changedTouches?.[0]?.x || 0;
-      if (sx < 36 && ex - sx > 110) openDrawer();
+      if (this.page === "chat" && sx < 36 && ex - sx > 110) openDrawer();
     },
     handleOpenDrawer() { this.historyList = listSessions(false); openDrawer(); },
     closeDrawer() { closeDrawerState(); },
@@ -621,6 +626,8 @@ export default {
         case "summary": this.nav("contextSummary"); break;
         case "sessionInfo": this.nav("sessionInfo"); break;
         case "scanStitch": this.openScanPage(); break;
+        case "scanOcr": this.scanOcrModal(); break;
+        case "imageGen": this.nav("imageGen"); break;
         case "camera": this.pickImageToDraft(); break; // OpenFalcon 无系统相机直拍 API，走系统图片/文件选择
         case "album": this.pickImageToDraft(); break;
         case "branch": this.branchAt(); break;
@@ -666,7 +673,7 @@ export default {
       this.page = "chat";
       this.pendingImages.push(uri);
       toast("扫描图已加入待发区");
-      if (this.settings.autoSendCaptured) this.onSubmit("请分析这张扫描内容");
+      if (this.settings.autoSendCaptured && this.pendingImages.length === 1) this.onSubmit("请分析这张扫描内容");
     },
     onScanOcrText(text: string) { this.page = "chat"; this.draft = (this.draft ? this.draft + "\n" : "") + text; },
     stopScanAndBack() { this.page = "chat"; this.scanViewKey++; },
@@ -681,6 +688,19 @@ export default {
     onOpenPlot(plot: any) { this.nav("plot", { plot }); },
     onScalePlot(p: any) { this.subArg = { plot: p }; },
     onViewImage(src: string) { this.nav("imageViewer", { src }); },
+    reviewImages(index: number, auto = false) {
+      if (!this.pendingImages.length) return;
+      this.joinIndex = Math.min(index, this.pendingImages.length - 1);
+      this.joinAuto = auto;
+      this.page = 'collage';
+    },
+    onStitchImages() { this.reviewImages(0, true); },
+    acceptCollage(uri: string) {
+      this.pendingImages = [uri]; this.page = 'chat';
+      toast('长图已加入待发区');
+    },
+    collageSaved() { toast('长图已保存到相册'); },
+    appendScan(uri: string) { this.pendingImages.push(uri); },
     onViewArchive(s: ChatSession) {
       this.viewStack.push({ page: "archives" });
       this.page = "archiveChat"; this.subArg = s;
@@ -716,19 +736,55 @@ export default {
 </script>
 
 <style>
-.appRoot { width: 960px; height: 266px; background-color: #000000; position: relative; overflow: hidden; }
+.appRoot { width: 960px; height: 266px; background-color: #F7F3EB; position: relative; overflow: hidden; }
 .pageViewport { width: 960px; height: 266px; }
 .modalLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.6); z-index: 60; align-items: center; justify-content: center; }
-.modalCard { width: 560px; max-width: 620px; background-color: #1c1c20; border-radius: 16px; padding: 12px 14px; border-width: 1px; border-color: #383842; }
-.modalTitle { font-size: 15px; font-weight: 700; color: #ffffff; }
-.modalBody { font-size: 13px; color: #d4d4d8; line-height: 18px; margin-top: 5px; }
+.modalCard { width: 560px; max-width: 620px; background-color: #FFFDF9; border-radius: 16px; padding: 12px 14px; border-width: 1px; border-color: #E2DACB; }
+.modalTitle { font-size: 15px; font-weight: 700; color: #201B16; }
+.modalBody { font-size: 13px; color: #7A7267; line-height: 18px; margin-top: 5px; }
 .modalInputBox { margin-top: 8px; }
 .btnRowModal { margin-top: 4px; }
 .optScroller { max-height: 140px; margin-top: 8px; }
-.optItem { background-color: #27272e; border-radius: 8px; padding: 7px 10px; margin-bottom: 5px; }
-.optText { font-size: 13px; color: #e4e4e7; }
+.optItem { background-color: #F2EDE3; border-radius: 8px; padding: 7px 10px; margin-bottom: 5px; }
+.optText { font-size: 13px; color: #4A443B; }
 .modalBtns { flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .toastBox { position: absolute; left: 320px; bottom: 14px; z-index: 100; align-items: center; }
-.toastItem { background-color: #2d2d35; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-width: 1px; border-color: #4b5563; }
-.toastTxt { font-size: 13px; color: #ffffff; }
+.toastItem { background-color: #FFFDF9; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-width: 1px; border-color: #C9C1B4; }
+.toastTxt { font-size: 13px; color: #201B16; }
+
+/* ---- RikkaHub 风格通用控件 ---- */
+.rkInputWrap { width: 100%; }
+.rkInputLabel { font-size: 12px; font-weight: 700; color: #7A7267; margin-bottom: 4px; }
+.rkInput { min-height: 44px; border-radius: 22px; background-color: #F2EDE3; border-width: 1px; border-color: #DDD6C9; padding: 0 16px; justify-content: center; margin-bottom: 6px; }
+.rkInputText { font-size: 14px; color: #201B16; }
+.rkInputPlaceholder { color: #8C8478; }
+.rkChip { height: 38px; padding: 0 14px; border-radius: 19px; background-color: #EFEAE0; align-items: center; justify-content: center; margin: 0 6px 6px 0; }
+.rkChipOn { background-color: #5B57D6; }
+.rkChipText { font-size: 14px; font-weight: 600; color: #3A342C; }
+.rkChipOn .rkChipText { color: #201B16; }
+.rkBtn { height: 44px; padding: 0 18px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin: 4px 8px 4px 0; }
+.rkBtnPrimary { background-color: #5B57D6; }
+.rkBtnOutline { background-color: transparent; border-width: 1px; border-color: #C9C1B4; }
+.rkBtnFlat { background-color: transparent; }
+.rkBtnText { font-size: 14px; font-weight: 700; color: #3A342C; }
+.rkBtnPrimary .rkBtnText { color: #201B16; }
+.rkSwitch { width: 52px; height: 30px; border-radius: 15px; background-color: #D8D1C4; padding: 3px; flex-direction: row; align-items: center; justify-content: flex-start; }
+.rkSwitchOn { background-color: #5B57D6; justify-content: flex-end; }
+.rkSwitchKnob { width: 24px; height: 24px; border-radius: 12px; background-color: #201B16; }
+.rkProgress { height: 8px; border-radius: 4px; background-color: #E9E4DA; }
+.rkProgressFill { height: 8px; border-radius: 4px; background-color: #5B57D6; }
+
+/* ===== 深色主题 ===== */
+.appTheme-dark .appRoot, .appTheme-dark .chatRoot, .appTheme-dark .pageRoot, .appTheme-dark .scanRoot { background-color: #121212; }
+.appTheme-dark .topBar, .appTheme-dark .quickScroller, .appTheme-dark .composerBox, .appTheme-dark .attachBar, .appTheme-dark .bottomSpacer, .appTheme-dark .header, .appTheme-dark .pageHeader { background-color: #121212; border-color: #2A2A2A; }
+.appTheme-dark .iconBtn, .appTheme-dark .backBtn, .appTheme-dark .quickBtn, .appTheme-dark .pillBtn, .appTheme-dark .rkChip, .appTheme-dark .rkBtn, .appTheme-dark .actBtn, .appTheme-dark .thinkBox, .appTheme-dark .bubbleUser, .appTheme-dark .groupHead, .appTheme-dark .balItem, .appTheme-dark .keyBox, .appTheme-dark .candBox, .appTheme-dark .modelRow, .appTheme-dark .rkInput, .appTheme-dark .searchBox { background-color: #242424; border-color: #333333; }
+.appTheme-dark .groupBox, .appTheme-dark .cardBox, .appTheme-dark .provCard, .appTheme-dark .formCard, .appTheme-dark .card, .appTheme-dark .msgCard, .appTheme-dark .previewBox, .appTheme-dark .resultBox, .appTheme-dark .ocrCard, .appTheme-dark .modalCard, .appTheme-dark .toastItem, .appTheme-dark .drawerPanel, .appTheme-dark .menuCard { background-color: #1C1C1C; border-color: #333333; }
+.appTheme-dark .optItem, .appTheme-dark .menuItem { background-color: #262626; }
+.appTheme-dark .topTitle, .appTheme-dark .userText, .appTheme-dark .quickBtn, .appTheme-dark .inputDraft, .appTheme-dark .backTxt, .appTheme-dark .pageTitle, .appTheme-dark .rowTitle, .appTheme-dark .itemTitle, .appTheme-dark .provName, .appTheme-dark .mName, .appTheme-dark .sessTitle, .appTheme-dark .menuTitle, .appTheme-dark .menuItemText, .appTheme-dark .modalTitle, .appTheme-dark .toastTxt, .appTheme-dark .rkInputText, .appTheme-dark .rkChipText, .appTheme-dark .rkBtnText, .appTheme-dark .title, .appTheme-dark .hintTitle, .appTheme-dark .bigTitle, .appTheme-dark .optText, .appTheme-dark .cardTitle { color: #F2EFE9; }
+.appTheme-dark .topSub, .appTheme-dark .roleTag, .appTheme-dark .actMeta, .appTheme-dark .streamingHint, .appTheme-dark .rowDesc, .appTheme-dark .rowValue, .appTheme-dark .groupArrow, .appTheme-dark .provUrl, .appTheme-dark .provSub, .appTheme-dark .lbl, .appTheme-dark .secTitle, .appTheme-dark .itemSub, .appTheme-dark .secLbl, .appTheme-dark .emptyTxt, .appTheme-dark .tipText, .appTheme-dark .modalBody, .appTheme-dark .inputPlaceholder, .appTheme-dark .attachHint, .appTheme-dark .viewerHint, .appTheme-dark .rkInputLabel { color: #A8A094; }
+.appTheme-dark .inputBox { background-color: #1E1E1E; border-color: #3A3A3A; }
+.appTheme-dark .topPill, .appTheme-dark .aiAvatar, .appTheme-dark .chipLabel, .appTheme-dark .hdrBtn, .appTheme-dark .addLink, .appTheme-dark .provTag, .appTheme-dark .sessItemActive { background-color: #2A2A4A; }
+.appTheme-dark .topPillText, .appTheme-dark .aiAvatarTxt, .appTheme-dark .thinkHeader, .appTheme-dark .sourcesLink, .appTheme-dark .link, .appTheme-dark .miniLink, .appTheme-dark .linkTxt, .appTheme-dark .addLink, .appTheme-dark .groupTitle, .appTheme-dark .linkColor, .appTheme-dark .roleSmall, .appTheme-dark .subClose, .appTheme-dark .hdrBtn { color: #C9C5FF; }
+.appTheme-dark .drawerMask { background-color: #000000; }
+.appTheme-dark .mdCodeBox { background-color: #181818; border-color: #333333; }
 </style>
