@@ -440,18 +440,6 @@ class Worker {
             ++warnings_;
             // 纸面过曝（高光饱和）时亮度估计找不到纸面背景。逐步降低传感器
             // 曝光，避免白纸/反光区域把文字冲成白色；每 150ms 最多调整一次。
-            if (!mock_ && e.reason &&
-                (std::string(e.reason) == "insufficient_paper_background_retained" ||
-                 std::string(e.reason) == "paper_too_bright_retained")) {
-              const auto now = clockUs();
-              if (now - lastExposureAdjustUs_ > 150000) {
-                const int current = hardware_->getExposure();
-                if (current > 24) {
-                  hardware_->setExposure(std::max(24, current * 3 / 4));
-                  lastExposureAdjustUs_ = now;
-                }
-              }
-            }
             return;
           }
           if (e.kind == Event::Kind::StopRequested ||
