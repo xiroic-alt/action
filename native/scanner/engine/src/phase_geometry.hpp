@@ -44,6 +44,10 @@ class PhaseTracker {
         if (gray.empty() || gray.cols != 80 || gray.rows != 144) return p;
         cv::Mat f;
         gray.convertTo(f, CV_32F, 1.0 / 255.0);
+        // 高通：去掉纸面亮度不均，增强字迹边缘，提升低对比文字的相关响应。
+        cv::Mat blurred;
+        cv::GaussianBlur(f, blurred, cv::Size(0, 0), 3.0);
+        f -= blurred;
         f -= cv::mean(f);
         cv::Mat win;
         cv::multiply(f, hann_, win);
@@ -96,16 +100,8 @@ class PhaseTracker {
         }
         prevProfile_ = profile;
         haveProfile_ = true;
-        // 纵向死区：小于 1 行的抖动归零，避免单行扫描上下漂移。
-        if (std::fabs(dy) < 1.0f) dy = 0.f;
-        // 双路校验：二维相位相关的 dy 与行投影 dy 必须同号且接近才采用。
-        // 横向文字的相位相关 dy 噪声大，两路通常不一致 → 归零；
-        // 纯图形/真实换行时两路一致 → 采用，支持纵向拼接。
-        if (std::fabs(pcDy) < 0.5f || std::fabs(dy) < 1.0f ||
-            (pcDy > 0) != (dy > 0) || std::fabs(pcDy - dy) > 1.5f)
-            dy = 0.f;
-        else
-            dy = 0.5f * (pcDy + dy);
+        // 纵向保持 0：避免手部漂移累积成叠帧；纵向拼接后续单独处理。
+        dy = 0.f;
         p.dx = dx;
         p.dy = dy;
         p.angle_degrees = 0.f;

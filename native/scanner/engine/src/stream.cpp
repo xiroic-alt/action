@@ -229,6 +229,22 @@ struct Engine::Impl {
             f->brightness = 1;
             emit(s, Event::Kind::Error, "insufficient_paper_background_retained", f);
         }
+        // 纸面过亮检测：p90 亮度仍接近饱和时提示降低曝光，避免文字被冲淡。
+        if (!f->darkPaper.enabled()) {
+            std::array<std::uint32_t, 256> hist{};
+            for (int y = 0; y < small.rows; y += 2)
+                for (int x = 0; x < small.cols; x += 2)
+                    ++hist[small.ptr<std::uint8_t>(y)[x]];
+            std::uint32_t total = 0;
+            for (auto v : hist) total += v;
+            std::uint32_t acc = 0;
+            int p90 = 255;
+            for (int i = 0; i < 256; ++i) {
+                acc += hist[i];
+                if (acc >= total * 9 / 10) { p90 = i; break; }
+            }
+            if (p90 > 235) emit(s, Event::Kind::Error, "paper_too_bright_retained", f);
+        }
         {
             std::lock_guard<std::mutex> l(s->result->mutex);
             ++s->result->count.selected;
