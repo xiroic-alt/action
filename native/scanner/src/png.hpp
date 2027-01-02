@@ -3,6 +3,7 @@
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 namespace penchat_scan {
 struct PngTiming { uint64_t rowsUs=0, finishUs=0, syncUs=0; };
 enum class PngEncoding { Standard, Fast, FastRle };
@@ -13,4 +14,6 @@ public:
 void writeGrayPng(const std::string &path, int width, int height,
                   const std::function<void(int, uint8_t *)> &row,
                   PngTiming *timing=nullptr, PngEncoding encoding=PngEncoding::Standard);
+bool readGrayPng(const std::string &path, int &width, int &height,
+                 std::vector<std::uint8_t> &pixels);
 }

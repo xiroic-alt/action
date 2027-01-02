@@ -95,3 +95,28 @@ void writeGrayPng(const std::string &path, int w, int h,
   }
 }
 } // namespace penchat_scan
+bool readGrayPng(const std::string &path, int &width, int &height,
+                 std::vector<std::uint8_t> &pixels) {
+  png_image image;
+  std::memset(&image, 0, sizeof(image));
+  image.version = PNG_IMAGE_VERSION;
+  if (!png_image_begin_read_from_file(&image, path.c_str()))
+    return false;
+  image.format = PNG_FORMAT_GRAY;
+  const size_t bytes = PNG_IMAGE_SIZE(image);
+  if (bytes == 0 || bytes > 64u * 1024u * 1024u) {
+    png_image_free(&image);
+    return false;
+  }
+  std::vector<std::uint8_t> buffer(bytes);
+  if (!png_image_finish_read(&image, nullptr, buffer.data(), 0, nullptr)) {
+    png_image_free(&image);
+    return false;
+  }
+  width = int(image.width);
+  height = int(image.height);
+  pixels.swap(buffer);
+  png_image_free(&image);
+  return width > 0 && height > 0;
+}
+}

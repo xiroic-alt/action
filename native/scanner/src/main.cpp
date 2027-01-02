@@ -887,6 +887,45 @@ public:
   void command(const Json &j) {
     auto type = j.value("type", std::string());
     auto generation = j.value("generation", uint64_t(0));
+    if (type == "stitch_images") {
+      // 多张扫描图纵向拼成一张（与系统“拼图”对应的功能）。
+      std::vector<cv::Mat> parts;
+      int width = 0;
+      size_t total = 0;
+      if (j.contains("paths") && j.at("paths").is_array())
+        for (const auto &entry : j.at("paths")) {
+          int w = 0, h = 0;
+          std::vector<std::uint8_t> pixels;
+          if (!penchat_scan::readGrayPng(entry.get<std::string>(), w, h, pixels))
+            continue;
+          if (w < 1 || h < 1 || pixels.size() < size_t(w) * size_t(h)) continue;
+          cv::Mat m(h, w, CV_8UC1, pixels.data());
+          parts.push_back(m.clone());
+          width = std::max(width, w);
+          total += size_t(h) + 8;
+        }
+      if (parts.empty()) {
+        emit("stitch_error", {{"error", "no images"}});
+        return;
+      }
+      const int gap = 8;
+      const int height = int(total) - gap;
+      cv::Mat out(height, width, CV_8UC1, cv::Scalar(255));
+      int y = 0;
+      for (const auto &m : parts) {
+        m.copyTo(out(cv::Rect(0, y, m.cols, m.rows)));
+        y += m.rows + gap;
+      }
+      mkdir(directory_.c_str(), 0700);
+      const auto path = directory_ + "/stitched_" + std::to_string(getpid()) + "_" +
+                        std::to_string(clockUs()) + ".png";
+      penchat_scan::writeGrayPng(path, width, height, [&](int row, uint8_t *dst) {
+        memcpy(dst, out.ptr<std::uint8_t>(row), size_t(width));
+      }, nullptr, PngEncoding::Fast);
+      emit("stitched", {{"image", {{"path", path}, {"width", width}, {"height", height}, {"source", "stitch"}}},
+                        {"requestId", j.value("requestId", uint64_t(0))}});
+      return;
+    }
 #ifdef SCANNER_TEST_SOURCE
     if(mock_&&type=="test.media_disarm") {
       yieldMedia();disarm();emit("released");return;
