@@ -27,7 +27,7 @@ with zipfile.ZipFile(path) as archive:
     assert manifest['icon'] == APP['icon'] and archive.read(APP['icon']) == icon
     assert [n for n in names if n.endswith('.bin')] == ['app.js.bin']
     assert not any(re.search(r'(?i)(jsapi_(camera|openai)|openh264|features/|scanning/)', n) for n in names)
-    assert [n for n in names if n.endswith('.rknn')] == ['assets/scanner/pintu_32.rknn']
+    assert [n for n in names if n.endswith('.rknn')] == [], 'Image-only scanner must not ship a model'
     pinyin_lock=json.loads((ROOT/'native/pinyin/source-lock.json').read_text())
     dictionary_lock=json.loads((ROOT/'native/pinyin/dictionary-lock.json').read_text())
     assert sorted(n for n in names if n.startswith('assets/pinyin/') and not n.endswith('/'))==['assets/pinyin/dictionary.data','assets/pinyin/pinyin.txt']
