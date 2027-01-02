@@ -29,9 +29,9 @@
     <scroller v-else-if="sub === 'font'" class="listArea" scrollDirection="vertical">
       <div class="cardBox" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="tipText" :style="tSub">预览效果（未保存前不影响其他页面）</text>
-        <text :style="{ fontSize: previewFont(22) + 'px', color: '#201B16', fontWeight: 700, marginTop: '8px' }">标题示例：一元二次方程</text>
-        <text :style="{ fontSize: previewFont(15) + 'px', color: '#4A443B', marginTop: '6px' }">正文示例：x = (-b ± √(b² - 4ac)) / 2a。调整字体后所有气泡、菜单、代码块同步缩放。</text>
-        <text class="bigVal" :style="{ fontSize: previewFont(18) + 'px', color: '#5B57D6', marginTop: '10px' }">当前预览：{{ fontDraft }}%</text>
+        <text :style="{ fontSize: previewFont(22) + 'px', color: t.ink, fontWeight: 700, marginTop: '8px' }">标题示例：一元二次方程</text>
+        <text :style="{ fontSize: previewFont(15) + 'px', color: t.ink, marginTop: '6px' }">正文示例：x = (-b ± √(b² - 4ac)) / 2a。调整字体后所有气泡、菜单、代码块同步缩放。</text>
+        <text class="bigVal" :style="{ fontSize: previewFont(18) + 'px', color: t.accent, marginTop: '10px' }">当前预览：{{ fontDraft }}%</text>
         <div class="chipRow">
           <div class="rkChip" v-for="v in [75, 85, 95, 100, 110, 125, 150]" :key="v" :style="fontDraft === v ? primary : tCard" @click="fontDraft = v"><text class="rkChipText" :style="fontDraft === v ? { color: t.onAccent } : tText">{{ v + '%' }}</text></div>
         </div>

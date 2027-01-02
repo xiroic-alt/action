@@ -9,19 +9,19 @@ export interface Tokens {
 }
 
 const LIGHT: Tokens = {
-  bg: "#E9E3D4", surface: "#FFFFFF", card: "#DCD5C3", border: "#B9AF98",
-  ink: "#141210", sub: "#4E483F", faint: "#6F685C",
-  accent: "#352FB0", accentSoft: "#CFCBF5", onAccent: "#FFFFFF",
-  danger: "#9E1710", dangerSoft: "#F6D3CF", ok: "#1B6421",
-  inputBg: "#FFFFFF", scrim: "rgba(20,18,14,0.5)", panel: "rgba(255,255,255,0.97)",
+  bg: "#DDD4BC", surface: "#FFFFFF", card: "#BFB392", border: "#7F755D",
+  ink: "#0E0D0B", sub: "#332E28", faint: "#4C453B",
+  accent: "#2A2499", accentSoft: "#C6C1F0", onAccent: "#FFFFFF",
+  danger: "#8C100A", dangerSoft: "#F2C9C4", ok: "#0B4A11",
+  inputBg: "#FFFFFF", scrim: "rgba(14,13,11,0.55)", panel: "rgba(255,255,255,0.97)",
 };
 
 const DARK: Tokens = {
-  bg: "#08090B", surface: "#15171C", card: "#22252C", border: "#3D434F",
-  ink: "#F7F5F0", sub: "#BDB8AD", faint: "#918C82",
-  accent: "#A9A5FF", accentSoft: "#33345C", onAccent: "#08090B",
-  danger: "#FFA199", dangerSoft: "#45201F", ok: "#8CE6A0",
-  inputBg: "#1C1F26", scrim: "rgba(0,0,0,0.7)", panel: "rgba(21,23,28,0.97)",
+  bg: "#040506", surface: "#20252E", card: "#343B49", border: "#68738A",
+  ink: "#FFFFFF", sub: "#DCD7CD", faint: "#ADA79C",
+  accent: "#B8B4FF", accentSoft: "#45467A", onAccent: "#040506",
+  danger: "#FFB5AE", dangerSoft: "#5A2521", ok: "#9FEFB2",
+  inputBg: "#272D38", scrim: "rgba(0,0,0,0.72)", panel: "rgba(32,37,46,0.97)",
 };
 
 export function tokens(theme?: string): Tokens {

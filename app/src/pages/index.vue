@@ -40,7 +40,7 @@
 
     <!-- 全局弹窗（带缩放淡入动画） -->
     <div v-if="modal" class="modalLayer" :style="{ backgroundColor: t.scrim }" @click="cancelModal">
-      <div class="modalCard" :style="[[panel, { transform: 'scale(' + modalScale + ')' }, { backgroundColor: t.surface }]" @click.stop>
+      <div class="modalCard" :style="[{ backgroundColor: t.panel, borderColor: t.border }, { transform: 'scale(' + modalScale + ')' }]" @click.stop>
         <text class="modalTitle" :style="tText">{{ modal.title }}</text>
         <text v-if="modal.body" class="modalBody" :style="tSub">{{ modal.body }}</text>
         <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">

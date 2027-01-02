@@ -7,7 +7,7 @@
         <text class="topSub" :style="tSub">{{ providerLabel }} · {{ modelShort }} ▼</text>
       </div>
       <div class="topPill" :style="[tAccentBg, { backgroundColor: t.accentSoft }]" @click="cycleModel"><text class="topPillText" :style="tAccent">{{ modelShort }}</text></div>
-      <div class="iconBtn" :style="primary" @click="openAddMenu"><text class="iconText" :style="{ color: t.onAccent }">＋</text></div>
+      <div class="topPill" :style="{ backgroundColor: t.accent, color: t.onAccent }" @click="emit('newChat', true)"><text class="topPillText" :style="{ color: t.onAccent }">＋ 新对话</text></div>
     </div>
     <div v-if="pendingImages.length" class="attachBar" :style="tBg">
       <text class="attachAction" :style="chip" @click="emit('scanStitch')">＋ 继续扫</text>
@@ -23,26 +23,15 @@
       <text class="attachAction" :style="chip" @click="emit('reviewImages',0)">{{ pendingImages.length }} 张 · 管理</text>
       <text v-if="pendingImages.length > 1" class="attachAction" style="background-color:#5B57D6;color:#FFFFFF;" @click="emit('stitchImages')">拼图</text>
     </div>
-    <scroller v-if="!pendingImages.length && !visibleMessages.length" class="quickScroller" :style="tBg" scrollDirection="horizontal">
-      <div class="quickRow">
-        <text class="quickBtn" :style="primary" @click="emit('scanStitch')">划扫成图</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('scanOcr')">笔尖OCR</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('pickImage')">相册</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('imageGen')">文生图</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('voice')">语音</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('sessionInfo')">会话信息</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('compress')">{{ compressing ? '压缩中…' : '压缩上下文' }}</text>
-        <text class="quickBtn" :style="[tCard, tText]" @click="emit('clearDraft')">清空草稿</text>
-      </div>
-    </scroller>
+    
 
     <scroller ref="chatScroll" class="msgScroller" scrollDirection="vertical">
       <div v-if="!visibleMessages.length && !pendingImages.length" class="emptyBox">
         <text class="emptyTitle" :style="[tText, { fontSize: fs(26) + 'px' }]">PenChat</text>
-        <text class="emptySub" :style="{ fontSize: fs(14) + 'px', color: dark ? '#A8A094' : '#7A7267' }">扫一道题、拍一张图，或直接输入问题</text>
+        <text class="emptySub" :style="{ fontSize: fs(14) + 'px', color: t.sub }">扫一道题、拍一张图，或直接输入问题</text>
         <div class="presetRow">
-          <text class="chipLabel" :style="[[tAccentBg, tAccent, { backgroundColor: t.accentSoft }]" @click="cyclePreset">预设：{{ presetLabel }} ›</text>
-          <text class="chipLabel" :style="[[tAccentBg, tAccent, { backgroundColor: t.accentSoft }]" @click="emit('openOnboarding')">使用引导</text>
+          <text class="chipLabel" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="cyclePreset">预设：{{ presetLabel }} ›</text>
+          <text class="chipLabel" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="emit('openOnboarding')">使用引导</text>
         </div>
       </div>
 
@@ -68,11 +57,11 @@
         <div v-else class="aiBlock">
           <div class="aiHead">
             <div class="aiAvatar" :style="[tAccentBg, { backgroundColor: t.accentSoft }]"><text class="aiAvatarTxt" :style="tAccent">★</text></div>
-            <text class="roleTag" :style="{ fontSize: fs(12) + 'px', color: dark ? '#A8A094' : '#7A7267' }">{{ modelDisplay(m) + (m.meta.reasoningMs ? " · " + (m.meta.reasoningMs / 1000).toFixed(1) + "s" : "") }}</text>
+            <text class="roleTag" :style="{ fontSize: fs(12) + 'px', color: t.sub }">{{ modelDisplay(m) + (m.meta.reasoningMs ? " · " + (m.meta.reasoningMs / 1000).toFixed(1) + "s" : "") }}</text>
           </div>
           <div v-if="m.reasoning" class="thinkBox" :style="tCard" @click="toggleReasonExpand(m.id)">
-            <text class="thinkHeader" :style="{ fontSize: fs(13) + 'px', color: dark ? '#C9C5FF' : '#5B57D6' }">{{ isReasonOpen(m) ? '▼ 思考过程' : '› 思考过程' }}</text>
-            <text v-if="isReasonOpen(m)" class="thinkBody" :style="{ fontSize: fs(13) + 'px', color: dark ? '#B8B2A8' : '#4A443B' }">{{ m.reasoning }}</text>
+            <text class="thinkHeader" :style="{ fontSize: fs(13) + 'px', color: t.accent }">{{ isReasonOpen(m) ? '▼ 思考过程' : '› 思考过程' }}</text>
+            <text v-if="isReasonOpen(m)" class="thinkBody" :style="{ fontSize: fs(13) + 'px', color: t.ink }">{{ m.reasoning }}</text>
           </div>
           <MarkdownView :text="m.text || ''" :font-size="fs(15)" :theme="settings.theme || 'light'" />
           <text v-if="!m.text && m.status === 'streaming'" class="streamingHint" :style="{ fontSize: fs(13) + 'px' }">{{ streamHint || '正在思考…' }}</text>
@@ -81,7 +70,7 @@
             <image :src="img" style="width: 260px; height: 170px;" resize="contain" @click="emit('viewImage', img)" />
           </div>
           <div v-if="(m.meta.sources || []).length" class="sourcesBox" @click="emit('webSources', m)">
-            <text class="sourcesLink" :style="{ fontSize: fs(13) + 'px', color: dark ? '#C9C5FF' : '#5B57D6' }">参考来源 {{ m.meta.sources.length }} 个 ›</text>
+            <text class="sourcesLink" :style="{ fontSize: fs(13) + 'px', color: t.accent }">参考来源 {{ m.meta.sources.length }} 个 ›</text>
           </div>
           <div v-if="m.status !== 'streaming'" class="actRow">
             <text class="actBtn" :style="[tCard, tAccent]" @click="doCopy(m)">复制</text>
@@ -89,7 +78,7 @@
             <text class="actBtn" :style="[tCard, tAccent]" @click="emit('branch', m)">分支</text>
             <template v-if="retryTotal(m) > 1">
               <text class="actBtn" :style="[tCard, tAccent]" @click="switchRetry(m, -1)">←</text>
-              <text class="actMeta" :style="{ fontSize: fs(12) + 'px', color: dark ? '#A8A094' : '#7A7267' }">{{ retryIndex(m) }}/{{ retryTotal(m) }}</text>
+              <text class="actMeta" :style="{ fontSize: fs(12) + 'px', color: t.sub }">{{ retryIndex(m) }}/{{ retryTotal(m) }}</text>
               <text class="actBtn" :style="[tCard, tAccent]" @click="switchRetry(m, 1)">→</text>
             </template>
           </div>
@@ -106,6 +95,9 @@
 
     <div class="composerBox" :style="tComposer">
       <div class="inputRow">
+        <text class="cmpBtn" :style="chip" @click="openAddMenu">更多</text>
+        <text class="cmpBtn" :style="chip" @click="emit('scanStitch')">划扫</text>
+        <text class="cmpBtn" :style="chip" @click="emit('pickImage')">相册</text>
         <div class="inputBox" :style="{ backgroundColor: t.inputBg, borderColor: t.border }" @click="openInput">
           <text class="inputText" :style="tInputText">{{ draft || placeholderText }}</text>
         </div>
@@ -157,7 +149,7 @@
       <div class="menuCard" :style="[tSurface, { backgroundColor: t.surface }]" @click.stop>
         <div class="menuHead">
           <text class="menuTitle" :style="tText">更多</text>
-          <div class="iconBtn small" @click="emit('closeAddMenu')"><text class="iconText" :style="{ color: t.ink }">×</text></div>
+          <div class="iconBtn small" :style="tCard" @click="emit('closeAddMenu')"><text class="iconText" :style="{ color: t.ink }">×</text></div>
         </div>
         <scroller class="menuScroller" scrollDirection="vertical">
           <div class="menuGrid">
@@ -426,6 +418,8 @@ export default {
 .bottomSpacer { height: 70px; background-color: #F7F3EB; }
 .composerBox { padding: 2px 12px 2px 12px; height: 50px; background-color: #F7F3EB; border-top-width: 1px; border-top-color: #E9E4DA; }
 .inputRow { flex-direction: row; align-items: center; height: 46px; }
+.cmpBtn { font-size: 15px; font-weight: 700; height: 40px; line-height: 40px; border-radius: 20px; padding: 0 14px; margin-right: 6px; }
+.inputRow { flex-direction: row; align-items: center; }
 .inputBox { flex: 1; height: 46px; border-radius: 23px; background-color: #FFFDF9; border-width: 1px; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
 .inputText { lines: 1; text-overflow: ellipsis; }
 .inputDraft { color: #201B16; }

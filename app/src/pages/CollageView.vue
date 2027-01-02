@@ -1,5 +1,5 @@
 <template>
-  <div class="joinPage" :style="{backgroundColor: dark ? '#151515' : '#F7F3EB'}">
+  <div class="joinPage" :style="{backgroundColor: t.bg}">
     <div class="joinBar">
       <text class="joinBtn" :style="chip" @click="closeView">{{ result ? '取消拼图' : '返回' }}</text>
       <text class="joinTitle" :style="tText">{{ result ? '拼图预览' : '待发图片' }}</text>
@@ -24,7 +24,7 @@
     <div v-else class="joinStage" :style="{ backgroundColor: t.surface }" @click="toggleSize">
       <image :key="shown" :src="shown" style="width:936px;height:176px;" resize="contain" />
     </div>
-    <text class="joinCaption" :style="{color: error ? (dark ? '#FFACA8' : '#A12323') : (dark ? '#CEC7BC' : '#655F56')}">{{ error || (working ? '保留原图尺寸和顺序' : result ? (enlarged ? '上下滑动浏览 · 点图看全图' : '从上到下按顺序合成 · 点图铺满宽度 · 原图已保留') : '前移或后移调整顺序 · 移除只影响待发区') }}</text>
+    <text class="joinCaption" :style="{color: error ? (t.danger) : (t.sub)}">{{ error || (working ? '保留原图尺寸和顺序' : result ? (enlarged ? '上下滑动浏览 · 点图看全图' : '从上到下按顺序合成 · 点图铺满宽度 · 原图已保留') : '前移或后移调整顺序 · 移除只影响待发区') }}</text>
   </div>
 </template>
 <script lang="ts">
