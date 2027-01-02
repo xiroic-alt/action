@@ -1,5 +1,6 @@
 #include "png.hpp"
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <chrono>
 #include <fcntl.h>
@@ -100,8 +101,10 @@ bool readGrayPng(const std::string &path, int &width, int &height,
   png_image image;
   std::memset(&image, 0, sizeof(image));
   image.version = PNG_IMAGE_VERSION;
-  if (!png_image_begin_read_from_file(&image, path.c_str()))
+  if (!png_image_begin_read_from_file(&image, path.c_str())) {
+    std::fprintf(stderr, "SCAN_READ_PNG begin failed: %s\n", image.message);
     return false;
+  }
   image.format = PNG_FORMAT_GRAY;
   const size_t bytes = PNG_IMAGE_SIZE(image);
   if (bytes == 0 || bytes > 64u * 1024u * 1024u) {
@@ -110,6 +113,7 @@ bool readGrayPng(const std::string &path, int &width, int &height,
   }
   std::vector<std::uint8_t> buffer(bytes);
   if (!png_image_finish_read(&image, nullptr, buffer.data(), 0, nullptr)) {
+    std::fprintf(stderr, "SCAN_READ_PNG finish failed: %s\n", image.message);
     png_image_free(&image);
     return false;
   }
