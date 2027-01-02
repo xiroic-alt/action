@@ -72,10 +72,6 @@
       </div>
     </div>
 
-    <!-- Toast 浮层 -->
-    <div class="toastBox">
-      <div v-for="t in toastList" :key="t.id" class="toastItem" :style="{ backgroundColor: t.surface, borderColor: t.border }"><text class="toastTxt" :style="tText">{{ t.text }}</text></div>
-    </div>
   </div>
 </template>
 
@@ -152,7 +148,6 @@ export default {
     modal(): any { return appState.modal; },
     modalScale(): number { return appState.modalScale; },
     modalOpacity(): number { return appState.modalOpacity; },
-    toastList(): any[] { return appState.toastList; },
     viewportStyle(): any { return { opacity: this.pageOpacity }; },
   },
   mounted() {
@@ -312,7 +307,7 @@ export default {
         s.status = "archived"; saveSession(s); this.historyList = listSessions(false); if (this.session?.id === s.id) this.newChat(true);
         toast("已归档");
       } else if (op.op === "delete") {
-        showModal({ title: "删除会话", body: `确定删除「${s.title}」？`, danger: true, onConfirm: () => { deleteSessionRow(s.id); this.historyList = listSessions(false); if (this.session?.id === s.id) this.newChat(true); toast("已删除"); } });
+        showModal({ title: "删除会话", body: `确定删除「${s.title}」？`, danger: true, onConfirm: () => { deleteSessionRow(s.id); this.historyList = listSessions(false); if (this.session?.id === s.id) this.newChat(true); toast("已删除聊天"); } });
       } else if (op.op === "export") {
         this.exportOne(s);
       }
@@ -630,7 +625,7 @@ export default {
           showModal({
             title: "选择模型", options: this.providers.flatMap((p) => (p.modelConfigs || []).filter((m) => m.enabled).map((m) => ({
               label: `${p.name} / ${m.displayName || m.name}`, action: () => {
-                this.session!.defaultProviderId = p.id; this.session!.defaultModelId = m.name; saveSession(this.session!); toast("已切换到 " + m.name);
+                this.session!.defaultProviderId = p.id; this.session!.defaultModelId = m.name; saveSession(this.session!); toast("已切换到 " + (m.displayName || m.name));
               },
             }))),
           });
@@ -779,9 +774,6 @@ export default {
 .optItem { background-color: #F2EDE3; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; }
 .optText { font-size: 15px; color: #4A443B; }
 .modalBtns { flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.toastBox { position: absolute; left: 320px; bottom: 14px; z-index: 100; align-items: center; }
-.toastItem { background-color: #FFFDF9; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-color: #C9C1B4; }
-.toastTxt { font-size: 13px; color: #201B16; }
 
 /* ---- RikkaHub 风格通用控件 ---- */
 .rkInputWrap { width: 100%; }
@@ -809,9 +801,9 @@ export default {
 .appTheme-dark .appRoot, .appTheme-dark .chatRoot, .appTheme-dark .pageRoot, .appTheme-dark .scanRoot { background-color: #121212; }
 .appTheme-dark .topBar, .appTheme-dark .quickScroller, .appTheme-dark .composerBox, .appTheme-dark .attachBar, .appTheme-dark .bottomSpacer, .appTheme-dark .header, .appTheme-dark .pageHeader { background-color: #121212; border-color: #2A2A2A; }
 .appTheme-dark .iconBtn, .appTheme-dark .backBtn, .appTheme-dark .quickBtn, .appTheme-dark .pillBtn, .appTheme-dark .rkChip, .appTheme-dark .rkBtn, .appTheme-dark .actBtn, .appTheme-dark .thinkBox, .appTheme-dark .bubbleUser, .appTheme-dark .groupHead, .appTheme-dark .balItem, .appTheme-dark .keyBox, .appTheme-dark .candBox, .appTheme-dark .modelRow, .appTheme-dark .rkInput, .appTheme-dark .searchBox { background-color: #242424; border-color: #333333; }
-.appTheme-dark .groupBox, .appTheme-dark .cardBox, .appTheme-dark .provCard, .appTheme-dark .formCard, .appTheme-dark .card, .appTheme-dark .msgCard, .appTheme-dark .previewBox, .appTheme-dark .resultBox, .appTheme-dark .ocrCard, .appTheme-dark .modalCard, .appTheme-dark .toastItem, .appTheme-dark .drawerPanel, .appTheme-dark .menuCard { background-color: #1C1C1C; border-color: #333333; }
+.appTheme-dark .groupBox, .appTheme-dark .cardBox, .appTheme-dark .provCard, .appTheme-dark .formCard, .appTheme-dark .card, .appTheme-dark .msgCard, .appTheme-dark .previewBox, .appTheme-dark .resultBox, .appTheme-dark .ocrCard, .appTheme-dark .modalCard, .appTheme-dark .drawerPanel, .appTheme-dark .menuCard { background-color: #1C1C1C; border-color: #333333; }
 .appTheme-dark .optItem, .appTheme-dark .menuItem { background-color: #262626; }
-.appTheme-dark .topTitle, .appTheme-dark .userText, .appTheme-dark .quickBtn, .appTheme-dark .inputDraft, .appTheme-dark .backTxt, .appTheme-dark .pageTitle, .appTheme-dark .rowTitle, .appTheme-dark .itemTitle, .appTheme-dark .provName, .appTheme-dark .mName, .appTheme-dark .sessTitle, .appTheme-dark .menuTitle, .appTheme-dark .menuItemText, .appTheme-dark .modalTitle, .appTheme-dark .toastTxt, .appTheme-dark .rkInputText, .appTheme-dark .rkChipText, .appTheme-dark .rkBtnText, .appTheme-dark .title, .appTheme-dark .hintTitle, .appTheme-dark .bigTitle, .appTheme-dark .optText, .appTheme-dark .cardTitle { color: #F2EFE9; }
+.appTheme-dark .topTitle, .appTheme-dark .userText, .appTheme-dark .quickBtn, .appTheme-dark .inputDraft, .appTheme-dark .backTxt, .appTheme-dark .pageTitle, .appTheme-dark .rowTitle, .appTheme-dark .itemTitle, .appTheme-dark .provName, .appTheme-dark .mName, .appTheme-dark .sessTitle, .appTheme-dark .menuTitle, .appTheme-dark .menuItemText, .appTheme-dark .modalTitle, .appTheme-dark .rkInputText, .appTheme-dark .rkChipText, .appTheme-dark .rkBtnText, .appTheme-dark .title, .appTheme-dark .hintTitle, .appTheme-dark .bigTitle, .appTheme-dark .optText, .appTheme-dark .cardTitle { color: #F2EFE9; }
 .appTheme-dark .topSub, .appTheme-dark .roleTag, .appTheme-dark .actMeta, .appTheme-dark .streamingHint, .appTheme-dark .rowDesc, .appTheme-dark .rowValue, .appTheme-dark .groupArrow, .appTheme-dark .provUrl, .appTheme-dark .provSub, .appTheme-dark .lbl, .appTheme-dark .secTitle, .appTheme-dark .itemSub, .appTheme-dark .secLbl, .appTheme-dark .emptyTxt, .appTheme-dark .tipText, .appTheme-dark .modalBody, .appTheme-dark .inputPlaceholder, .appTheme-dark .attachHint, .appTheme-dark .viewerHint, .appTheme-dark .rkInputLabel { color: #A8A094; }
 .appTheme-dark .inputBox { background-color: #1E1E1E; border-color: #3A3A3A; }
 .appTheme-dark .topPill, .appTheme-dark .aiAvatar, .appTheme-dark .chipLabel, .appTheme-dark .hdrBtn, .appTheme-dark .addLink, .appTheme-dark .provTag, .appTheme-dark .sessItemActive { background-color: #2A2A4A; }

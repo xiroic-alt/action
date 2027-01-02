@@ -1,5 +1,5 @@
 // 全局共享状态 + 真动画引擎（rAF 驱动 transform/opacity）
-export interface ToastItem { id: string; text: string; opacity: number }
+import { toast as hostToast } from "@openfalcon/sdk";
 
 function makeReactive<T extends Record<string, any>>(obj: T): T {
   const g: any = globalThis as any;
@@ -25,7 +25,6 @@ export const appState = makeReactive({
   },
   modalScale: 1,
   modalOpacity: 0,
-  toastList: [] as ToastItem[],
   modelArg: null as any, // 传给模型/Provider 详情页的参数
   settingsArg: null as any,
   chatArg: null as any,
@@ -111,15 +110,10 @@ export function closeModal() {
   appState.modalScale = 1; appState.modalOpacity = 0;
 }
 
-let toastSeq = 1;
-export function toast(msg: string, ms = 2200) {
-  const id = "t" + toastSeq++;
-  const now = Date.now();
-  const live = appState.toastList.filter((t: any) => now - (t.at || 0) < 2600).slice(-1);
-  appState.toastList = [...live, { id, text: msg, opacity: 1, at: now }];
-  setTimeout(() => {
-    appState.toastList = appState.toastList.filter((t) => t.id !== id);
-  }, ms);
+// Use the OpenFalcon host for transient feedback; do not draw a Vue overlay.
+export function toast(msg: string, ms = 2200): void {
+  const text = String(msg ?? "").trim();
+  if (text) hostToast(text, ms);
 }
 
 export function vibrateFeedback() { /* 预留 */ }
