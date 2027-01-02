@@ -23,7 +23,7 @@
       <text class="attachAction" :style="chip" @click="emit('reviewImages',0)">{{ pendingImages.length }} 张 · 管理</text>
       <text v-if="pendingImages.length > 1" class="attachAction" style="background-color:#5B57D6;color:#FFFFFF;" @click="emit('stitchImages')">拼图</text>
     </div>
-    <scroller v-else class="quickScroller" :style="tBg" scrollDirection="horizontal">
+    <scroller v-if="!pendingImages.length && !visibleMessages.length" class="quickScroller" :style="tBg" scrollDirection="horizontal">
       <div class="quickRow">
         <text class="quickBtn" :style="primary" @click="emit('scanStitch')">划扫成图</text>
         <text class="quickBtn" :style="[tCard, tText]" @click="emit('scanOcr')">笔尖OCR</text>
@@ -98,8 +98,8 @@
 
       <div class="pullZone" @touchstart.stop="onPullStart" @touchmove.stop="onPullMove" @touchend.stop="onPullEnd">
         <div v-if="pullProgress > 2" class="pullRingBox">
-          <div class="pullBar"><div class="pullBarFill" :style="{ width: pullProgress + '%' }"></div></div>
-          <text class="pullText">{{ pullProgress >= 90 ? '松手新建聊天' : '上拉新建聊天' }}</text>
+          <div class="pullBar" :style="{ backgroundColor: t.card }"><div class="pullBarFill" :style="{ width: pullProgress + '%' }"></div></div>
+          <text class="pullText" :style="{ color: t.accent }">{{ pullProgress >= 90 ? '松手新建聊天' : '上拉新建聊天' }}</text>
         </div>
       </div>
     </scroller>
@@ -116,11 +116,11 @@
     </div>
 
     <div v-if="drawerOpen" class="drawerLayer">
-      <div class="drawerMask" :style="{ opacity: maskOpacity }" @click="emit('closeDrawer')"></div>
-      <div class="drawerPanel" :style="{ transform: 'translateX(' + drawerX + 'px)', backgroundColor: dark ? '#1C1C1C' : '#FFFDF9' }">
+      <div class="drawerMask" :style="{ backgroundColor: t.scrim }" @click="emit('closeDrawer')"></div>
+      <div class="drawerPanel" :style="[panel, { transform: 'translateX(' + drawerX + 'px)' }]">
         <div class="drawerHeader">
           <text class="drawerTitle" :style="tText">历史会话</text>
-          <div class="iconBtn small" @click="emit('closeDrawer')"><text class="iconText">×</text></div>
+          <div class="iconBtn small" :style="tCard" @click="emit('closeDrawer')"><text class="iconText" :style="{ color: t.ink }">×</text></div>
         </div>
         <div class="searchBox" :style="tCard" @click="openSearch">
           <text class="searchTxt" :style="tSub">{{ historySearch || '搜索历史会话…' }}</text>
@@ -139,13 +139,13 @@
               <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'rename', id: s.id })">改名</text>
               <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'archive', id: s.id })">归档</text>
               <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'export', id: s.id })">导出</text>
-              <text class="miniBtnDanger" @click="emit('historyOp', { op: 'delete', id: s.id })">删除</text>
+              <text class="miniBtnDanger" :style="{ backgroundColor: t.dangerSoft, color: t.danger }" @click="emit('historyOp', { op: 'delete', id: s.id })">删除</text>
             </div>
           </div>
-          <text v-if="!filteredHistory.length" class="emptySub" style="padding: 12px;">暂无历史会话</text>
+          <text v-if="!filteredHistory.length" class="emptySub" :style="{ color: t.sub }" style="padding: 12px;">暂无历史会话</text>
         </scroller>
         <div class="drawerFooter">
-          <div class="pillBtn primary" @click="emit('newChat', true)"><text class="pillBtnText light">新聊天</text></div>
+          <div class="pillBtn" :style="primary" @click="emit('newChat', true)"><text class="pillBtnText" :style="{ color: t.onAccent }">新聊天</text></div>
           <div class="pillBtn" :style="tCard" @click="emit('balance')"><text class="pillBtnText" :style="tText">余额</text></div>
           <div class="pillBtn" :style="tCard" @click="emit('archives')"><text class="pillBtnText" :style="tText">归档</text></div>
           <div class="pillBtn" :style="tCard" @click="emit('openSettings')"><text class="pillBtnText" :style="tText">设置</text></div>
@@ -157,7 +157,7 @@
       <div class="menuCard" :style="tSurface" @click.stop>
         <div class="menuHead">
           <text class="menuTitle" :style="tText">更多</text>
-          <div class="iconBtn small" @click="emit('closeAddMenu')"><text class="iconText">×</text></div>
+          <div class="iconBtn small" @click="emit('closeAddMenu')"><text class="iconText" :style="{ color: t.ink }">×</text></div>
         </div>
         <scroller class="menuScroller" scrollDirection="vertical">
           <div class="menuGrid">
@@ -373,7 +373,7 @@ export default {
 
 <style>
 .chatRoot { display: flex; flex-direction: column; width: 960px; height: 266px; position: relative; overflow: hidden; background-color: #F7F3EB; }
-.topBar { flex-direction: row; align-items: center; height: 52px; padding: 0 10px; background-color: #F7F3EB; }
+.topBar { flex-direction: row; align-items: center; height: 44px; padding: 0 10px; background-color: #F7F3EB; }
 .iconBtn { width: 44px; height: 44px; border-radius: 22px; align-items: center; justify-content: center; background-color: #EFEAE0; }
 .iconBtn.primary { background-color: #5B57D6; }
 .iconBtn.small { width: 36px; height: 36px; border-radius: 18px; }
@@ -384,7 +384,7 @@ export default {
 .topSub { font-size: 12px; color: #7A7267; lines: 1; text-overflow: ellipsis; }
 .topPill { height: 38px; padding: 0 14px; border-radius: 19px; background-color: #E5E3FB; align-items: center; justify-content: center; margin-right: 8px; }
 .topPillText { font-size: 13px; font-weight: 700; color: #3B38A5; }
-.msgScroller { flex: 1; padding: 4px 12px; }
+.msgScroller { flex: 1; padding: 2px 12px; }
 .emptyBox { align-items: center; justify-content: center; padding: 5px; }
 .emptyTitle { color: #201B16; font-weight: 700; }
 .emptySub { color: #7A7267; margin-top: 8px; text-align: center; font-size: 14px; }
@@ -395,7 +395,7 @@ export default {
 .userCol { align-items: flex-end; max-width: 80%; }
 .bubbleUser { max-width: 100%; padding: 10px 14px; border-radius: 16px; background-color: #E9E4DA; }
 .userText { color: #201B16; line-height: 22px; }
-.aiBlock { flex: 1; max-width: 94%; }
+.aiBlock { flex: 1; max-width: 97%; }
 .aiHead { flex-direction: row; align-items: center; margin-bottom: 4px; }
 .aiAvatar { width: 28px; height: 28px; border-radius: 14px; background-color: #E5E3FB; align-items: center; justify-content: center; margin-right: 8px; }
 .aiAvatarTxt { font-size: 14px; color: #5B57D6; }
@@ -424,7 +424,7 @@ export default {
 .draftPreview { align-items:center; height:106px; }
 .draftTip { font-size:13px; line-height:18px; }
 .bottomSpacer { height: 70px; background-color: #F7F3EB; }
-.composerBox { padding: 4px 12px 4px 12px; height: 54px; background-color: #F7F3EB; border-top-width: 1px; border-top-color: #E9E4DA; }
+.composerBox { padding: 2px 12px 2px 12px; height: 50px; background-color: #F7F3EB; border-top-width: 1px; border-top-color: #E9E4DA; }
 .inputRow { flex-direction: row; align-items: center; height: 46px; }
 .inputBox { flex: 1; height: 46px; border-radius: 23px; background-color: #FFFDF9; border-width: 1px; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
 .inputText { lines: 1; text-overflow: ellipsis; }
@@ -436,13 +436,13 @@ export default {
 .quickRow { flex-direction: row; align-items: center; height: 38px; }
 .quickBtn { font-size: 14px; color: #3A342C; font-weight: 600; padding: 0 14px; height: 36px; line-height: 36px; background-color: #EFEAE0; border-radius: 18px; margin-right: 7px; }
 .drawerLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; z-index: 30; }
-.drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: #201B16; opacity: 0.35; }
-.drawerPanel { position: absolute; left: 0; top: 0; width: 380px; height: 266px; background-color: #FFFDF9; border-right-width: 1px; border-right-color: #E2DACB; padding: 8px 10px; }
+.drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; }
+.drawerPanel { position: absolute; left: 0; top: 0; width: 420px; height: 266px; border-right-width: 1px; padding: 8px 10px; }
 .drawerHeader { flex-direction: row; justify-content: space-between; align-items: center; height: 44px; }
 .drawerTitle { font-size: 18px; font-weight: 700; color: #201B16; }
 .searchBox { height: 44px; border-radius: 22px; background-color: #F2EDE3; padding: 0 16px; justify-content: center; margin: 2px 0 6px 0; }
 .searchTxt { font-size: 14px; color: #7A7267; }
-.drawerList { flex: 1; height: 126px; }
+.drawerList { flex: 1; height: 150px; }
 .sessItemActive { background-color: #E5E3FB; border-radius: 16px; padding: 8px 10px; margin-bottom: 8px; }
 .sessItem { background-color: #F2EDE3; border-radius: 16px; padding: 8px 10px; margin-bottom: 8px; }
 .sessTitleRow { flex-direction: row; align-items: center; }
@@ -457,7 +457,7 @@ export default {
 .pillBtn.primary { background-color: #5B57D6; }
 .pillBtnText { font-size: 14px; font-weight: 700; color: #3A342C; }
 .pillBtnText.light { color: #FFFFFF; }
-.menuLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(32,27,22,0.35); z-index: 25; justify-content: flex-start; padding-top: 10px; }
+.menuLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px;  z-index: 25; justify-content: flex-start; padding-top: 10px; }
 .menuCard { background-color: #FFFDF9; border-radius: 20px; padding: 8px 12px 10px 12px; width: 940px; }
 .menuHead { flex-direction: row; justify-content: space-between; align-items: center; height: 40px; }
 .menuTitle { font-size: 17px; font-weight: 700; color: #201B16; }

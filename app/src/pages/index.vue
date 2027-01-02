@@ -39,8 +39,8 @@
     </div>
 
     <!-- 全局弹窗（带缩放淡入动画） -->
-    <div v-if="modal" class="modalLayer" :style="{ opacity: modalOpacity }" @click="cancelModal">
-      <div class="modalCard" :style="[tSurface, { transform: 'scale(' + modalScale + ')' }]" @click.stop>
+    <div v-if="modal" class="modalLayer" :style="{ backgroundColor: t.scrim }" @click="cancelModal">
+      <div class="modalCard" :style="[panel, { transform: 'scale(' + modalScale + ')' }]" @click.stop>
         <text class="modalTitle" :style="tText">{{ modal.title }}</text>
         <text v-if="modal.body" class="modalBody" :style="tSub">{{ modal.body }}</text>
         <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">
@@ -51,7 +51,7 @@
         </div>
         <!-- 选项列表型弹窗 -->
         <scroller v-if="modal.options && modal.options.length" class="optScroller" scrollDirection="vertical">
-          <div v-for="(opt, i) in modal.options" :key="i" class="optItem" @click="chooseOption(opt)">
+          <div v-for="(opt, i) in modal.options" :key="i" class="optItem" :style="{ backgroundColor: t.card }" @click="chooseOption(opt)">
             <text class="optText" :style="tText">{{ opt.label }}</text>
           </div>
         </scroller>
@@ -747,9 +747,9 @@ export default {
 .modalBody { font-size: 13px; color: #7A7267; line-height: 18px; margin-top: 5px; }
 .modalInputBox { margin-top: 8px; }
 .btnRowModal { margin-top: 4px; }
-.optScroller { max-height: 140px; margin-top: 8px; }
-.optItem { background-color: #F2EDE3; border-radius: 8px; padding: 7px 10px; margin-bottom: 5px; }
-.optText { font-size: 13px; color: #4A443B; }
+.optScroller { max-height: 150px; margin-top: 8px; }
+.optItem { background-color: #F2EDE3; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; }
+.optText { font-size: 15px; color: #4A443B; }
 .modalBtns { flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .toastBox { position: absolute; left: 320px; bottom: 14px; z-index: 100; align-items: center; }
 .toastItem { background-color: #FFFDF9; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-width: 1px; border-color: #C9C1B4; }

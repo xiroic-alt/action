@@ -17,11 +17,11 @@
         <text v-if="images.length > 1" class="joinBtn" :style="primary" @click="compose">拼图</text>
       </template>
     </div>
-    <div v-if="working" class="joinStage"><text class="joinMessage">正在合成 {{ images.length }} 张扫描图…</text></div>
+    <div v-if="working" class="joinStage" :style="{ backgroundColor: t.surface }"><text class="joinMessage" :style="{ color: t.ink }">正在合成 {{ images.length }} 张扫描图…</text></div>
     <scroller v-else-if="result && enlarged" class="joinStage" scrollDirection="vertical">
       <image :src="result.uri" :style="{width:'936px',height:Math.ceil(result.height*936/result.width)+'px'}" resize="contain" @click="enlarged=false" />
     </scroller>
-    <div v-else class="joinStage" @click="toggleSize">
+    <div v-else class="joinStage" :style="{ backgroundColor: t.surface }" @click="toggleSize">
       <image :key="shown" :src="shown" style="width:936px;height:176px;" resize="contain" />
     </div>
     <text class="joinCaption" :style="{color: error ? (dark ? '#FFACA8' : '#A12323') : (dark ? '#CEC7BC' : '#655F56')}">{{ error || (working ? '保留原图尺寸和顺序' : result ? (enlarged ? '上下滑动浏览 · 点图看全图' : '从上到下按顺序合成 · 点图铺满宽度 · 原图已保留') : '前移或后移调整顺序 · 移除只影响待发区') }}</text>

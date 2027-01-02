@@ -3,9 +3,9 @@
     <div class="pageHeader" :style="tBg">
       <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
       <text class="pageTitle" :style="tText">{{ headerTitle }}</text>
-      <text v-if="view === 'providerList'" class="addLink" @click="startNewProvider">+ 添加渠道</text>
-      <text v-else-if="view === 'providerDetail'" class="addLink" @click="saveProvider">保存</text>
-      <text v-else-if="view === 'modelEdit'" class="addLink" @click="saveModel">保存模型</text>
+      <text v-if="view === 'providerList'" class="addLink" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="startNewProvider">+ 添加渠道</text>
+      <text v-else-if="view === 'providerDetail'" class="addLink" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="saveProvider">保存</text>
+      <text v-else-if="view === 'modelEdit'" class="addLink" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="saveModel">保存模型</text>
     </div>
 
     <!-- Provider 列表（对齐原应用模型管理首页） -->
@@ -13,18 +13,18 @@
       <div v-for="p in providers" :key="p.id" class="provCard" :style="tSurface" @click="openProvider(p)">
         <div class="rowBetween">
           <text class="provName" :style="tText">{{ p.name }}</text>
-          <text class="provTag">{{ apiLabel(p.api) }}</text>
+          <text class="provTag" :style="{ backgroundColor: t.accentSoft, color: t.accent }">{{ apiLabel(p.api) }}</text>
         </div>
         <text class="provUrl" :style="tSub">{{ p.baseUrl }}</text>
         <text class="provSub" :style="tSub">密钥：{{ maskKey(p.apiKey) }} · 已添加模型 {{ (p.modelConfigs || []).length }} 个</text>
-        <text class="provSub" v-if="p.meta && p.meta.balanceVendor">余额查询：{{ p.meta.balanceVendor }}</text>
+        <text class="provSub" :style="{ color: t.sub }" v-if="p.meta && p.meta.balanceVendor">余额查询：{{ p.meta.balanceVendor }}</text>
       </div>
-      <text v-if="!providers.length" class="tipText">暂无渠道，点右上角“添加渠道”配置</text>
+      <text v-if="!providers.length" class="tipText" :style="{ color: t.accent }">暂无渠道，点右上角“添加渠道”配置</text>
     </scroller>
 
     <!-- Provider 详情工作区（对齐原应用一页表单） -->
     <scroller v-else-if="view === 'providerDetail'" class="listArea" scrollDirection="vertical">
-      <text class="secTitle">基本信息</text>
+      <text class="secTitle" :style="{ color: t.sub }">基本信息</text>
       <div class="formCard" :style="tSurface">
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
         <text class="lbl" :style="tSub">接口类型</text>
@@ -37,7 +37,7 @@
         <div class="keyBox" :style="tCard">
           <div class="rowBetween">
             <text class="keyText" :style="tSub">API Key：{{ keyVisible ? pf.apiKey : maskKey(pf.apiKey) }}</text>
-            <text class="linkTxt" @click="keyVisible = !keyVisible">{{ keyVisible ? '隐藏' : '显示' }}</text>
+            <text class="linkTxt" :style="{ color: t.accent }" @click="keyVisible = !keyVisible">{{ keyVisible ? '隐藏' : '显示' }}</text>
           </div>
           <div class="btnRow">
             <div class="rkBtn" :style="tCard" @click="editKey"><text class="rkBtnText" :style="tText">修改密钥</text></div>
@@ -50,13 +50,13 @@
         </div>
       </div>
 
-      <text class="secTitle">模型列表（{{ draftModels.length }}）</text>
+      <text class="secTitle" :style="{ color: t.sub }">模型列表（{{ draftModels.length }}）</text>
       <div class="formCard" :style="tSurface">
         <div class="btnRow">
           <div class="rkBtn" :style="tCard" @click="fetchCandidates"><text class="rkBtnText" :style="tText">拉取候选模型</text></div>
           <div class="rkBtn rkBtnOutline" @click="manualModelModal"><text class="rkBtnText" :style="tText">手动添加</text></div>
         </div>
-        <text v-if="fetchTip" class="tipText">{{ fetchTip }}</text>
+        <text v-if="fetchTip" class="tipText" :style="{ color: t.accent }">{{ fetchTip }}</text>
         <div v-if="candidates.length" class="candBox" :style="tCard">
           <text class="lbl" :style="tSub">候选（勾选后点“添加所选”）：</text>
           <div class="btnRow">
@@ -65,7 +65,7 @@
             <div class="rkBtn rkBtnFlat" @click="candidates = []"><text class="rkBtnText" :style="tText">清空候选</text></div>
           </div>
           <div v-for="m in candidates" :key="m" class="candRow" @click="togglePick(m)">
-            <text class="candCheck">{{ pickedMap[m] ? '■' : '□' }}</text>
+            <text class="candCheck" :style="{ color: t.accent }">{{ pickedMap[m] ? '■' : '□' }}</text>
             <text class="candName" :style="tText">{{ m }}</text>
           </div>
         </div>
@@ -74,11 +74,11 @@
             <text class="mName" :style="tText">{{ m.displayName || m.name }}</text>
             <text class="mSub" :style="tSub">{{ m.name }} · 窗口 {{ m.contextBudget }} · {{ m.enabled ? '已启用' : '已停用' }}</text>
           </div>
-          <text class="mDel" @click="removeDraftModel(m.id)">移除</text>
+          <text class="mDel" :style="{ color: t.danger }" @click="removeDraftModel(m.id)">移除</text>
         </div>
       </div>
 
-      <text class="secTitle">更多连接选项</text>
+      <text class="secTitle" :style="{ color: t.sub }">更多连接选项</text>
       <div class="formCard" :style="tSurface">
         <text class="lbl" :style="tSub">默认推理强度</text>
         <div class="chipRow">
@@ -119,7 +119,7 @@
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
         <div class="btnRow">
           <div class="rkBtn" :style="tCard" @click="autofillFacts"><text class="rkBtnText" :style="tText">★ 能力库自动填充</text></div>
-          <text v-if="mf.catalogHit" class="tipText">{{ mf.catalogHit }}</text>
+          <text v-if="mf.catalogHit" class="tipText" :style="{ color: t.accent }">{{ mf.catalogHit }}</text>
         </div>
         <text class="lbl" :style="tSub">最大上下文（tokens，当前 {{ mf.contextBudget }}）</text>
         <div class="chipRow">

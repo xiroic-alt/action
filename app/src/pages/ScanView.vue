@@ -7,7 +7,7 @@
       <template v-if="imagePath">
         <text class="hdrBtn" :style="chip" @click="saveToAlbum">保存</text>
         <text class="hdrBtn" :style="chip" @click="appendImage">＋ 再扫一张</text>
-        <text class="hdrBtn" style="color:#FFFFFF;background-color:#514CC4;" @click="useImage">用图</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" style="color:#FFFFFF;background-color:#514CC4;" @click="useImage">用图</text>
         <text class="hdrBtn" :style="chip" @click="discardImage">重扫</text>
       </template>
       <template v-else>
@@ -32,7 +32,7 @@
     </div>
 
     <!-- 笔尖 OCR 连续文字模式浮层 -->
-    <div v-if="useOcrMode" class="ocrOverlay">
+    <div v-if="useOcrMode" class="ocrOverlay" :style="{ backgroundColor: t.scrim }">
       <div class="ocrCard" :style="tSurface">
         <text class="ocrTitle" :style="tText">笔尖 OCR 文字模式</text>
         <text class="hintSub" :style="tSub">笔头靠近纸面划动即可识别文字（受系统输入法状态影响）。</text>
@@ -40,7 +40,7 @@
         <div class="btnRow">
           <div class="pillBtn" :style="tCard" @click="multiline = !multiline"><text class="pillBtnText" :style="tText">{{ multiline ? '多行' : '单行' }}</text></div>
           <div class="pillBtn" :style="tCard" @click="startOcrListen"><text class="pillBtnText" :style="tText">开始监听</text></div>
-          <div class="pillBtn primary" @click="useOcrText"><text class="pillBtnText light">插入到输入框</text></div>
+          <div class="pillBtn" :style="primary" @click="useOcrText"><text class="pillBtnText" :style="{ color: t.onAccent }">插入到输入框</text></div>
           <div class="pillBtn" :style="tCard" @click="stopOcr"><text class="pillBtnText" :style="tText">关闭</text></div>
         </div>
       </div>
@@ -417,7 +417,7 @@ export default {
 .pillBtn.primary { background-color: #5B57D6; }
 .pillBtnText { font-size: 14px; font-weight: 700; color: #3A342C; }
 .pillBtnText.light { color: #FFFFFF; }
-.ocrOverlay { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(32,27,22,0.45); align-items: center; justify-content: center; }
+.ocrOverlay { position: absolute; left: 0; top: 0; width: 960px; height: 266px;  align-items: center; justify-content: center; }
 .ocrCard { width: 780px; background-color: #FFFDF9; border-radius: 20px; padding: 14px; }
 .ocrTitle { font-size: 18px; font-weight: 700; color: #201B16; }
 .inputBox { height: 46px; border-radius: 23px; background-color: #F2EDE3; padding: 0 16px; justify-content: center; margin: 8px 0; }

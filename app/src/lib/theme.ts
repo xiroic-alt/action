@@ -5,23 +5,23 @@ export interface Tokens {
   ink: string; sub: string; faint: string;
   accent: string; accentSoft: string; onAccent: string;
   danger: string; dangerSoft: string; ok: string;
-  inputBg: string; scrim: string;
+  inputBg: string; scrim: string; panel: string;
 }
 
 const LIGHT: Tokens = {
-  bg: "#F4F1EA", surface: "#FFFFFF", card: "#ECE8DF", border: "#DFD9CC",
-  ink: "#1B1915", sub: "#6A6358", faint: "#9A9287",
-  accent: "#4A45C4", accentSoft: "#E3E1FA", onAccent: "#FFFFFF",
-  danger: "#B3261E", dangerSoft: "#FBE4E2", ok: "#2E7D32",
-  inputBg: "#FFFFFF", scrim: "rgba(20,18,14,0.45)",
+  bg: "#E9E3D4", surface: "#FFFFFF", card: "#DCD5C3", border: "#B9AF98",
+  ink: "#141210", sub: "#4E483F", faint: "#6F685C",
+  accent: "#352FB0", accentSoft: "#CFCBF5", onAccent: "#FFFFFF",
+  danger: "#9E1710", dangerSoft: "#F6D3CF", ok: "#1B6421",
+  inputBg: "#FFFFFF", scrim: "rgba(20,18,14,0.5)", panel: "rgba(255,255,255,0.94)",
 };
 
 const DARK: Tokens = {
-  bg: "#0F1013", surface: "#1A1C21", card: "#24272E", border: "#2F333C",
-  ink: "#F2F0EA", sub: "#A6A196", faint: "#7C776E",
-  accent: "#8D88FF", accentSoft: "#2A2B47", onAccent: "#11121A",
-  danger: "#FF8F87", dangerSoft: "#3A2022", ok: "#7BD88F",
-  inputBg: "#20232A", scrim: "rgba(0,0,0,0.62)",
+  bg: "#08090B", surface: "#15171C", card: "#22252C", border: "#3D434F",
+  ink: "#F7F5F0", sub: "#BDB8AD", faint: "#918C82",
+  accent: "#A9A5FF", accentSoft: "#33345C", onAccent: "#08090B",
+  danger: "#FFA199", dangerSoft: "#45201F", ok: "#8CE6A0",
+  inputBg: "#1C1F26", scrim: "rgba(0,0,0,0.7)", panel: "rgba(21,23,28,0.94)",
 };
 
 export function tokens(theme?: string): Tokens {
@@ -48,6 +48,7 @@ export const themeMixin = {
     tAccent(): any { return { color: this.t.accent }; },
     tAccentBg(): any { return { backgroundColor: this.t.accentSoft }; },
     chip(): any { return { backgroundColor: this.t.accentSoft, color: this.t.accent }; },
+    panel(): any { return { backgroundColor: this.t.panel, borderColor: this.t.border }; },
     primary(): any { return { backgroundColor: this.t.accent, color: this.t.onAccent }; },
     danger(): any { return { backgroundColor: this.t.dangerSoft, color: this.t.danger }; },
   },

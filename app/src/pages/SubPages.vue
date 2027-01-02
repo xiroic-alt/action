@@ -10,13 +10,13 @@
       <div v-for="p in presets" :key="p.id" class="card" :style="tSurface" @click="editPreset(p)">
         <div class="rowBetween">
           <text class="itemTitle" :style="tText">{{ p.name }} {{ activePresetId === p.id ? '√' : '' }}</text>
-          <text class="link" @click.stop="usePreset(p.id)">{{ activePresetId === p.id ? '使用中' : '设为当前' }}</text>
+          <text class="link" :style="{ color: t.accent }" @click.stop="usePreset(p.id)">{{ activePresetId === p.id ? '使用中' : '设为当前' }}</text>
         </div>
-        <text class="itemSub" :lines="2">{{ p.promptMode === 'clear' ? '（清空提示词）' : (p.prompt || '（继承默认提示词）') }}</text>
+        <text class="itemSub" :style="{ color: t.sub }" :lines="2">{{ p.promptMode === 'clear' ? '（清空提示词）' : (p.prompt || '（继承默认提示词）') }}</text>
         <div class="btnRow">
-          <text class="miniLink" @click.stop="usePreset(p.id)">使用</text>
-          <text class="miniLink" @click.stop="editPreset(p)">编辑</text>
-          <text v-if="p.id !== 'default'" class="miniDel" @click.stop="delPreset(p.id)">删除</text>
+          <text class="miniLink" :style="{ color: t.accent }" @click.stop="usePreset(p.id)">使用</text>
+          <text class="miniLink" :style="{ color: t.accent }" @click.stop="editPreset(p)">编辑</text>
+          <text v-if="p.id !== 'default'" class="miniDel" :style="{ color: t.danger }" @click.stop="delPreset(p.id)">删除</text>
         </div>
       </div>
       <div class="formPad"><div class="rkBtn rkBtnPrimary" @click="newPreset"><text class="rkBtnText rkBtnTextLight">+ 新建预设</text></div></div>
@@ -56,7 +56,7 @@
           <div class="rkBtn rkBtnOutline" @click="delArchive(s.id)"><text class="rkBtnText" :style="tText">删除</text></div>
         </div>
       </div>
-      <text v-if="!archived.length" class="emptyTxt">暂无归档会话</text>
+      <text v-if="!archived.length" class="emptyTxt" :style="{ color: t.sub }">暂无归档会话</text>
     </scroller>
 
     <!-- 只读归档阅读 -->
@@ -81,7 +81,7 @@
       <div v-for="m in memories" :key="m.id" class="card" :style="tSurface">
         <div class="rowBetween">
           <text class="bodyTxt" :style="tSub">{{ m.content }}</text>
-          <text class="miniDel" @click="removeMem(m.id)">删除</text>
+          <text class="miniDel" :style="{ color: t.danger }" @click="removeMem(m.id)">删除</text>
         </div>
       </div>
     </scroller>
@@ -118,7 +118,7 @@
         <text class="itemTitle" :style="tText">{{ s.title || s.url }}</text>
         <text class="itemSub" :style="tSub">{{ s.url }}</text>
       </div>
-      <text v-if="!sourcesList.length" class="emptyTxt">本条回复没有来源链接</text>
+      <text v-if="!sourcesList.length" class="emptyTxt" :style="{ color: t.sub }">本条回复没有来源链接</text>
     </scroller>
 
     <!-- 网页来源阅读（不执行 JS） -->
@@ -127,7 +127,7 @@
         <text class="itemTitle" :style="tText">{{ currentSource.title }}</text>
         <text class="itemSub" :style="tSub">{{ currentSource.url }}</text>
         <div class="btnRow"><div class="rkBtn" :style="tCard" @click="loadSourcePage"><text class="rkBtnText" :style="tText">重新获取正文</text></div></div>
-        <text class="bodyTxt" style="margin-top: 8px;">{{ pageBody || '加载中…' }}</text>
+        <text class="bodyTxt" :style="{ color: t.ink }" style="margin-top: 8px;">{{ pageBody || '加载中…' }}</text>
       </div>
     </scroller>
 
@@ -138,7 +138,7 @@
         <text class="itemSub" :style="tSub">消息数：{{ infoMsgCount }} 条 · 本地估算输入 tokens：约 {{ infoTokens }}</text>
         <text class="itemSub" :style="tSub">模型最大上下文预算：{{ infoBudget }} · 预计占用 {{ infoPercent }}%</text>
         <div class="rkProgress"><div class="rkProgressFill" :style="{ width: infoPercent + '%' }"></div></div>
-        <text class="itemTitle" style="margin-top: 10px;">最近一次回复用量</text>
+        <text class="itemTitle" :style="{ color: t.ink }" style="margin-top: 10px;">最近一次回复用量</text>
         <text class="itemSub" :style="tSub">{{ usageText }}</text>
       </div>
     </scroller>
@@ -148,7 +148,7 @@
       <div class="formCard" :style="tSurface">
         <text class="itemTitle" :style="tText">当前上下文压缩摘要</text>
         <text class="itemSub" :style="tSub">{{ compInfo }}</text>
-        <text class="bodyTxt" style="margin-top: 8px;">{{ compSummary || '尚未进行过上下文压缩。' }}</text>
+        <text class="bodyTxt" :style="{ color: t.ink }" style="margin-top: 8px;">{{ compSummary || '尚未进行过上下文压缩。' }}</text>
       </div>
     </scroller>
 

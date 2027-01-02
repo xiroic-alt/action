@@ -52,8 +52,8 @@
         <text class="tipText" :style="tSub">查询所有配置了“余额查询厂商”的渠道（不查询的渠道自动跳过）。</text>
         <div v-for="(b, i) in balances" :key="i" class="balItem" :style="tCard">
           <text class="provName" :style="tText">{{ b.name }}（{{ b.vendor }}）</text>
-          <text v-if="b.error" class="errTxt">查询失败：{{ b.error }}<template v-if="b.items.length"> · 上次结果：{{ b.items[0] }}</template></text>
-          <text v-for="(it, j) in b.items" :key="j" class="balText">{{ it }}</text>
+          <text v-if="b.error" class="errTxt" :style="{ color: t.danger }">查询失败：{{ b.error }}<template v-if="b.items.length"> · 上次结果：{{ b.items[0] }}</template></text>
+          <text v-for="(it, j) in b.items" :key="j" class="balText" :style="{ color: t.ok }">{{ it }}</text>
         </div>
       </div>
     </scroller>
@@ -61,10 +61,10 @@
     <!-- 关于页 -->
     <scroller v-else-if="sub === 'about'" class="listArea" scrollDirection="vertical">
       <div class="cardBox" :style="tSurface">
-        <text class="bigTitle">PenChat (OpenFalcon)</text>
-        <text class="provSub">版本 0.2.0 · OpenFalcon QuickJS 运行时 · 对标 PenChat 0.4.1</text>
-        <text class="provSub">原项目作者：ls-jl · 上游仓库：github.com/ls-jl/PenChat</text>
-        <text class="provSub">本移植基于 OpenFalcon SDK（MIT License）编写，保留与上游一致的核心交互、模型配置与提示词预设。</text>
+        <text class="bigTitle" :style="{ color: t.ink }">PenChat (OpenFalcon)</text>
+        <text class="provSub" :style="{ color: t.ink }">版本 0.2.0 · OpenFalcon QuickJS 运行时 · 对标 PenChat 0.4.1</text>
+        <text class="provSub" :style="{ color: t.ink }">原项目作者：ls-jl · 上游仓库：github.com/ls-jl/PenChat</text>
+        <text class="provSub" :style="{ color: t.ink }">本移植基于 OpenFalcon SDK（MIT License）编写，保留与上游一致的核心交互、模型配置与提示词预设。</text>
         <div class="btnRow">
           <div class="rkBtn" :style="tCard" @click="emit('onboarding')"><text class="rkBtnText" :style="tText">重看 7 页使用引导</text></div>
         </div>

@@ -53,36 +53,24 @@ function ensureLoop() {
   rafId = setTimeout(tick, 16);
 }
 
-function animateVal(getter: () => number, setter: (v: number) => void, target: number, durationMs = 220, easeOut = true, onDone?: () => void) {
-  const start = getter();
-  const t0 = Date.now();
-  const task = {
-    step(_dt: number) {
-      const t = Math.min(1, (Date.now() - t0) / durationMs);
-      const e = easeOut ? 1 - Math.pow(1 - t, 3) : t;
-      setter(start + (target - start) * e);
-      if (t >= 1) {
-        if (onDone) onDone();
-        return false;
-      }
-      return true;
-    },
-  };
-  animTasks.push(task);
-  ensureLoop();
+// The host pauses JS timers while the display is asleep, so a value that only
+// reaches its target through an animation can leave a panel invisible or a
+// scrim fully opaque. Every transition therefore lands immediately.
+function animateVal(_getter: () => number, setter: (v: number) => void, target: number, _durationMs = 220, _easeOut = true, onDone?: () => void) {
+  setter(target);
+  if (onDone) onDone();
 }
 
 export function openDrawer() {
   appState.historyDrawerOpen = true;
-  animateVal(() => appState.drawerX, (v) => { appState.drawerX = v; }, 0, 240);
-  animateVal(() => appState.maskOpacity, (v) => { appState.maskOpacity = v; }, 1, 200);
+  appState.drawerX = 0;
+  appState.maskOpacity = 1;
 }
 export function closeDrawer(onDone?: () => void) {
-  animateVal(() => appState.drawerX, (v) => { appState.drawerX = v; }, -360, 210, true, () => {
-    appState.historyDrawerOpen = false;
-    if (onDone) onDone();
-  });
-  animateVal(() => appState.maskOpacity, (v) => { appState.maskOpacity = v; }, 0, 200);
+  appState.drawerX = -360;
+  appState.maskOpacity = 0;
+  appState.historyDrawerOpen = false;
+  if (onDone) onDone();
 }
 
 export function navigatePage(page: string, arg?: any) {
@@ -116,22 +104,19 @@ export function goBack(): boolean {
 
 export function showModal(opts: any) {
   appState.modal = { confirmText: "确定", cancelText: "取消", ...opts, inputValue: opts.inputValue || "" };
-  appState.modalScale = 0.92; appState.modalOpacity = 0;
-  animateVal(() => appState.modalScale, (v) => { appState.modalScale = v; }, 1, 180);
-  animateVal(() => appState.modalOpacity, (v) => { appState.modalOpacity = v; }, 1, 160);
+  appState.modalScale = 1; appState.modalOpacity = 1;
 }
 export function closeModal() {
-  const done = appState.modal;
-  animateVal(() => appState.modalScale, (v) => { appState.modalScale = v; }, 0.94, 120);
-  animateVal(() => appState.modalOpacity, (v) => { appState.modalOpacity = v; }, 0, 120, true, () => {
-    appState.modal = null;
-  });
+  appState.modal = null;
+  appState.modalScale = 1; appState.modalOpacity = 0;
 }
 
 let toastSeq = 1;
 export function toast(msg: string, ms = 2200) {
   const id = "t" + toastSeq++;
-  appState.toastList = [...appState.toastList.slice(-2), { id, text: msg, opacity: 1 }];
+  const now = Date.now();
+  const live = appState.toastList.filter((t: any) => now - (t.at || 0) < 2600).slice(-1);
+  appState.toastList = [...live, { id, text: msg, opacity: 1, at: now }];
   setTimeout(() => {
     appState.toastList = appState.toastList.filter((t) => t.id !== id);
   }, ms);
