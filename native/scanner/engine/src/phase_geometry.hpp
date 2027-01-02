@@ -55,6 +55,10 @@ class PhaseTracker {
         cv::Point2d shift = cv::phaseCorrelate(prev_, win, cv::Mat(), &response);
         prev_ = win.clone();
         float dx = -float(shift.x);
+        float pcDy = -float(shift.y);
+        if (!std::isfinite(response) || response < 0.10 || !std::isfinite(pcDy) ||
+            std::fabs(pcDy) > 24.f)
+            pcDy = 0.f;
         // 相位相关对亚像素位移敏感；低响应/异常值时保守归零，避免噪声累积。
         if (!std::isfinite(response) || response < 0.10 ||
             !std::isfinite(dx) || std::fabs(dx) > 16.f) {
@@ -94,6 +98,14 @@ class PhaseTracker {
         haveProfile_ = true;
         // 纵向死区：小于 1 行的抖动归零，避免单行扫描上下漂移。
         if (std::fabs(dy) < 1.0f) dy = 0.f;
+        // 双路校验：二维相位相关的 dy 与行投影 dy 必须同号且接近才采用。
+        // 横向文字的相位相关 dy 噪声大，两路通常不一致 → 归零；
+        // 纯图形/真实换行时两路一致 → 采用，支持纵向拼接。
+        if (std::fabs(pcDy) < 0.5f || std::fabs(dy) < 1.0f ||
+            (pcDy > 0) != (dy > 0) || std::fabs(pcDy - dy) > 1.5f)
+            dy = 0.f;
+        else
+            dy = 0.5f * (pcDy + dy);
         p.dx = dx;
         p.dy = dy;
         p.angle_degrees = 0.f;
