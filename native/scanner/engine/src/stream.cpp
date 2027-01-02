@@ -750,7 +750,7 @@ struct Engine::Impl {
         if (i + 3 > end)
             return false;
         const auto &a = frames[i + 1]->links, &b = frames[i + 2]->links;
-        if (!a || !b || a->ambiguous || b->ambiguous || a->estimated || b->estimated)
+        if (!a || !b || a->ambiguous || b->ambiguous || (a->estimated && b->estimated))
             return false;
         const cv::Vec3d centre(40, frames[i]->thumbnailHeight() * .5, 1);
         double travel = 0;

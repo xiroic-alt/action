@@ -2264,10 +2264,11 @@ std::vector<Pose> MetricMotion::fit(const std::vector<Pose> &input,
           }
         }
         // An unverified join in the first window must not set a global text axis.
+        unsigned estimatedLinks = 0;
+        for (const auto &frame : frames)
+            if (frame->links && frame->links->estimated) ++estimatedLinks;
         if ((full || upright) && image && !solver.hasPaperAxis && fine.size() >= 16 &&
-            std::none_of(frames.begin(), frames.end(), [](const FramePtr &f) {
-              return f->links && f->links->estimated;
-            })) {
+            estimatedLinks * 2 < frames.size()) {
           Baseline lines;
           if (lines.collect(state, fine, axes, gauge, heading, true, upright, solver.headings)) {
             // The longer portrait baseline resolves even sub-bin slopes.
