@@ -13,7 +13,7 @@ const LIGHT: Tokens = {
   ink: "#141210", sub: "#4E483F", faint: "#6F685C",
   accent: "#352FB0", accentSoft: "#CFCBF5", onAccent: "#FFFFFF",
   danger: "#9E1710", dangerSoft: "#F6D3CF", ok: "#1B6421",
-  inputBg: "#FFFFFF", scrim: "rgba(20,18,14,0.5)", panel: "rgba(255,255,255,0.94)",
+  inputBg: "#FFFFFF", scrim: "rgba(20,18,14,0.5)", panel: "rgba(255,255,255,0.97)",
 };
 
 const DARK: Tokens = {
@@ -21,7 +21,7 @@ const DARK: Tokens = {
   ink: "#F7F5F0", sub: "#BDB8AD", faint: "#918C82",
   accent: "#A9A5FF", accentSoft: "#33345C", onAccent: "#08090B",
   danger: "#FFA199", dangerSoft: "#45201F", ok: "#8CE6A0",
-  inputBg: "#1C1F26", scrim: "rgba(0,0,0,0.7)", panel: "rgba(21,23,28,0.94)",
+  inputBg: "#1C1F26", scrim: "rgba(0,0,0,0.7)", panel: "rgba(21,23,28,0.97)",
 };
 
 export function tokens(theme?: string): Tokens {

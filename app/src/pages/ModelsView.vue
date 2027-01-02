@@ -10,7 +10,7 @@
 
     <!-- Provider 列表（对齐原应用模型管理首页） -->
     <scroller v-if="view === 'providerList'" class="listArea" scrollDirection="vertical">
-      <div v-for="p in providers" :key="p.id" class="provCard" :style="tSurface" @click="openProvider(p)">
+      <div v-for="p in providers" :key="p.id" class="provCard" :style="[tSurface, { backgroundColor: t.surface }]" @click="openProvider(p)">
         <div class="rowBetween">
           <text class="provName" :style="tText">{{ p.name }}</text>
           <text class="provTag" :style="{ backgroundColor: t.accentSoft, color: t.accent }">{{ apiLabel(p.api) }}</text>
@@ -25,7 +25,7 @@
     <!-- Provider 详情工作区（对齐原应用一页表单） -->
     <scroller v-else-if="view === 'providerDetail'" class="listArea" scrollDirection="vertical">
       <text class="secTitle" :style="{ color: t.sub }">基本信息</text>
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
         <text class="lbl" :style="tSub">接口类型</text>
         <div class="chipRow">
@@ -34,7 +34,7 @@
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'anthropic' }" @click="pf.api = 'anthropic'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'anthropic' }">Anthropic Messages</text></div>
         </div>
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.baseUrl" label="Base URL" placeholder="https://api.example.com/v1" @input="pf.baseUrl = $event" />
-        <div class="keyBox" :style="tCard">
+        <div class="keyBox" :style="[tCard, { backgroundColor: t.card }]">
           <div class="rowBetween">
             <text class="keyText" :style="tSub">API Key：{{ keyVisible ? pf.apiKey : maskKey(pf.apiKey) }}</text>
             <text class="linkTxt" :style="{ color: t.accent }" @click="keyVisible = !keyVisible">{{ keyVisible ? '隐藏' : '显示' }}</text>
@@ -51,13 +51,13 @@
       </div>
 
       <text class="secTitle" :style="{ color: t.sub }">模型列表（{{ draftModels.length }}）</text>
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <div class="btnRow">
           <div class="rkBtn" :style="tCard" @click="fetchCandidates"><text class="rkBtnText" :style="tText">拉取候选模型</text></div>
           <div class="rkBtn rkBtnOutline" @click="manualModelModal"><text class="rkBtnText" :style="tText">手动添加</text></div>
         </div>
         <text v-if="fetchTip" class="tipText" :style="{ color: t.accent }">{{ fetchTip }}</text>
-        <div v-if="candidates.length" class="candBox" :style="tCard">
+        <div v-if="candidates.length" class="candBox" :style="[tCard, { backgroundColor: t.card }]">
           <text class="lbl" :style="tSub">候选（勾选后点“添加所选”）：</text>
           <div class="btnRow">
             <div class="rkBtn rkBtnPrimary" @click="addPicked"><text class="rkBtnText rkBtnTextLight">{{ '添加所选(' + pickedList.length + ')' }}</text></div>
@@ -69,7 +69,7 @@
             <text class="candName" :style="tText">{{ m }}</text>
           </div>
         </div>
-        <div v-for="m in draftModels" :key="m.id" class="modelRow" :style="tCard">
+        <div v-for="m in draftModels" :key="m.id" class="modelRow" :style="[tCard, { backgroundColor: t.card }]">
           <div class="modelRowMain" @click="openModel(m)">
             <text class="mName" :style="tText">{{ m.displayName || m.name }}</text>
             <text class="mSub" :style="tSub">{{ m.name }} · 窗口 {{ m.contextBudget }} · {{ m.enabled ? '已启用' : '已停用' }}</text>
@@ -79,7 +79,7 @@
       </div>
 
       <text class="secTitle" :style="{ color: t.sub }">更多连接选项</text>
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="lbl" :style="tSub">默认推理强度</text>
         <div class="chipRow">
           <div class="rkChip" :style="tCard" v-for="ef in ['api_default','none','low','medium','high','max']" :key="ef" :class="{ 'rkChipOn': pf.defaultEffort === ef }" @click="pf.defaultEffort = ef"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.defaultEffort === ef }">{{ ef }}</text></div>
@@ -114,7 +114,7 @@
 
     <!-- 模型详情编辑页（对齐原应用模型设置页） -->
     <scroller v-else class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.name" label="模型 ID（API 调用名）" @input="mf.name = $event" />
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
         <div class="btnRow">

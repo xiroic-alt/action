@@ -7,7 +7,7 @@
 
     <!-- 预设列表与管理 -->
     <scroller v-if="kind === 'presets'" class="listArea" scrollDirection="vertical">
-      <div v-for="p in presets" :key="p.id" class="card" :style="tSurface" @click="editPreset(p)">
+      <div v-for="p in presets" :key="p.id" class="card" :style="[tSurface, { backgroundColor: t.surface }]" @click="editPreset(p)">
         <div class="rowBetween">
           <text class="itemTitle" :style="tText">{{ p.name }} {{ activePresetId === p.id ? '√' : '' }}</text>
           <text class="link" :style="{ color: t.accent }" @click.stop="usePreset(p.id)">{{ activePresetId === p.id ? '使用中' : '设为当前' }}</text>
@@ -20,7 +20,7 @@
         </div>
       </div>
       <div class="formPad"><div class="rkBtn rkBtnPrimary" @click="newPreset"><text class="rkBtnText rkBtnTextLight">+ 新建预设</text></div></div>
-      <div v-if="editMode" class="formCard" :style="tSurface">
+      <div v-if="editMode" class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="secLbl" :style="tSub">编辑预设</text>
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.name" label="名称（默认预设不可改名）" @input="pf.name = $event" />
         <text class="secLbl" :style="tSub">提示词模式</text>
@@ -47,7 +47,7 @@
 
     <!-- 归档会话 -->
     <scroller v-else-if="kind === 'archives'" class="listArea" scrollDirection="vertical">
-      <div v-for="s in archived" :key="s.id" class="card" :style="tSurface">
+      <div v-for="s in archived" :key="s.id" class="card" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="itemTitle" :style="tText">{{ s.title }}</text>
         <text class="itemSub" :style="tSub">{{ s.messageCount }} 条消息</text>
         <div class="btnRow">
@@ -61,7 +61,7 @@
 
     <!-- 只读归档阅读 -->
     <scroller v-else-if="kind === 'archiveChat'" class="listArea" scrollDirection="vertical">
-      <div v-for="m in simpleMsgs" :key="m.id" class="msgCard" :style="tSurface">
+      <div v-for="m in simpleMsgs" :key="m.id" class="msgCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="roleSmall" :style="tAccent">{{ m.role === 'user' ? '用户' : '助手' }}</text>
         <text class="bodyTxt" :style="tSub">{{ m.text }}</text>
       </div>
@@ -69,7 +69,7 @@
 
     <!-- 跨会话记忆 -->
     <scroller v-else-if="kind === 'memory'" class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <div class="rowBetween">
           <text class="itemTitle" :style="tText">跨会话记忆</text>
           <div class="rkSwitch" :style="tCard" :class="{ 'rkSwitchOn': settings.memoryEnabled }" @click="emit('toggleMemory', (!settings.memoryEnabled))"><div class="rkSwitchKnob"></div></div>
@@ -78,7 +78,7 @@
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="memInput" label="手动添加一条记忆" placeholder="例如：我喜欢简洁的中文解释" @input="memInput = $event" />
         <div class="btnRow"><div class="rkBtn rkBtnPrimary" @click="addMem"><text class="rkBtnText rkBtnTextLight">添加</text></div></div>
       </div>
-      <div v-for="m in memories" :key="m.id" class="card" :style="tSurface">
+      <div v-for="m in memories" :key="m.id" class="card" :style="[tSurface, { backgroundColor: t.surface }]">
         <div class="rowBetween">
           <text class="bodyTxt" :style="tSub">{{ m.content }}</text>
           <text class="miniDel" :style="{ color: t.danger }" @click="removeMem(m.id)">删除</text>
@@ -88,7 +88,7 @@
 
     <!-- 文生图设置 -->
     <scroller v-else-if="kind === 'imageGen'" class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="secLbl" :style="tSub">文生图服务商（渠道）</text>
         <div class="chipRow">
           <div class="rkChip" :style="tCard" v-for="p in providers" :key="p.id" :class="{ 'rkChipOn': settings.imageGenProvider === p.id }" @click="patch({ imageGenProvider: p.id })"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': settings.imageGenProvider === p.id }">{{ p.name }}</text></div>
@@ -114,7 +114,7 @@
 
     <!-- 网页来源列表 -->
     <scroller v-else-if="kind === 'webSources'" class="listArea" scrollDirection="vertical">
-      <div v-for="(s, i) in sourcesList" :key="i" class="card" :style="tSurface" @click="openSource(s)">
+      <div v-for="(s, i) in sourcesList" :key="i" class="card" :style="[tSurface, { backgroundColor: t.surface }]" @click="openSource(s)">
         <text class="itemTitle" :style="tText">{{ s.title || s.url }}</text>
         <text class="itemSub" :style="tSub">{{ s.url }}</text>
       </div>
@@ -123,7 +123,7 @@
 
     <!-- 网页来源阅读（不执行 JS） -->
     <scroller v-else-if="kind === 'webSource'" class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="itemTitle" :style="tText">{{ currentSource.title }}</text>
         <text class="itemSub" :style="tSub">{{ currentSource.url }}</text>
         <div class="btnRow"><div class="rkBtn" :style="tCard" @click="loadSourcePage"><text class="rkBtnText" :style="tText">重新获取正文</text></div></div>
@@ -133,7 +133,7 @@
 
     <!-- 会话信息 -->
     <scroller v-else-if="kind === 'sessionInfo'" class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="itemTitle" :style="tText">会话统计</text>
         <text class="itemSub" :style="tSub">消息数：{{ infoMsgCount }} 条 · 本地估算输入 tokens：约 {{ infoTokens }}</text>
         <text class="itemSub" :style="tSub">模型最大上下文预算：{{ infoBudget }} · 预计占用 {{ infoPercent }}%</text>
@@ -145,7 +145,7 @@
 
     <!-- 上下文摘要 -->
     <scroller v-else-if="kind === 'contextSummary'" class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="itemTitle" :style="tText">当前上下文压缩摘要</text>
         <text class="itemSub" :style="tSub">{{ compInfo }}</text>
         <text class="bodyTxt" :style="{ color: t.ink }" style="margin-top: 8px;">{{ compSummary || '尚未进行过上下文压缩。' }}</text>
@@ -169,7 +169,7 @@
 
     <!-- 相册与拍照入口 -->
     <scroller v-else-if="kind === 'album'" class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="tSurface">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
         <text class="itemTitle" :style="tText">相册</text>
         <text class="itemSub" :style="tSub">选择系统文件选择器中的图片（PNG/JPG），加入待发送草稿。</text>
         <div class="btnRow"><div class="rkBtn rkBtnPrimary" @click="emit('pickImage')"><text class="rkBtnText rkBtnTextLight">打开相册选择图片</text></div></div>

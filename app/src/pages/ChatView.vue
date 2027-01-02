@@ -6,7 +6,7 @@
         <text class="topTitle" :style="tText">{{ sessionTitle }}</text>
         <text class="topSub" :style="tSub">{{ providerLabel }} · {{ modelShort }} ▼</text>
       </div>
-      <div class="topPill" :style="tAccentBg" @click="cycleModel"><text class="topPillText" :style="tAccent">{{ modelShort }}</text></div>
+      <div class="topPill" :style="[tAccentBg, { backgroundColor: t.accentSoft }]" @click="cycleModel"><text class="topPillText" :style="tAccent">{{ modelShort }}</text></div>
       <div class="iconBtn" :style="primary" @click="openAddMenu"><text class="iconText" :style="{ color: t.onAccent }">＋</text></div>
     </div>
     <div v-if="pendingImages.length" class="attachBar" :style="tBg">
@@ -41,8 +41,8 @@
         <text class="emptyTitle" :style="[tText, { fontSize: fs(26) + 'px' }]">PenChat</text>
         <text class="emptySub" :style="{ fontSize: fs(14) + 'px', color: dark ? '#A8A094' : '#7A7267' }">扫一道题、拍一张图，或直接输入问题</text>
         <div class="presetRow">
-          <text class="chipLabel" :style="[tAccentBg, tAccent]" @click="cyclePreset">预设：{{ presetLabel }} ›</text>
-          <text class="chipLabel" :style="[tAccentBg, tAccent]" @click="emit('openOnboarding')">使用引导</text>
+          <text class="chipLabel" :style="[[tAccentBg, tAccent, { backgroundColor: t.accentSoft }]" @click="cyclePreset">预设：{{ presetLabel }} ›</text>
+          <text class="chipLabel" :style="[[tAccentBg, tAccent, { backgroundColor: t.accentSoft }]" @click="emit('openOnboarding')">使用引导</text>
         </div>
       </div>
 
@@ -53,7 +53,7 @@
 
       <div v-for="m in visibleMessages" :key="m.id" :class="m.role === 'user' ? 'rowUser' : 'rowAi'">
         <div v-if="m.role === 'user'" class="userCol">
-          <div class="bubbleUser" :style="tCard">
+          <div class="bubbleUser" :style="[tCard, { backgroundColor: t.card }]">
             <text class="userText" :style="[tText, { fontSize: fs(15) + 'px' }]">{{ m.text }}</text>
             <div v-if="(m.meta.images || []).length" class="attachImgsRow">
               <image v-for="(img, ii) in m.meta.images" :key="'ui' + ii" :src="img" style="width: 100px; height: 72px; margin-right: 6px;" resize="cover" />
@@ -67,7 +67,7 @@
 
         <div v-else class="aiBlock">
           <div class="aiHead">
-            <div class="aiAvatar" :style="tAccentBg"><text class="aiAvatarTxt" :style="tAccent">★</text></div>
+            <div class="aiAvatar" :style="[tAccentBg, { backgroundColor: t.accentSoft }]"><text class="aiAvatarTxt" :style="tAccent">★</text></div>
             <text class="roleTag" :style="{ fontSize: fs(12) + 'px', color: dark ? '#A8A094' : '#7A7267' }">{{ modelDisplay(m) + (m.meta.reasoningMs ? " · " + (m.meta.reasoningMs / 1000).toFixed(1) + "s" : "") }}</text>
           </div>
           <div v-if="m.reasoning" class="thinkBox" :style="tCard" @click="toggleReasonExpand(m.id)">
@@ -98,7 +98,7 @@
 
       <div class="pullZone" @touchstart.stop="onPullStart" @touchmove.stop="onPullMove" @touchend.stop="onPullEnd">
         <div v-if="pullProgress > 2" class="pullRingBox">
-          <div class="pullBar" :style="{ backgroundColor: t.card }"><div class="pullBarFill" :style="{ width: pullProgress + '%' }"></div></div>
+          <div class="pullBar" :style="{ backgroundColor: t.card }"><div class="pullBarFill" :style="[{ width: pullProgress + '%' }, { backgroundColor: t.accent }]"></div></div>
           <text class="pullText" :style="{ color: t.accent }">{{ pullProgress >= 90 ? '松手新建聊天' : '上拉新建聊天' }}</text>
         </div>
       </div>
@@ -109,8 +109,8 @@
         <div class="inputBox" :style="{ backgroundColor: t.inputBg, borderColor: t.border }" @click="openInput">
           <text class="inputText" :style="tInputText">{{ draft || placeholderText }}</text>
         </div>
-        <div v-if="busy" class="sendBtn" :style="danger" @click="emit('stop')"><text class="sendIcon" :style="{ color: t.danger }">■</text></div>
-        <div v-else class="sendBtn" :style="primary" @click="onSendTap"><text class="sendIcon" :style="{ color: t.onAccent }">↑</text></div>
+        <div v-if="busy" class="sendBtn" :style="[danger, { backgroundColor: t.accent }]" @click="emit('stop')"><text class="sendIcon" :style="{ color: t.danger }">■</text></div>
+        <div v-else class="sendBtn" :style="[primary, { backgroundColor: t.accent }]" @click="onSendTap"><text class="sendIcon" :style="{ color: t.onAccent }">↑</text></div>
       </div>
 
     </div>
@@ -122,7 +122,7 @@
           <text class="drawerTitle" :style="tText">历史会话</text>
           <div class="iconBtn small" :style="tCard" @click="emit('closeDrawer')"><text class="iconText" :style="{ color: t.ink }">×</text></div>
         </div>
-        <div class="searchBox" :style="tCard" @click="openSearch">
+        <div class="searchBox" :style="[tCard, { backgroundColor: t.card }]" @click="openSearch">
           <text class="searchTxt" :style="tSub">{{ historySearch || '搜索历史会话…' }}</text>
         </div>
         <scroller class="drawerList" scrollDirection="vertical">
@@ -135,10 +135,10 @@
               <text class="sessMeta" :style="tSub">{{ timeText(s.lastMessageAt) }} · {{ s.messageCount }} 条</text>
             </div>
             <div class="sessActions">
-              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'pin', id: s.id })">{{ s.pinnedAt ? '取消顶' : '置顶' }}</text>
-              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'rename', id: s.id })">改名</text>
-              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'archive', id: s.id })">归档</text>
-              <text class="miniBtn" :style="tAccent" @click="emit('historyOp', { op: 'export', id: s.id })">导出</text>
+              <text class="miniBtn" :style="[tAccent, { backgroundColor: t.surface }]" @click="emit('historyOp', { op: 'pin', id: s.id })">{{ s.pinnedAt ? '取消顶' : '置顶' }}</text>
+              <text class="miniBtn" :style="[tAccent, { backgroundColor: t.surface }]" @click="emit('historyOp', { op: 'rename', id: s.id })">改名</text>
+              <text class="miniBtn" :style="[tAccent, { backgroundColor: t.surface }]" @click="emit('historyOp', { op: 'archive', id: s.id })">归档</text>
+              <text class="miniBtn" :style="[tAccent, { backgroundColor: t.surface }]" @click="emit('historyOp', { op: 'export', id: s.id })">导出</text>
               <text class="miniBtnDanger" :style="{ backgroundColor: t.dangerSoft, color: t.danger }" @click="emit('historyOp', { op: 'delete', id: s.id })">删除</text>
             </div>
           </div>
@@ -154,30 +154,30 @@
     </div>
 
     <div v-if="addMenu" class="menuLayer" @click="emit('closeAddMenu')">
-      <div class="menuCard" :style="tSurface" @click.stop>
+      <div class="menuCard" :style="[tSurface, { backgroundColor: t.surface }]" @click.stop>
         <div class="menuHead">
           <text class="menuTitle" :style="tText">更多</text>
           <div class="iconBtn small" @click="emit('closeAddMenu')"><text class="iconText" :style="{ color: t.ink }">×</text></div>
         </div>
         <scroller class="menuScroller" scrollDirection="vertical">
           <div class="menuGrid">
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'model')"><text class="menuItemText" :style="tText">模型</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'preset')"><text class="menuItemText" :style="tText">会话预设</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'effort')"><text class="menuItemText" :style="tText">思考强度</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'web')"><text class="menuItemText" :style="tText">联网搜索：{{ webOn ? '开' : '关' }}</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'scanStitch')"><text class="menuItemText" :style="tText">划扫拼接图</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'camera')"><text class="menuItemText" :style="tText">拍照</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'album')"><text class="menuItemText" :style="tText">相册</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'compress')"><text class="menuItemText" :style="tText">压缩上下文</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'summary')"><text class="menuItemText" :style="tText">上下文摘要</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'sessionInfo')"><text class="menuItemText" :style="tText">会话信息</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'branch')"><text class="menuItemText" :style="tText">创建分支</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'export')"><text class="menuItemText" :style="tText">导出会话</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'memoryPause')"><text class="menuItemText" :style="tText">暂停记忆</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'keyboard')"><text class="menuItemText" :style="tText">键盘模式</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'scanOcr')"><text class="menuItemText" :style="tText">笔尖OCR</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('menuAction', 'imageGen')"><text class="menuItemText" :style="tText">文生图</text></div>
-            <div class="menuItem" :style="tCard" @click="emit('clearDraft')"><text class="menuItemText" :style="tText">清空草稿</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'model')"><text class="menuItemText" :style="tText">模型</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'preset')"><text class="menuItemText" :style="tText">会话预设</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'effort')"><text class="menuItemText" :style="tText">思考强度</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'web')"><text class="menuItemText" :style="tText">联网搜索：{{ webOn ? '开' : '关' }}</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'scanStitch')"><text class="menuItemText" :style="tText">划扫拼接图</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'camera')"><text class="menuItemText" :style="tText">拍照</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'album')"><text class="menuItemText" :style="tText">相册</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'compress')"><text class="menuItemText" :style="tText">压缩上下文</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'summary')"><text class="menuItemText" :style="tText">上下文摘要</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'sessionInfo')"><text class="menuItemText" :style="tText">会话信息</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'branch')"><text class="menuItemText" :style="tText">创建分支</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'export')"><text class="menuItemText" :style="tText">导出会话</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'memoryPause')"><text class="menuItemText" :style="tText">暂停记忆</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'keyboard')"><text class="menuItemText" :style="tText">键盘模式</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'scanOcr')"><text class="menuItemText" :style="tText">笔尖OCR</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'imageGen')"><text class="menuItemText" :style="tText">文生图</text></div>
+            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('clearDraft')"><text class="menuItemText" :style="tText">清空草稿</text></div>
           </div>
         </scroller>
       </div>

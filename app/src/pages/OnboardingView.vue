@@ -8,7 +8,7 @@
       <text class="obTitle" :style="tText">{{ page.title }}</text>
       <text class="obDesc" :style="tSub">{{ page.desc }}</text>
       <div class="obDemo">
-        <div class="obBubbleA" :style="primary"><text class="obBubbleText" :style="{ color: t.onAccent }">{{ page.demoUser }}</text></div>
+        <div class="obBubbleA" :style="[primary, { backgroundColor: t.accent }]"><text class="obBubbleText" :style="{ color: t.onAccent }">{{ page.demoUser }}</text></div>
         <div class="obBubbleB" :style="tCard"><text class="obBubbleText" :style="tText">{{ page.demoAi }}</text></div>
       </div>
     </div>
