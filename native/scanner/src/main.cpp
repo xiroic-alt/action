@@ -1083,10 +1083,16 @@ public:
     validateFrame(source);
     if (directMode_ && capturing_ && source.width > 0 && source.height > 0) {
       unsigned ink = 0;
+      unsigned long sum = 0, count = 0;
       for (int y = 0; y < source.height; y += 4)
-        for (int x = 0; x < source.width; x += 4)
-          if (source.y[size_t(y) * source.stride + x] < 200) ++ink;
-      if (ink >= directInk_) {
+        for (int x = 0; x < source.width; x += 4) {
+          const unsigned v = source.y[size_t(y) * source.stride + x];
+          sum += v; ++count;
+          if (v < 200) ++ink;
+        }
+      // 跳过过暗/遮挡帧（笔身、灯未亮）：只保留纸面明亮的帧，再取文字最多的那帧。
+      const double mean = count ? double(sum) / double(count) : 0.0;
+      if (mean > 140.0 && ink >= directInk_) {
         directInk_ = ink;
         directW_ = source.width;
         directH_ = source.height;
