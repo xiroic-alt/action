@@ -21,6 +21,8 @@ struct PhasePose {
 class PhaseTracker {
     cv::Mat hann_;
     cv::Mat prev_;
+    std::array<float, 144> prevProfile_{};
+    bool haveProfile_ = false;
     int count_ = 0;
 
   public:
@@ -34,7 +36,7 @@ class PhaseTracker {
             }
         }
     }
-    void reset() { prev_.release(); count_ = 0; }
+    void reset() { prev_.release(); haveProfile_ = false; count_ = 0; }
 
     // 输入 80x144 CV_8UC1（与 FramePtr::match() 一致），返回 batch-local 位姿增量
     PhasePose track(const cv::Mat &gray) {
@@ -53,19 +55,45 @@ class PhaseTracker {
         cv::Point2d shift = cv::phaseCorrelate(prev_, win, cv::Mat(), &response);
         prev_ = win.clone();
         float dx = -float(shift.x);
-        float dy = -float(shift.y);
         // 相位相关对亚像素位移敏感；低响应/异常值时保守归零，避免噪声累积。
         if (!std::isfinite(response) || response < 0.10 ||
             !std::isfinite(dx) || std::fabs(dx) > 16.f) {
             dx = 0.f;
         }
-        // 纵向：允许跨行扫描。小幅噪声（<0.4 匹配像素，约 1.3 原始像素）
-        // 归零以避免单行扫描时上下漂移；真实跨行移动远大于该阈值。
-        if (!std::isfinite(response) || response < 0.10 ||
-            !std::isfinite(dy) || std::fabs(dy) > 24.f) {
-            dy = 0.f;
+        // 纵向位移改用行投影一维相关：把每行墨迹量作为信号，对上下移动更稳健，
+        // 避免二维相位相关在横向文字上把 dy 噪声当成真实移动而堆叠。
+        std::array<float, 144> profile{};
+        for (int y = 0; y < 144; ++y) {
+            const auto *row = gray.ptr<std::uint8_t>(y);
+            float sum = 0.f;
+            for (int x = 0; x < 80; ++x) sum += std::max(0, 160 - int(row[x]));
+            profile[y] = sum;
         }
-        if (std::fabs(dy) < 0.40f) dy = 0.f;
+        float dy = 0.f;
+        if (haveProfile_) {
+            double bestScore = -2.0, secondScore = -2.0;
+            int bestShift = 0;
+            for (int d = -24; d <= 24; ++d) {
+                double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+                unsigned n = 0;
+                for (int y = std::max(0, -d); y < std::min(144, 144 - d); ++y) {
+                    const double a = prevProfile_[y], b = profile[y + d];
+                    sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; ++n;
+                }
+                if (n < 40) continue;
+                const double va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+                if (va < 1.0 || vb < 1.0) continue;
+                const double score = (sab - sa * sb / n) / std::sqrt(va * vb);
+                if (score > bestScore) { secondScore = bestScore; bestScore = score; bestShift = d; }
+                else if (score > secondScore) secondScore = score;
+            }
+            if (bestScore > 0.35 && bestScore - secondScore > 0.01 && std::abs(bestShift) < 24)
+                dy = -float(bestShift);
+        }
+        prevProfile_ = profile;
+        haveProfile_ = true;
+        // 纵向死区：小于 1 行的抖动归零，避免单行扫描上下漂移。
+        if (std::fabs(dy) < 1.0f) dy = 0.f;
         p.dx = dx;
         p.dy = dy;
         p.angle_degrees = 0.f;
