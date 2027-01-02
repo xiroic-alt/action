@@ -1,6 +1,6 @@
 <template>
   <div class="pageRoot" :style="tBg">
-    <div class="pageHeader" :style="tBg">
+    <div class="pageHeader" :style="[tBg, { borderColor: t.border }]">
       <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
       <text class="pageTitle" :style="tText">{{ headerTitle }}</text>
       <text v-if="view === 'providerList'" class="addLink" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="startNewProvider">+ 添加渠道</text>
@@ -10,7 +10,7 @@
 
     <!-- Provider 列表（对齐原应用模型管理首页） -->
     <scroller v-if="view === 'providerList'" class="listArea" scrollDirection="vertical">
-      <div v-for="p in providers" :key="p.id" class="provCard" :style="[tSurface, { backgroundColor: t.surface }]" @click="openProvider(p)">
+      <div v-for="p in providers" :key="p.id" class="provCard" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]" @click="openProvider(p)">
         <div class="rowBetween">
           <text class="provName" :style="tText">{{ p.name }}</text>
           <text class="provTag" :style="{ backgroundColor: t.accentSoft, color: t.accent }">{{ apiLabel(p.api) }}</text>
@@ -25,7 +25,7 @@
     <!-- Provider 详情工作区（对齐原应用一页表单） -->
     <scroller v-else-if="view === 'providerDetail'" class="listArea" scrollDirection="vertical">
       <text class="secTitle" :style="{ color: t.sub }">基本信息</text>
-      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
         <text class="lbl" :style="tSub">接口类型</text>
         <div class="chipRow">
@@ -51,7 +51,7 @@
       </div>
 
       <text class="secTitle" :style="{ color: t.sub }">模型列表（{{ draftModels.length }}）</text>
-      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <div class="btnRow">
           <div class="rkBtn" :style="tCard" @click="fetchCandidates"><text class="rkBtnText" :style="tText">拉取候选模型</text></div>
           <div class="rkBtn rkBtnOutline" @click="manualModelModal"><text class="rkBtnText" :style="tText">手动添加</text></div>
@@ -64,7 +64,7 @@
             <div class="rkBtn rkBtnOutline" @click="pickAll(true)"><text class="rkBtnText" :style="tText">全选</text></div>
             <div class="rkBtn rkBtnFlat" @click="candidates = []"><text class="rkBtnText" :style="tText">清空候选</text></div>
           </div>
-          <div v-for="m in candidates" :key="m" class="candRow" @click="togglePick(m)">
+          <div v-for="m in candidates" :key="m" class="candRow" :style="{ borderColor: t.border }" @click="togglePick(m)">
             <text class="candCheck" :style="{ color: t.accent }">{{ pickedMap[m] ? '■' : '□' }}</text>
             <text class="candName" :style="tText">{{ m }}</text>
           </div>
@@ -79,7 +79,7 @@
       </div>
 
       <text class="secTitle" :style="{ color: t.sub }">更多连接选项</text>
-      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <text class="lbl" :style="tSub">默认推理强度</text>
         <div class="chipRow">
           <div class="rkChip" :style="tCard" v-for="ef in ['api_default','none','low','medium','high','max']" :key="ef" :class="{ 'rkChipOn': pf.defaultEffort === ef }" @click="pf.defaultEffort = ef"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.defaultEffort === ef }">{{ ef }}</text></div>
@@ -114,7 +114,7 @@
 
     <!-- 模型详情编辑页（对齐原应用模型设置页） -->
     <scroller v-else class="listArea" scrollDirection="vertical">
-      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="formCard" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.name" label="模型 ID（API 调用名）" @input="mf.name = $event" />
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
         <div class="btnRow">

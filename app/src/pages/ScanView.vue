@@ -1,6 +1,6 @@
 <template>
   <div class="scanRoot" :style="tBg">
-    <div class="header" :style="tBg">
+    <div class="header" :style="[tBg, { borderColor: t.border }]">
       <div class="iconBtn" :style="tCard" @click="stopAndBack"><text class="iconText" :style="tText">‹</text></div>
       <text class="title" :style="tText">{{ title }}</text>
       <text class="statusTxt" :style="tSub">{{ (queued ? '已选 ' + queued + ' 张  ·  ' : '') + statusLabel }}</text>
@@ -19,14 +19,14 @@
 
     <!-- 扫描预览/结果显示区 -->
     <div class="body">
-      <div v-if="!imagePath" class="previewBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div v-if="!imagePath" class="previewBox" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <image v-if="previewSrc" :src="previewSrc" style="width: 928px; height: 188px;" resize="contain" />
         <div v-if="!previewSrc" class="hintBox">
           <text class="hintTitle" :style="tText">{{ statusText }}</text>
           <text class="hintSub" :style="tSub">多张拼图：每行扫完点「再扫一张」，最后点「用图」回到聊天页拼图</text>
         </div>
       </div>
-      <div v-else class="resultBox" :style="[tSurface, { backgroundColor: t.surface }]" @click="zoomed = !zoomed">
+      <div v-else class="resultBox" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]" @click="zoomed = !zoomed">
         <image :src="fileSrc(imagePath)" :style="zoomed ? {width:'936px',height:'204px'} : {width:'936px',height:'166px'}" resize="contain" />
       </div>
     </div>

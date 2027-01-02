@@ -1,13 +1,13 @@
 <template>
   <div class="pageRoot" :style="tBg">
-    <div class="pageHeader" :style="tBg">
+    <div class="pageHeader" :style="[tBg, { borderColor: t.border }]">
       <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
       <text class="pageTitle" :style="tText">{{ title }}</text>
     </div>
 
     <!-- 预设列表与管理 -->
     <scroller v-if="kind === 'presets'" class="listArea" scrollDirection="vertical">
-      <div v-for="p in presets" :key="p.id" class="card" :style="[tSurface, { backgroundColor: t.surface }]" @click="editPreset(p)">
+      <div v-for="p in presets" :key="p.id" class="card" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]" @click="editPreset(p)">
         <div class="rowBetween">
           <text class="itemTitle" :style="tText">{{ p.name }} {{ activePresetId === p.id ? '√' : '' }}</text>
           <text class="link" :style="{ color: t.accent }" @click.stop="usePreset(p.id)">{{ activePresetId === p.id ? '使用中' : '设为当前' }}</text>
@@ -47,7 +47,7 @@
 
     <!-- 归档会话 -->
     <scroller v-else-if="kind === 'archives'" class="listArea" scrollDirection="vertical">
-      <div v-for="s in archived" :key="s.id" class="card" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div v-for="s in archived" :key="s.id" class="card" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <text class="itemTitle" :style="tText">{{ s.title }}</text>
         <text class="itemSub" :style="tSub">{{ s.messageCount }} 条消息</text>
         <div class="btnRow">
@@ -78,7 +78,7 @@
         <RkTextField :theme="dark ? 'dark' : 'light'" :value="memInput" label="手动添加一条记忆" placeholder="例如：我喜欢简洁的中文解释" @input="memInput = $event" />
         <div class="btnRow"><div class="rkBtn rkBtnPrimary" @click="addMem"><text class="rkBtnText rkBtnTextLight">添加</text></div></div>
       </div>
-      <div v-for="m in memories" :key="m.id" class="card" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div v-for="m in memories" :key="m.id" class="card" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <div class="rowBetween">
           <text class="bodyTxt" :style="tSub">{{ m.content }}</text>
           <text class="miniDel" :style="{ color: t.danger }" @click="removeMem(m.id)">删除</text>
@@ -114,7 +114,7 @@
 
     <!-- 网页来源列表 -->
     <scroller v-else-if="kind === 'webSources'" class="listArea" scrollDirection="vertical">
-      <div v-for="(s, i) in sourcesList" :key="i" class="card" :style="[tSurface, { backgroundColor: t.surface }]" @click="openSource(s)">
+      <div v-for="(s, i) in sourcesList" :key="i" class="card" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]" @click="openSource(s)">
         <text class="itemTitle" :style="tText">{{ s.title || s.url }}</text>
         <text class="itemSub" :style="tSub">{{ s.url }}</text>
       </div>
@@ -137,7 +137,7 @@
         <text class="itemTitle" :style="tText">会话统计</text>
         <text class="itemSub" :style="tSub">消息数：{{ infoMsgCount }} 条 · 本地估算输入 tokens：约 {{ infoTokens }}</text>
         <text class="itemSub" :style="tSub">模型最大上下文预算：{{ infoBudget }} · 预计占用 {{ infoPercent }}%</text>
-        <div class="rkProgress"><div class="rkProgressFill" :style="{ width: infoPercent + '%' }"></div></div>
+        <div class="rkProgress" :style="{ backgroundColor: t.card }"><div class="rkProgressFill" :style="{ width: infoPercent + '%', backgroundColor: t.accent }"></div></div>
         <text class="itemTitle" :style="{ color: t.ink }" style="margin-top: 10px;">最近一次回复用量</text>
         <text class="itemSub" :style="tSub">{{ usageText }}</text>
       </div>

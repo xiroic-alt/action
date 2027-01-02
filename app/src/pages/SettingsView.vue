@@ -1,6 +1,6 @@
 <template>
   <div class="pageRoot" :style="tBg">
-    <div class="pageHeader" :style="tBg">
+    <div class="pageHeader" :style="[tBg, { borderColor: t.border }]">
       <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
       <text class="pageTitle" :style="tText">{{ headerTitle }}</text>
       <text v-if="sub !== 'home'" class="subClose" :style="tAccent" @click="sub = 'home'">返回上级</text>
@@ -8,13 +8,13 @@
 
     <!-- 设置主分组页（对齐原应用顺序） -->
     <scroller v-if="sub === 'home'" class="listArea" scrollDirection="vertical">
-      <div v-for="g in groups" :key="g.key" class="groupBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div v-for="g in groups" :key="g.key" class="groupBox" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
         <div class="groupHead" :style="tCard" @click="toggleGroup(g.key)">
           <text class="groupTitle" :style="tAccent">{{ g.title }}</text>
           <text class="groupArrow" :style="tSub">{{ openGroups[g.key] ? '▼' : '›' }}</text>
         </div>
         <div v-if="openGroups[g.key]" class="groupBody">
-          <div v-for="row in g.rows" :key="row.key" class="settingRow" @click="onRowClick(row)">
+          <div v-for="row in g.rows" :key="row.key" class="settingRow" :style="{ borderColor: t.border }" @click="onRowClick(row)">
             <div class="rowTextBox">
               <text class="rowTitle" :style="tText">{{ row.label }}</text>
               <text v-if="row.desc" class="rowDesc" :style="tSub">{{ row.desc }}</text>

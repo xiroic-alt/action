@@ -9,11 +9,11 @@ export interface Tokens {
 }
 
 const LIGHT: Tokens = {
-  bg: "#DDD4BC", surface: "#FFFFFF", card: "#BFB392", border: "#7F755D",
-  ink: "#0E0D0B", sub: "#332E28", faint: "#4C453B",
-  accent: "#2A2499", accentSoft: "#C6C1F0", onAccent: "#FFFFFF",
-  danger: "#8C100A", dangerSoft: "#F2C9C4", ok: "#0B4A11",
-  inputBg: "#FFFFFF", scrim: "rgba(14,13,11,0.55)", panel: "rgba(255,255,255,0.97)",
+  bg: "#FFFFFF", surface: "#FFFFFF", card: "#D6D2C8", border: "#8F897C",
+  ink: "#0E0D0B", sub: "#35302A", faint: "#575046",
+  accent: "#2A2499", accentSoft: "#D8D4F6", onAccent: "#FFFFFF",
+  danger: "#8C100A", dangerSoft: "#F7D6D2", ok: "#0B4A11",
+  inputBg: "#FFFFFF", scrim: "rgba(14,13,11,0.45)", panel: "rgba(255,255,255,0.98)",
 };
 
 const DARK: Tokens = {

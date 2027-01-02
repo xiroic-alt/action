@@ -2,11 +2,10 @@
   <div class="chatRoot" :style="tBg" @touchstart="onTouchStart" @touchend="onTouchEnd">
     <div class="topBar" :style="tBg">
       <div class="iconBtn" :style="tCard" @click="openHistoryDrawer"><text class="iconText" :style="tText">≡</text></div>
-      <div class="titleBox" @click="emit('menuAction', 'model')">
+      <div class="titleBox">
         <text class="topTitle" :style="tText">{{ sessionTitle }}</text>
-        <text class="topSub" :style="tSub">{{ providerLabel }} · {{ modelShort }} ▼</text>
+        <text class="topSub" :style="tSub">{{ providerLabel }}</text>
       </div>
-      <div class="topPill" :style="[tAccentBg, { backgroundColor: t.accentSoft }]" @click="cycleModel"><text class="topPillText" :style="tAccent">{{ modelShort }}</text></div>
       <div class="topPill" :style="{ backgroundColor: t.accent, color: t.onAccent }" @click="emit('newChat', true)"><text class="topPillText" :style="{ color: t.onAccent }">＋ 新对话</text></div>
     </div>
     <div v-if="pendingImages.length" class="attachBar" :style="tBg">
@@ -29,10 +28,6 @@
       <div v-if="!visibleMessages.length && !pendingImages.length" class="emptyBox">
         <text class="emptyTitle" :style="[tText, { fontSize: fs(26) + 'px' }]">PenChat</text>
         <text class="emptySub" :style="{ fontSize: fs(14) + 'px', color: t.sub }">扫一道题、拍一张图，或直接输入问题</text>
-        <div class="presetRow">
-          <text class="chipLabel" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="cyclePreset">预设：{{ presetLabel }} ›</text>
-          <text class="chipLabel" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="emit('openOnboarding')">使用引导</text>
-        </div>
       </div>
 
       <div v-if="!visibleMessages.length && pendingImages.length" class="draftPreview" @click="emit('reviewImages', pendingImages.length-1)">
@@ -94,17 +89,18 @@
     </scroller>
 
     <div class="composerBox" :style="tComposer">
-      <div class="inputRow">
-        <text class="cmpBtn" :style="chip" @click="openAddMenu">更多</text>
-        <text class="cmpBtn" :style="chip" @click="emit('scanStitch')">划扫</text>
-        <text class="cmpBtn" :style="chip" @click="emit('pickImage')">相册</text>
+      <div class="composerRow" :style="tSurface">
+        <div class="ringWrap">
+          <div class="ringArc" :style="ringStyle"></div>
+          <div class="plusBtn" :style="{ backgroundColor: t.card }" @click="openAddMenu"><text class="plusGlyph" :style="{ color: t.ink }">＋</text></div>
+        </div>
+        <div class="modelPill" :style="tCard" @click="emit('menuAction', 'model')"><text class="modelPillText" :style="tText">{{ modelShort }}{{ effortShort ? ' ' + effortShort : '' }}</text></div>
         <div class="inputBox" :style="{ backgroundColor: t.inputBg, borderColor: t.border }" @click="openInput">
           <text class="inputText" :style="tInputText">{{ draft || placeholderText }}</text>
         </div>
-        <div v-if="busy" class="sendBtn" :style="[danger, { backgroundColor: t.accent }]" @click="emit('stop')"><text class="sendIcon" :style="{ color: t.danger }">■</text></div>
-        <div v-else class="sendBtn" :style="[primary, { backgroundColor: t.accent }]" @click="onSendTap"><text class="sendIcon" :style="{ color: t.onAccent }">↑</text></div>
+        <div v-if="busy" class="sendBtn" :style="{ backgroundColor: t.dangerSoft }" @click="emit('stop')"><text class="sendIcon" :style="{ color: t.danger }">■</text></div>
+        <div v-else class="sendBtn" :style="primary" @click="onSendTap"><text class="sendIcon" :style="{ color: t.onAccent }">↑</text></div>
       </div>
-
     </div>
 
     <div v-if="drawerOpen" class="drawerLayer">
@@ -153,12 +149,10 @@
         </div>
         <scroller class="menuScroller" scrollDirection="vertical">
           <div class="menuGrid">
-            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'model')"><text class="menuItemText" :style="tText">模型</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'preset')"><text class="menuItemText" :style="tText">会话预设</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'effort')"><text class="menuItemText" :style="tText">思考强度</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'web')"><text class="menuItemText" :style="tText">联网搜索：{{ webOn ? '开' : '关' }}</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'scanStitch')"><text class="menuItemText" :style="tText">划扫拼接图</text></div>
-            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'camera')"><text class="menuItemText" :style="tText">拍照</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'album')"><text class="menuItemText" :style="tText">相册</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'compress')"><text class="menuItemText" :style="tText">压缩上下文</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'summary')"><text class="menuItemText" :style="tText">上下文摘要</text></div>
@@ -166,7 +160,6 @@
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'branch')"><text class="menuItemText" :style="tText">创建分支</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'export')"><text class="menuItemText" :style="tText">导出会话</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'memoryPause')"><text class="menuItemText" :style="tText">暂停记忆</text></div>
-            <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'keyboard')"><text class="menuItemText" :style="tText">键盘模式</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'scanOcr')"><text class="menuItemText" :style="tText">笔尖OCR</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('menuAction', 'imageGen')"><text class="menuItemText" :style="tText">文生图</text></div>
             <div class="menuItem" :style="[tCard, { backgroundColor: t.card }]" @click="emit('clearDraft')"><text class="menuItemText" :style="tText">清空草稿</text></div>
@@ -230,6 +223,21 @@ export default {
     modelShort(): string {
       const m = (this.activeProvider as any)?.activeModel || (this.session as any)?.defaultModelId || "";
       return m ? m.split("/").pop().slice(0, 10) : "选择模型";
+    },
+    effortShort(): string {
+      const e = (this.session as any)?.meta?.effort || "default";
+      const map: Record<string, string> = { none: "关", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最大" };
+      return map[e] || "";
+    },
+    ringStyle(): any {
+      const p = Math.max(0, Math.min(100, Number(this.tokenPercent) || 0));
+      const on = this.t.accent, off = this.t.border;
+      return {
+        borderTopColor: p > 0 ? on : off,
+        borderRightColor: p >= 25 ? on : off,
+        borderBottomColor: p >= 50 ? on : off,
+        borderLeftColor: p >= 75 ? on : off,
+      };
     },
     effortLabel(): string {
       const e = (this.session as any)?.meta?.effort || "default";
@@ -416,15 +424,23 @@ export default {
 .draftPreview { align-items:center; height:106px; }
 .draftTip { font-size:13px; line-height:18px; }
 .bottomSpacer { height: 70px; background-color: #F7F3EB; }
+.composerBox { padding: 2px 10px 4px 10px; }
+.composerRow { flex-direction: row; align-items: center; height: 48px; border-radius: 24px; border-width: 1px; padding: 0 6px; }
+.ringWrap { width: 44px; height: 44px; align-items: center; justify-content: center; margin-right: 8px; position: relative; }
+.ringArc { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 22px; border-width: 2px; }
+.plusBtn { width: 34px; height: 34px; border-radius: 17px; align-items: center; justify-content: center; }
+.plusGlyph { font-size: 18px; font-weight: 700; }
+.modelPill { height: 36px; border-radius: 18px; padding: 0 14px; align-items: center; justify-content: center; margin-right: 8px; }
+.modelPillText { font-size: 14px; font-weight: 700; lines: 1; text-overflow: ellipsis; }
 .composerBox { padding: 2px 12px 2px 12px; height: 50px; background-color: #F7F3EB; border-top-width: 1px; border-top-color: #E9E4DA; }
 .inputRow { flex-direction: row; align-items: center; height: 46px; }
 .cmpBtn { font-size: 15px; font-weight: 700; height: 40px; line-height: 40px; border-radius: 20px; padding: 0 14px; margin-right: 6px; }
 .inputRow { flex-direction: row; align-items: center; }
-.inputBox { flex: 1; height: 46px; border-radius: 23px; background-color: #FFFDF9; border-width: 1px; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
+.inputBox { flex: 1; height: 36px; border-radius: 18px; background-color: #FFFDF9; border-width: 1px; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
 .inputText { lines: 1; text-overflow: ellipsis; }
 .inputDraft { color: #201B16; }
 .inputPlaceholder { color: #8C8478; }
-.sendBtn { width: 46px; height: 46px; border-radius: 23px; background-color: #5B57D6; align-items: center; justify-content: center; margin-left: 8px; }
+.sendBtn { width: 40px; height: 40px; border-radius: 20px; background-color: #5B57D6; align-items: center; justify-content: center; margin-left: 8px; }
 .sendIcon { font-size: 22px; color: #FFFFFF; font-weight: 700; }
 .quickScroller { height: 46px; background-color: #F7F3EB; padding: 4px 8px; }
 .quickRow { flex-direction: row; align-items: center; height: 38px; }

@@ -40,7 +40,7 @@
 
     <!-- 全局弹窗（带缩放淡入动画） -->
     <div v-if="modal" class="modalLayer" :style="{ backgroundColor: t.scrim }" @click="cancelModal">
-      <div class="modalCard" :style="[{ backgroundColor: t.panel, borderColor: t.border }, { transform: 'scale(' + modalScale + ')' }]" @click.stop>
+      <div class="modalCard" :style="{ backgroundColor: t.panel, borderColor: t.border, transform: 'scale(' + modalScale + ')' }" @click.stop>
         <text class="modalTitle" :style="tText">{{ modal.title }}</text>
         <text v-if="modal.body" class="modalBody" :style="tSub">{{ modal.body }}</text>
         <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">
@@ -64,7 +64,7 @@
 
     <!-- Toast 浮层 -->
     <div class="toastBox">
-      <div v-for="t in toastList" :key="t.id" class="toastItem" :style="[tSurface, { backgroundColor: t.surface }]"><text class="toastTxt" :style="tText">{{ t.text }}</text></div>
+      <div v-for="t in toastList" :key="t.id" class="toastItem" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]"><text class="toastTxt" :style="tText">{{ t.text }}</text></div>
     </div>
   </div>
 </template>
@@ -136,7 +136,9 @@ export default {
     modalOpacity(): number { return appState.modalOpacity; },
     toastList(): any[] { return appState.toastList; },
     viewportStyle(): any {
-      return this.pageTransitionX ? { transform: `translateX(${this.pageTransitionX}px)` } : {};
+      // Pages switch in place: a slide offset that stalls (timers pause with the
+      // display) leaves a blank band and made entering and leaving look alike.
+      return {};
     },
   },
   mounted() {
@@ -326,14 +328,8 @@ export default {
       this.animateEnter();
     },
     animateEnter() {
-      this.pageTransitionX = 80;
-      if (this.pageAnimTimer) clearInterval(this.pageAnimTimer);
-      let i = 0;
-      this.pageAnimTimer = setInterval(() => {
-        i++;
-        this.pageTransitionX = Math.round(80 * Math.max(0, 1 - i / 7));
-        if (i >= 7) { clearInterval(this.pageAnimTimer); this.pageTransitionX = 0; }
-      }, 20);
+      this.pageTransitionX = 0;
+      if (this.pageAnimTimer) { clearInterval(this.pageAnimTimer); this.pageAnimTimer = null; }
     },
     onBackPress() {
       if (appState.modal) { closeModal(); return; }

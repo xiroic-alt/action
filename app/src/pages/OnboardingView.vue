@@ -4,7 +4,7 @@
       <text class="obStep" :style="tAccent">{{ idx + 1 }} / 7</text>
       <text v-if="idx >= 3" class="obSkip" :style="tSub" @click="finish">跳过引导</text>
     </div>
-    <div class="obCard" :style="[tSurface, { transform: 'translateX(' + slideX + 'px)' }]">
+    <div class="obCard" :style="[tSurface, { transform: 'translateX(' + slideX + 'px)' }, { borderColor: t.border }]">
       <text class="obTitle" :style="tText">{{ page.title }}</text>
       <text class="obDesc" :style="tSub">{{ page.desc }}</text>
       <div class="obDemo">
