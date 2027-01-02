@@ -75,7 +75,7 @@
     "tests/test_motion_selection.cpp": "4723a28c317fcb64ccb6868046b37c4607a7e5cee7936d513c1ff62a2173a31a",
     "engine/src/image_refinement.cpp": "01132de51aa56d177a0e7c300dbab6c4cef8ad75117981091d2ad6a633cbf139",
     "tests/test_image_refinement.cpp": "123f49ddad7846e5d14623440b5b92e098108ec3f69e6aea1954a95f97f66308",
-    "engine/src/metric_motion.cpp": "46132ba4cbc6f14b61fa90a74122eeb7dcdd3f54202ae115d23b83b6afd748bc",
+    "engine/src/metric_motion.cpp": "0bbb39f7c0ffb268c22acd22b4f6dd5d7600e6b71103e83b3bd5a4ca55966d34",
     "engine/src/metric_motion.hpp": "d449b9ba4b7b37f6ea6b2ab118c0fff9ced7b41cd0b40d3a33e501f91709974e",
     "tests/test_metric_motion.cpp": "e5cbfb700da854440f08f481ea6b2a3b6b2f1cbfba9072e628df1a6411192351",
     "tests/metric_replay.cpp": "9bb2d053731ffd4cd1e917e2b9eaeeebad7e4d3b411f1c951fbaa1fab07a38f3",

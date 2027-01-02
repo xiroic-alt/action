@@ -1625,7 +1625,7 @@ struct Baseline {
     // The initial direction comes from hand travel and can differ from
     // the printed line by up to about 20 degrees. After the first solve
     // search only for small residuals relative to the frozen overlap.
-    const int range = residual ? 32 : first ? 90 : 24;
+    const int range = residual ? 32 : first ? 120 : 24;
     for (int j = -range; j <= range; j++) {
       double value = vote(j * .004);
       if (value > best) {
