@@ -374,18 +374,18 @@ export default {
 
 <style>
 .pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; }
-.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-color: #E9E4DA; }
 .backBtn { width: 44px; height: 44px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin-right: 8px; }
 .backTxt { font-size: 26px; color: #201B16; margin-top: -2px; }
 .pageTitle { font-size: 16px; font-weight: 700; color: #201B16; flex: 1; }
 .subClose { font-size: 14px; color: #5B57D6; padding: 10px 14px; }
 .listArea { flex: 1; height: 222px; padding: 4px 10px; }
-.groupBox { background-color: #FFFDF9; border-radius: 12px; margin-bottom: 8px; border-width: 1px; border-color: #E9E4DA; }
+.groupBox { background-color: #FFFDF9; border-radius: 12px; margin-bottom: 8px; border-color: #E9E4DA; }
 .groupHead { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 12px; background-color: #EFEAE0; border-top-left-radius: 12px; border-top-right-radius: 12px; }
 .groupTitle { font-size: 14px; font-weight: 700; color: #3B38A5; }
 .groupArrow { font-size: 13px; color: #7A7267; }
 .groupBody { padding: 2px 8px; }
-.settingRow { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 8px; min-height: 48px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.settingRow { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 8px; min-height: 48px; border-bottom-color: #E9E4DA; }
 .rowTextBox { flex: 1; padding-right: 8px; }
 .rowTitle { font-size: 13px; font-weight: 700; color: #201B16; }
 .rowDesc { font-size: 13px; color: #4A443B; margin-top: 1px; }

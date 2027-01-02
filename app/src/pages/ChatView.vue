@@ -425,9 +425,9 @@ export default {
 .draftTip { font-size:13px; line-height:18px; }
 .bottomSpacer { height: 70px; background-color: #F7F3EB; }
 .composerBox { padding: 2px 10px 6px 10px; }
-.composerRow { flex-direction: row; align-items: center; height: 48px; border-radius: 24px; border-width: 1px; padding: 0 6px; }
+.composerRow { border-width: 1px;  flex-direction: row; align-items: center; height: 48px; border-radius: 24px; padding: 0 6px; }
 .ringWrap { width: 44px; height: 44px; align-items: center; justify-content: center; margin-right: 8px; position: relative; }
-.ringArc { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 22px; border-width: 2px; }
+.ringArc { border-width: 2px;  position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 22px; }
 .plusBtn { width: 34px; height: 34px; border-radius: 17px; align-items: center; justify-content: center; }
 .plusGlyph { font-size: 18px; font-weight: 700; }
 .modelPill { height: 36px; border-radius: 18px; padding: 0 14px; align-items: center; justify-content: center; margin-right: 8px; }
@@ -436,7 +436,7 @@ export default {
 .inputRow { flex-direction: row; align-items: center; height: 46px; }
 .cmpBtn { font-size: 15px; font-weight: 700; height: 40px; line-height: 40px; border-radius: 20px; padding: 0 14px; margin-right: 6px; }
 .inputRow { flex-direction: row; align-items: center; }
-.inputBox { flex: 1; height: 36px; border-radius: 18px; background-color: #FFFDF9; border-width: 1px; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
+.inputBox { border-width: 1px;  flex: 1; height: 36px; border-radius: 18px; background-color: #FFFDF9; border-color: #DDD6C9; padding: 0 18px; justify-content: center; }
 .inputText { lines: 1; text-overflow: ellipsis; }
 .inputDraft { color: #201B16; }
 .inputPlaceholder { color: #8C8478; }
@@ -447,7 +447,7 @@ export default {
 .quickBtn { font-size: 14px; color: #3A342C; font-weight: 600; padding: 0 14px; height: 36px; line-height: 36px; background-color: #EFEAE0; border-radius: 18px; margin-right: 7px; }
 .drawerLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; z-index: 30; }
 .drawerMask { position: absolute; left: 0; top: 0; width: 960px; height: 266px; }
-.drawerPanel { position: absolute; left: 0; top: 0; width: 420px; height: 266px; border-right-width: 1px; padding: 8px 10px; }
+.drawerPanel { position: absolute; left: 0; top: 0; width: 420px; height: 266px; padding: 8px 10px; }
 .drawerHeader { flex-direction: row; justify-content: space-between; align-items: center; height: 44px; }
 .drawerTitle { font-size: 18px; font-weight: 700; color: #201B16; }
 .searchBox { height: 44px; border-radius: 22px; background-color: #F2EDE3; padding: 0 16px; justify-content: center; margin: 2px 0 6px 0; }

@@ -85,13 +85,13 @@ export default {
 <style>
 .mdWrap { display: flex; flex-direction: column; width: 100%; }
 .mdH { font-weight: 700; margin-bottom: 4px; margin-top: 4px; }
-.mdCodeBox { background-color: #111114; border-radius: 8px; padding: 4px; margin: 4px 0; border-width: 1px; border-color: #2a2a30; }
+.mdCodeBox { background-color: #111114; border-radius: 8px; padding: 4px; margin: 4px 0; border-color: #2a2a30; }
 .mdCodeBar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 2px 6px; }
 .mdCodeLang { font-size: 13px; color: #9ca3af; }
 .mdCodeCopy { font-size: 13px; color: #60a5fa; padding: 2px 8px; }
 .mdCodeScroll { height: auto; max-height: 110px; }
 .mdCodeText { padding: 4px 6px; }
-.mdQuote { border-left-width: 3px; border-left-color: #3464ef; padding-left: 8px; margin: 4px 0; background-color: #1c1d24; padding-top: 3px; padding-bottom: 3px; }
+.mdQuote { border-left-color: #3464ef; padding-left: 8px; margin: 4px 0; background-color: #1c1d24; padding-top: 3px; padding-bottom: 3px; }
 .mdQuoteText { color: #c9ccd6; }
 .mdUl { display: flex; flex-direction: column; padding-left: 4px; }
 .mdLi { margin-bottom: 2px; }
@@ -99,8 +99,8 @@ export default {
 .mdTableScroll { max-height: 160px; width: 100%; }
 .mdTableInner { display: flex; flex-direction: column; }
 .mdTr { display: flex; flex-direction: row; }
-.mdTdHead { padding: 4px 8px; background-color: #2a2c35; border-width: 1px; border-color: #3a3d48; }
-.mdTd { padding: 4px 8px; border-width: 1px; border-color: #2e303a; min-width: 56px; }
+.mdTdHead { padding: 4px 8px; background-color: #2a2c35; border-color: #3a3d48; }
+.mdTd { padding: 4px 8px; border-color: #2e303a; min-width: 56px; }
 .mdTdTextB { font-weight: 700; color: #ffffff; }
 .mdTdText { color: #e4e4e7; }
 .mdMathBox { background-color: #1b1c26; border-radius: 6px; padding: 6px; margin: 3px 0; }

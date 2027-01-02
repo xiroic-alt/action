@@ -399,15 +399,15 @@ export default {
 
 <style>
 .scanRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; position: relative; }
-.header { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; background-color: #F7F3EB; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.header { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; background-color: #F7F3EB; border-bottom-color: #E9E4DA; }
 .iconBtn { width: 44px; height: 44px; border-radius: 22px; align-items: center; justify-content: center; background-color: #EFEAE0; }
 .iconText { font-size: 24px; color: #2A251F; }
 .title { font-size: 17px; font-weight: 700; color: #201B16; flex: 1; padding-left: 8px; }
 .statusTxt { font-size: 13px; color: #2E7D32; margin-right: 6px; }
 .hdrBtn { height: 42px; line-height: 42px; padding: 0 12px; margin-left: 4px; font-size: 14px; font-weight: 700; color: #5B57D6; text-align: center; background-color: #E5E3FB; border-radius: 18px; }
 .body { flex: 1; align-items: center; justify-content: center; padding: 4px; }
-.previewBox { width: 940px; height: 202px; background-color: #FFFDF9; border-radius: 18px; border-width: 1px; border-color: #E2DACB; align-items: center; justify-content: center; }
-.resultBox { width: 940px; height: 208px; background-color: #FFFDF9; border-radius: 18px; border-width: 1px; border-color: #E2DACB; align-items: center; justify-content: center; }
+.previewBox { width: 940px; height: 202px; background-color: #FFFDF9; border-radius: 18px; border-color: #E2DACB; align-items: center; justify-content: center; }
+.resultBox { width: 940px; height: 208px; background-color: #FFFDF9; border-radius: 18px; border-color: #E2DACB; align-items: center; justify-content: center; }
 .hintBox { align-items: center; padding: 8px; }
 .hintTitle { font-size: 14px; color: #2A251F; text-align: center; }
 .hintSub { font-size: 13px; color: #7A7267; margin-top: 6px; text-align: center; }

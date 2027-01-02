@@ -69,7 +69,7 @@ export default {
 .obTop { flex-direction: row; justify-content: space-between; width: 920px; height: 30px; align-items: center; margin-top: 8px; }
 .obStep { font-size: 13px; color: #3B38A5; }
 .obSkip { font-size: 13px; color: #7A7267; padding: 4px 8px; }
-.obCard { width: 860px; height: 172px; background-color: #F7F3EB; border-radius: 18px; padding: 12px 16px; border-width: 1px; border-color: #F2EDE3; }
+.obCard { width: 860px; height: 172px; background-color: #F7F3EB; border-radius: 18px; padding: 12px 16px; border-color: #F2EDE3; }
 .obTitle { font-size: 20px; font-weight: 700; color: #201B16; }
 .obDesc { font-size: 13px; color: #7A7267; margin-top: 4px; }
 .obDemo { margin-top: 8px; }

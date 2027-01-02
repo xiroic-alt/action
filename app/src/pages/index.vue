@@ -38,22 +38,32 @@
       <OnboardingView v-else-if="page === 'onboarding'" :theme="settings.theme || 'light'" @done="finishOnboarding" />
     </div>
 
-    <!-- 全局弹窗（带缩放淡入动画） -->
-    <div v-if="modal" class="modalLayer" :style="{ backgroundColor: t.scrim }" @click="cancelModal">
+    <!-- 简单确认/警告使用 OpenFalcon 官方 MdDialog；选项/输入仍保留自定义内容。 -->
+    <MdDialog
+      :key="settings.theme || 'light'"
+      v-if="modal && !modal.options && !modal.hasInput && !modal.inputPlaceholder"
+      :visible="true"
+      :title="modal.title"
+      :message="modal.body || ''"
+      :confirmText="modal.confirmText || '确定'"
+      :cancelText="modal.cancelText || '取消'"
+      :showCancel="true"
+      :destructive="Boolean(modal.danger)"
+      :dismissOnBackdrop="true"
+      @confirm="confirmModal"
+      @cancel="cancelModal"
+      @close="cancelModal"
+    />
+    <div v-if="modal && (modal.options || modal.hasInput || modal.inputPlaceholder)" class="modalLayer" :style="{ backgroundColor: t.scrim }" @click="cancelModal">
       <div class="modalCard" :style="{ backgroundColor: t.panel, borderColor: t.border, transform: 'scale(' + modalScale + ')' }" @click.stop>
         <text class="modalTitle" :style="tText">{{ modal.title }}</text>
         <text v-if="modal.body" class="modalBody" :style="tSub">{{ modal.body }}</text>
         <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">
           <RkTextField :value="modal.inputValue" :placeholder="modal.inputPlaceholder || '请输入…'" :inputType="modal.inputType || 'text'" :theme="settings.theme || 'light'" @input="onModalInput" />
-          <div class="btnRowModal">
-            <div class="rkBtn" :style="tCard" @click="imeEditModal"><text class="rkBtnText" :style="tText">输入法编辑</text></div>
-          </div>
+          <div class="btnRowModal"><div class="rkBtn" :style="tCard" @click="imeEditModal"><text class="rkBtnText" :style="tText">输入法编辑</text></div></div>
         </div>
-        <!-- 选项列表型弹窗 -->
         <scroller v-if="modal.options && modal.options.length" class="optScroller" scrollDirection="vertical">
-          <div v-for="(opt, i) in modal.options" :key="i" class="optItem" :style="{ backgroundColor: t.card }" @click="chooseOption(opt)">
-            <text class="optText" :style="tText">{{ opt.label }}</text>
-          </div>
+          <div v-for="(opt, i) in modal.options" :key="i" class="optItem" :style="{ backgroundColor: t.card }" @click="chooseOption(opt)"><text class="optText" :style="tText">{{ opt.label }}</text></div>
         </scroller>
         <div class="modalBtns">
           <div class="rkBtn" :style="tCard" @click="cancelModal"><text class="rkBtnText" :style="tText">{{ modal.cancelText || '取消' }}</text></div>
@@ -72,6 +82,8 @@
 <script lang="ts">
 import { onScanResult, setClipboardText, pickFile, openIme } from "@openfalcon/sdk";
 import { themeMixin } from "../lib/theme";
+import { MdDialog } from "@openfalcon/ui";
+import { applyMdTheme } from "../lib/md-theme";
 import CollageView from "./CollageView.vue";
 import ChatView from "./ChatView.vue";
 import ModelsView from "./ModelsView.vue";
@@ -88,7 +100,7 @@ import RkTextField from "../components/RkTextField.vue";
 
 export default {
   name: "PenChatRoot",
-  components: {CollageView, ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, RkTextField},
+  components: {CollageView, ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, RkTextField, MdDialog},
   mixins: [themeMixin],
   data() {
     return {
@@ -112,6 +124,7 @@ export default {
   },
   watch: {
     page() { if (this.skipEnter) { this.skipEnter = false; this.pageOpacity = 1; return; } this.pageOpacity = 0.35; this.fadeTo(1, 200); },
+    "settings.theme"(v: string) { applyMdTheme(v); },
   },
   computed: {
     dark(): boolean { return this.settings.theme === "dark"; },
@@ -150,6 +163,7 @@ export default {
     self.providers = loadProviders();
     if (!self.session) self.newChat(true);
     if (!self.settings.onboarded) self.page = "onboarding";
+    applyMdTheme(self.settings.theme || "light");
     self.startScanListener();
     self.viewReady();
   },
@@ -756,7 +770,7 @@ export default {
 .appRoot { width: 960px; height: 266px; background-color: #F7F3EB; position: relative; overflow: hidden; }
 .pageViewport { width: 960px; height: 266px; }
 .modalLayer { position: absolute; left: 0; top: 0; width: 960px; height: 266px; background-color: rgba(0,0,0,0.6); z-index: 60; align-items: center; justify-content: center; }
-.modalCard { width: 560px; max-width: 620px; background-color: #FFFDF9; border-radius: 16px; padding: 12px 14px; border-width: 1px; border-color: #E2DACB; }
+.modalCard { width: 560px; max-width: 620px; background-color: #FFFDF9; border-radius: 16px; padding: 12px 14px; border-color: #E2DACB; }
 .modalTitle { font-size: 15px; font-weight: 700; color: #201B16; }
 .modalBody { font-size: 13px; color: #7A7267; line-height: 18px; margin-top: 5px; }
 .modalInputBox { margin-top: 8px; }
@@ -766,13 +780,13 @@ export default {
 .optText { font-size: 15px; color: #4A443B; }
 .modalBtns { flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .toastBox { position: absolute; left: 320px; bottom: 14px; z-index: 100; align-items: center; }
-.toastItem { background-color: #FFFDF9; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-width: 1px; border-color: #C9C1B4; }
+.toastItem { background-color: #FFFDF9; border-radius: 18px; padding: 7px 16px; margin-top: 5px; border-color: #C9C1B4; }
 .toastTxt { font-size: 13px; color: #201B16; }
 
 /* ---- RikkaHub 风格通用控件 ---- */
 .rkInputWrap { width: 100%; }
 .rkInputLabel { font-size: 12px; font-weight: 700; color: #7A7267; margin-bottom: 4px; }
-.rkInput { min-height: 44px; border-radius: 22px; background-color: #F2EDE3; border-width: 1px; border-color: #DDD6C9; padding: 0 16px; justify-content: center; margin-bottom: 6px; }
+.rkInput { border-width: 1px;  min-height: 44px; border-radius: 22px; background-color: #F2EDE3; border-color: #DDD6C9; padding: 0 16px; justify-content: center; margin-bottom: 6px; }
 .rkInputText { font-size: 14px; color: #201B16; }
 .rkInputPlaceholder { color: #8C8478; }
 .rkChip { height: 38px; padding: 0 14px; border-radius: 19px; background-color: #EFEAE0; align-items: center; justify-content: center; margin: 0 6px 6px 0; }
@@ -781,7 +795,7 @@ export default {
 .rkChipOn .rkChipText { color: #201B16; }
 .rkBtn { height: 44px; padding: 0 18px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin: 4px 8px 4px 0; }
 .rkBtnPrimary { background-color: #5B57D6; }
-.rkBtnOutline { background-color: transparent; border-width: 1px; border-color: #C9C1B4; }
+.rkBtnOutline { border-width: 1px;  background-color: transparent; border-color: #C9C1B4; }
 .rkBtnFlat { background-color: transparent; }
 .rkBtnText { font-size: 14px; font-weight: 700; color: #3A342C; }
 .rkBtnPrimary .rkBtnText { color: #201B16; }

@@ -325,12 +325,12 @@ export default {
 
 <style>
 .pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; }
-.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-color: #E9E4DA; }
 .backBtn { width: 44px; height: 44px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin-right: 8px; }
 .backTxt { font-size: 26px; color: #201B16; margin-top: -2px; }
 .pageTitle { font-size: 16px; font-weight: 700; color: #201B16; }
 .listArea { flex: 1; height: 222px; padding: 4px 10px; }
-.card { background-color: #FFFDF9; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; border-width: 1px; border-color: #E9E4DA; }
+.card { background-color: #FFFDF9; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; border-color: #E9E4DA; }
 .rowBetween { flex-direction: row; justify-content: space-between; align-items: center; }
 .itemTitle { font-size: 14px; font-weight: 700; color: #201B16; }
 .itemSub { font-size: 13px; color: #7A7267; margin-top: 3px; }

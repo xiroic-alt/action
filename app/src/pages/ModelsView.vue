@@ -380,20 +380,20 @@ export default {
 
 <style>
 .pageRoot { display: flex; flex-direction: column; width: 960px; height: 266px; background-color: #F7F3EB; }
-.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.pageHeader { flex-direction: row; align-items: center; height: 48px; padding: 0 10px; border-bottom-color: #E9E4DA; }
 .backBtn { width: 44px; height: 44px; border-radius: 22px; background-color: #EFEAE0; align-items: center; justify-content: center; margin-right: 8px; }
 .backTxt { font-size: 26px; color: #201B16; margin-top: -2px; }
 .pageTitle { font-size: 16px; font-weight: 700; color: #201B16; flex: 1; }
 .addLink { font-size: 14px; color: #3B38A5; padding: 10px 16px; background-color: #E5E3FB; border-radius: 14px; }
 .listArea { flex: 1; height: 222px; padding: 4px 8px; }
-.provCard { background-color: #FFFDF9; border-radius: 16px; padding: 12px; margin-bottom: 6px; border-width: 1px; border-color: #E9E4DA; }
+.provCard { background-color: #FFFDF9; border-radius: 16px; padding: 12px; margin-bottom: 6px; border-color: #E9E4DA; }
 .rowBetween { flex-direction: row; align-items: center; justify-content: space-between; }
 .provName { font-size: 15px; font-weight: 700; color: #201B16; }
 .provTag { font-size: 13px; color: #3B38A5; background-color: #E5E3FB; padding: 2px 8px; border-radius: 10px; }
 .provUrl { font-size: 13px; color: #7A7267; margin-top: 3px; }
 .provSub { font-size: 13px; color: #7A7267; margin-top: 2px; }
 .secTitle { font-size: 13px; font-weight: 700; color: #7A7267; padding: 6px 4px 3px 4px; }
-.formCard { background-color: #FFFDF9; border-radius: 16px; padding: 12px; margin-bottom: 8px; border-width: 1px; border-color: #E9E4DA; }
+.formCard { background-color: #FFFDF9; border-radius: 16px; padding: 12px; margin-bottom: 8px; border-color: #E9E4DA; }
 .lbl { font-size: 13px; color: #7A7267; margin-top: 4px; margin-bottom: 3px; }
 .chipRow { flex-direction: row; flex-wrap: wrap; margin-bottom: 4px; }
 .btnRow { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; }
@@ -401,7 +401,7 @@ export default {
 .keyText { font-size: 13px; color: #4A443B; }
 .linkTxt { font-size: 13px; color: #5B57D6; padding: 2px 6px; }
 .candBox { background-color: #F2EDE3; border-radius: 8px; padding: 6px; margin-top: 6px; }
-.candRow { flex-direction: row; align-items: center; padding: 10px 8px; border-bottom-width: 1px; border-bottom-color: #E9E4DA; }
+.candRow { flex-direction: row; align-items: center; padding: 10px 8px; border-bottom-color: #E9E4DA; }
 .candCheck { font-size: 14px; color: #5B57D6; margin-right: 8px; width: 20px; }
 .candName { font-size: 13px; color: #201B16; flex: 1; }
 .modelRow { flex-direction: row; align-items: center; justify-content: space-between; background-color: #F2EDE3; border-radius: 12px; padding: 10px 12px; min-height: 48px; margin-top: 6px; }
