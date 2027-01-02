@@ -31,7 +31,7 @@
     "src/hardware.hpp": "680959e08499e8c6acc2510c778d38d806918c91fc72b76c42a53cddc5cfd8a8",
     "engine/src/geometry_quality.cpp": "508ea798cd37f18f821fefa7feb469b887b7e41d76e8df812c091b60c30c76e4",
     "tests/test_geometry_quality.cpp": "8d1086549077a36d27596f37ec09f829ad2c8e44724a573c7f54e2db09beda3f",
-    "src/profile.hpp": "d0af9703287f0251c893453511660a783f9efb5f0ce2221ef01bbab3b6376d05",
+    "src/profile.hpp": "f97aa3315c9db68314c88f02042467fc205d3455f296f69ca74f3b3307319815",
     "src/sequence_gap.hpp": "31845a54cf97b3093835573e75234083f6b80f6422510b973c7b92c9135dc7f3",
     "src/start_policy.hpp": "84731aa2289b27561adfbb69db1169f3413a630c51366d020bfbd43164b45152",
     "engine/include/cvi/runtime_abi.hpp": "97d39be74967f3c2f6ca12ad91220a211ffc5ecd3eff5fa8caafdf05c66da121",
