@@ -208,6 +208,7 @@ inline const std::array<ProfileRegistration,7> &scanProfiles() {
       134,102,GpioOwnership::TrackExport,KeyDiscovery::NameAndCode};
     melon.homeName="adc-keys";
     melon.optics={OpticalRotation::None,CalibrationKind::Neutral,"","","melon-ov7251-native-neutral-v1"};
+    melon.optics.uprightPaper = true;
     CaptureProfile cherry{"cherry-sc031gs","sc031gs",640,480};
     cherry.videoNode="/dev/video1";cherry.sensorNode="/dev/v4l-subdev3";
     cherry.capture={StartupPolicy::StandardFirst,ScanBoundary::TimestampWindow,NodePolicy::RkIspPaths,

@@ -1522,7 +1522,7 @@ BeginResult Engine::beginScan(const Config &c, Callbacks cb) {
         return {Code::InvalidArgument, 0};
     if (c.uprightPaper && (!c.hybridMotion || c.fullField() ||
         (c.rotation != Rotation::CounterClockwise90 &&
-         (p_->inference || c.rotation != Rotation::None || c.height <= c.width))))
+         (p_->inference || c.rotation != Rotation::None))))
         return {Code::InvalidArgument, 0};
     if (c.wholePaper && (c.networkWidth || !c.hybridMotion || c.rotation != Rotation::None ||
                          int64_t(c.width) * 3 != int64_t(c.height) * 4))
