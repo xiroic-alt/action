@@ -889,48 +889,46 @@ public:
     auto generation = j.value("generation", uint64_t(0));
     if (type == "stitch_images") {
       // 多张扫描图纵向拼成一张（与系统“拼图”对应的功能）。
-      std::vector<cv::Mat> parts;
+      struct Part { int w = 0, h = 0; std::vector<std::uint8_t> px; };
+      std::vector<Part> parts;
       int width = 0;
-      size_t total = 0;
+      long height = 0;
       if (j.contains("paths") && j.at("paths").is_array())
         for (const auto &entry : j.at("paths")) {
-          int w = 0, h = 0;
-          std::vector<std::uint8_t> pixels;
-          if (!penchat_scan::readGrayPng(entry.get<std::string>(), w, h, pixels))
+          Part part;
+          if (!penchat_scan::readGrayPng(entry.get<std::string>(), part.w, part.h, part.px))
             continue;
-          if (w < 1 || h < 1 || pixels.size() < size_t(w) * size_t(h)) continue;
-          cv::Mat m(h, w, CV_8UC1, pixels.data());
-          parts.push_back(m.clone());
-          width = std::max(width, w);
-          total += size_t(h) + 8;
+          if (part.w < 1 || part.h < 1 || part.px.size() < size_t(part.w) * size_t(part.h)) continue;
+          width = std::max(width, part.w);
+          height += part.h + 8;
+          parts.push_back(std::move(part));
         }
       if (parts.empty()) {
         emit("stitch_error", {{"error", "no images"}});
         return;
       }
-      const int gap = 8;
-      const int height = int(total) - gap;
-      cv::Mat out(height, width, CV_8UC1, cv::Scalar(255));
-      int y = 0;
-      for (const auto &m : parts) {
-        m.copyTo(out(cv::Rect(0, y, m.cols, m.rows)));
-        y += m.rows + gap;
+      height -= 8;
+      if (height < 1) {
+        emit("stitch_error", {{"error", "empty image"}});
+        return;
+      }
+      std::vector<std::uint8_t> out(size_t(width) * size_t(height), 255);
+      long y = 0;
+      for (auto &part : parts) {
+        for (int row = 0; row < part.h; ++row)
+          memcpy(out.data() + size_t(y + row) * size_t(width), part.px.data() + size_t(row) * size_t(part.w), size_t(part.w));
+        y += part.h + 8;
       }
       mkdir(directory_.c_str(), 0700);
       const auto path = directory_ + "/stitched_" + std::to_string(getpid()) + "_" +
                         std::to_string(clockUs()) + ".png";
-      penchat_scan::writeGrayPng(path, width, height, [&](int row, uint8_t *dst) {
-        memcpy(dst, out.ptr<std::uint8_t>(row), size_t(width));
+      penchat_scan::writeGrayPng(path, width, int(height), [&](int row, uint8_t *dst) {
+        memcpy(dst, out.data() + size_t(row) * size_t(width), size_t(width));
       }, nullptr, PngEncoding::Fast);
-      emit("stitched", {{"image", {{"path", path}, {"width", width}, {"height", height}, {"source", "stitch"}}},
+      emit("stitched", {{"image", {{"path", path}, {"width", width}, {"height", int(height)}, {"source", "stitch"}}},
                         {"requestId", j.value("requestId", uint64_t(0))}});
       return;
     }
-#ifdef SCANNER_TEST_SOURCE
-    if(mock_&&type=="test.media_disarm") {
-      yieldMedia();disarm();emit("released");return;
-    }
-#endif
     if (type == "ocr_keys" && !profile_.handoff.nativeOcrKeys)
       throw std::runtime_error("key-only OCR is not supported on this profile");
     if (type == "ocr_keys" && generation > generation_ && armed_) {
