@@ -1,42 +1,42 @@
 <template>
   <div class="scanRoot" :style="tBg">
-    <div class="header" :style="[tBg, { borderColor: t.border }]">
+    <div class="header" :style="{ backgroundColor: t.bg, borderColor: t.border }">
       <div class="iconBtn" :style="tCard" @click="stopAndBack"><text class="iconText" :style="tText">‹</text></div>
       <text class="title" :style="tText">{{ title }}</text>
       <text class="statusTxt" :style="tSub">{{ (queued ? '已选 ' + queued + ' 张  ·  ' : '') + statusLabel }}</text>
       <template v-if="imagePath">
-        <text class="hdrBtn" :style="[chip, { backgroundColor: t.accentSoft }]" @click="saveToAlbum">保存</text>
-        <text class="hdrBtn" :style="[chip, { backgroundColor: t.accentSoft }]" @click="appendImage">＋ 再扫一张</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="saveToAlbum">保存</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="appendImage">＋ 再扫一张</text>
         <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" style="color:#FFFFFF;background-color:#514CC4;" @click="useImage">用图</text>
-        <text class="hdrBtn" :style="[chip, { backgroundColor: t.accentSoft }]" @click="discardImage">重扫</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="discardImage">重扫</text>
       </template>
       <template v-else>
-        <text class="hdrBtn" :style="[chip, { backgroundColor: t.accentSoft }]" @click="startWorker">{{ ready ? '已就绪' : '准备' }}</text>
-        <text class="hdrBtn" :style="[chip, { backgroundColor: t.accentSoft }]" @click="disarm">取消</text>
-        <text class="hdrBtn" :style="[chip, { backgroundColor: t.accentSoft }]" @click="useOcrMode = true">OCR</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="startWorker">{{ ready ? '已就绪' : '准备' }}</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="disarm">取消</text>
+        <text class="hdrBtn" :style="{ backgroundColor: t.accentSoft, color: t.accent }" @click="useOcrMode = true">OCR</text>
       </template>
     </div>
 
     <!-- 扫描预览/结果显示区 -->
     <div class="body">
-      <div v-if="!imagePath" class="previewBox" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
+      <div v-if="!imagePath" class="previewBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <image v-if="previewSrc" :src="previewSrc" style="width: 928px; height: 188px;" resize="contain" />
         <div v-if="!previewSrc" class="hintBox">
           <text class="hintTitle" :style="tText">{{ statusText }}</text>
           <text class="hintSub" :style="tSub">多张拼图：每行扫完点「再扫一张」，最后点「用图」回到聊天页拼图</text>
         </div>
       </div>
-      <div v-else class="resultBox" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]" @click="zoomed = !zoomed">
+      <div v-else class="resultBox" :style="{ backgroundColor: t.surface, borderColor: t.border }" @click="zoomed = !zoomed">
         <image :src="fileSrc(imagePath)" :style="zoomed ? {width:'936px',height:'204px'} : {width:'936px',height:'166px'}" resize="contain" />
       </div>
     </div>
 
     <!-- 笔尖 OCR 连续文字模式浮层 -->
     <div v-if="useOcrMode" class="ocrOverlay" :style="{ backgroundColor: t.scrim }">
-      <div class="ocrCard" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="ocrCard" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <text class="ocrTitle" :style="tText">笔尖 OCR 文字模式</text>
         <text class="hintSub" :style="tSub">笔头靠近纸面划动即可识别文字（受系统输入法状态影响）。</text>
-        <div class="inputBox" :style="[tCard, { backgroundColor: t.card }]" @click="editOcrText"><text class="inputText" :style="tText">{{ ocrText || '识别结果会显示在这里，可编辑后插入聊天' }}</text></div>
+        <div class="inputBox" :style="{ backgroundColor: t.card }" @click="editOcrText"><text class="inputText" :style="tText">{{ ocrText || '识别结果会显示在这里，可编辑后插入聊天' }}</text></div>
         <div class="btnRow">
           <div class="pillBtn" :style="tCard" @click="multiline = !multiline"><text class="pillBtnText" :style="tText">{{ multiline ? '多行' : '单行' }}</text></div>
           <div class="pillBtn" :style="tCard" @click="startOcrListen"><text class="pillBtnText" :style="tText">开始监听</text></div>

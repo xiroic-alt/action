@@ -1,6 +1,6 @@
 <template>
   <div class="pageRoot" :style="tBg">
-    <div class="pageHeader" :style="[tBg, { borderColor: t.border }]">
+    <div class="pageHeader" :style="{ backgroundColor: t.bg, borderColor: t.border }">
       <div class="backBtn" :style="tCard" @click="emit('back')"><text class="backTxt" :style="tText">‹</text></div>
       <text class="pageTitle" :style="tText">{{ headerTitle }}</text>
       <text v-if="sub !== 'home'" class="subClose" :style="tAccent" @click="sub = 'home'">返回上级</text>
@@ -8,7 +8,7 @@
 
     <!-- 设置主分组页（对齐原应用顺序） -->
     <scroller v-if="sub === 'home'" class="listArea" scrollDirection="vertical">
-      <div v-for="g in groups" :key="g.key" class="groupBox" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]">
+      <div v-for="g in groups" :key="g.key" class="groupBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <div class="groupHead" :style="tCard" @click="toggleGroup(g.key)">
           <text class="groupTitle" :style="tAccent">{{ g.title }}</text>
           <text class="groupArrow" :style="tSub">{{ openGroups[g.key] ? '▼' : '›' }}</text>
@@ -27,7 +27,7 @@
 
     <!-- 字体大小预览页（对齐原应用 75-150%） -->
     <scroller v-else-if="sub === 'font'" class="listArea" scrollDirection="vertical">
-      <div class="cardBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="cardBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <text class="tipText" :style="tSub">预览效果（未保存前不影响其他页面）</text>
         <text :style="{ fontSize: previewFont(22) + 'px', color: t.ink, fontWeight: 700, marginTop: '8px' }">标题示例：一元二次方程</text>
         <text :style="{ fontSize: previewFont(15) + 'px', color: t.ink, marginTop: '6px' }">正文示例：x = (-b ± √(b² - 4ac)) / 2a。调整字体后所有气泡、菜单、代码块同步缩放。</text>
@@ -44,13 +44,13 @@
 
     <!-- 余额面板 -->
     <scroller v-else-if="sub === 'balance'" class="listArea" scrollDirection="vertical">
-      <div class="cardBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="cardBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <div class="rowBetween">
           <text class="rowTitle" :style="tText">账户余额</text>
           <div class="rkBtn" :style="tCard" @click="refreshBalances"><text class="rkBtnText" :style="tText">{{ balanceLoading ? '刷新中…' : '刷新' }}</text></div>
         </div>
         <text class="tipText" :style="tSub">查询所有配置了“余额查询厂商”的渠道（不查询的渠道自动跳过）。</text>
-        <div v-for="(b, i) in balances" :key="i" class="balItem" :style="[tCard, { backgroundColor: t.card }]">
+        <div v-for="(b, i) in balances" :key="i" class="balItem" :style="{ backgroundColor: t.card }">
           <text class="provName" :style="tText">{{ b.name }}（{{ b.vendor }}）</text>
           <text v-if="b.error" class="errTxt" :style="{ color: t.danger }">查询失败：{{ b.error }}<template v-if="b.items.length"> · 上次结果：{{ b.items[0] }}</template></text>
           <text v-for="(it, j) in b.items" :key="j" class="balText" :style="{ color: t.ok }">{{ it }}</text>
@@ -60,7 +60,7 @@
 
     <!-- 关于页 -->
     <scroller v-else-if="sub === 'about'" class="listArea" scrollDirection="vertical">
-      <div class="cardBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="cardBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <text class="bigTitle" :style="{ color: t.ink }">PenChat (OpenFalcon)</text>
         <text class="provSub" :style="{ color: t.ink }">版本 0.2.0 · OpenFalcon QuickJS 运行时 · 对标 PenChat 0.4.1</text>
         <text class="provSub" :style="{ color: t.ink }">原项目作者：ls-jl · 上游仓库：github.com/ls-jl/PenChat</text>
@@ -73,7 +73,7 @@
 
     <!-- 导入与导出子页 -->
     <scroller v-else class="listArea" scrollDirection="vertical">
-      <div class="cardBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="cardBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <text class="rowTitle" :style="tText">导出聊天</text>
         <text class="tipText" :style="tSub">将最近 20 个会话导出为 Markdown 文件到公共目录 /userdisk/Favorite/PenChat/导出/聊天/（不含 API Key）。</text>
         <div class="btnRow">
@@ -81,7 +81,7 @@
           <div class="rkBtn" :style="tCard" @click="doExportPresets"><text class="rkBtnText" :style="tText">导出预设(.json)</text></div>
         </div>
       </div>
-      <div class="cardBox" :style="[tSurface, { backgroundColor: t.surface }]">
+      <div class="cardBox" :style="{ backgroundColor: t.surface, borderColor: t.border }">
         <text class="rowTitle" :style="tText">导入聊天 / 预设</text>
         <text class="tipText" :style="tSub">支持从系统文件选择器选择 .md / .txt 导入为会话，或导入 .penchat-presets.json 预设文件。</text>
         <div class="btnRow">

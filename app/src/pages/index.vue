@@ -1,5 +1,5 @@
 <template>
-  <div class="appRoot" :class="'appTheme-' + (settings.theme || 'light')" @keyup.back="onBackPress" @touchstart="onRootTouchStart" @touchend="onRootTouchEnd">
+  <div class="appRoot" :style="tBg" :class="'appTheme-' + (settings.theme || 'light')" @keyup.back="onBackPress" @touchstart="onRootTouchStart" @touchend="onRootTouchEnd">
     <!-- 页面切换滑入容器 -->
     <div class="pageViewport" :style="viewportStyle">
       <ChatView
@@ -64,7 +64,7 @@
 
     <!-- Toast 浮层 -->
     <div class="toastBox">
-      <div v-for="t in toastList" :key="t.id" class="toastItem" :style="[tSurface, { backgroundColor: t.surface }, { borderColor: t.border }]"><text class="toastTxt" :style="tText">{{ t.text }}</text></div>
+      <div v-for="t in toastList" :key="t.id" class="toastItem" :style="{ backgroundColor: t.surface, borderColor: t.border }"><text class="toastTxt" :style="tText">{{ t.text }}</text></div>
     </div>
   </div>
 </template>
@@ -106,7 +106,12 @@ export default {
       abortCtrl: null as any,
       offScan: null as null | (() => void),
       pageTransitionX: 0, pageAnimTimer: null as any, scanViewKey: 0,
+      skipEnter: false,
+      pageOpacity: 1, fadeTimer: null as any, fadeDone: null as any, fadeStarted: 0,
     };
+  },
+  watch: {
+    page() { if (this.skipEnter) { this.skipEnter = false; this.pageOpacity = 1; return; } this.pageOpacity = 0.35; this.fadeTo(1, 200); },
   },
   computed: {
     dark(): boolean { return this.settings.theme === "dark"; },
@@ -135,11 +140,7 @@ export default {
     modalScale(): number { return appState.modalScale; },
     modalOpacity(): number { return appState.modalOpacity; },
     toastList(): any[] { return appState.toastList; },
-    viewportStyle(): any {
-      // Pages switch in place: a slide offset that stalls (timers pause with the
-      // display) leaves a blank band and made entering and leaving look alike.
-      return {};
-    },
+    viewportStyle(): any { return { opacity: this.pageOpacity }; },
   },
   mounted() {
     const self = this as any;
@@ -320,16 +321,33 @@ export default {
     },
     back() {
       if (this.page === 'collage') { (this.$refs.collage as any)?.closeView(); return; }
-      if (this.page === "scan") { this.page = "chat"; this.scanViewKey++; return; }
+      if (this.page === "scan") { this.scanViewKey++; this.leaveTo("chat", null); return; }
       if (this.viewStack.length) {
         const prev = this.viewStack.pop()!;
-        this.page = prev.page; this.subArg = prev.arg || null;
-      } else this.page = "chat";
-      this.animateEnter();
+        this.leaveTo(prev.page, prev.arg || null);
+      } else this.leaveTo("chat", null);
     },
-    animateEnter() {
-      this.pageTransitionX = 0;
-      if (this.pageAnimTimer) { clearInterval(this.pageAnimTimer); this.pageAnimTimer = null; }
+    animateEnter() { this.pageTransitionX = 0; },
+    finishFade() {
+      if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
+      if (this.fadeDone) { const done = this.fadeDone; this.fadeDone = null; done(); }
+    },
+    fadeTo(target: number, ms: number, done?: () => void) {
+      this.finishFade();
+      const start = this.pageOpacity, t0 = Date.now();
+      this.fadeDone = done || null;
+      const step = () => {
+        const k = Math.min(1, (Date.now() - t0) / ms);
+        this.pageOpacity = start + (target - start) * k;
+        if (k >= 1) this.finishFade();
+      };
+      step();
+      this.fadeTimer = setInterval(step, 16);
+      setTimeout(() => { if (this.fadeTimer) this.finishFade(); }, ms + 80);
+    },
+    leaveTo(page: string, arg: any) {
+      this.finishFade();
+      this.fadeTo(0, 140, () => { this.skipEnter = true; this.page = page; this.subArg = arg || null; this.pageOpacity = 1; });
     },
     onBackPress() {
       if (appState.modal) { closeModal(); return; }
@@ -675,7 +693,7 @@ export default {
       if (this.settings.autoSendCaptured && this.pendingImages.length === 1) this.onSubmit("请分析这张扫描内容");
     },
     onScanOcrText(text: string) { this.page = "chat"; this.draft = (this.draft ? this.draft + "\n" : "") + text; },
-    stopScanAndBack() { this.page = "chat"; this.scanViewKey++; },
+    stopScanAndBack() { this.scanViewKey++; this.leaveTo("chat", null); },
     openScanPage() { this.scanViewKey++; this.page = "scan"; },
     onOpenWebSources(m: Msg) { this.nav("webSources", { sources: m.meta.sources || [] }); },
     onOpenSource(s: any) {
