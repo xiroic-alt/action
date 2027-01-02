@@ -60,7 +60,7 @@
     "tests/test_capture_contract.cpp": "b196033a0b94d151ac923c761c6d8b2d5cd20b67b319fad40a548802561738cd",
     "tests/test_canvas_rows.cpp": "fbd6eaee44192abf19b4422db2d3a703247366acd36b033c9fac26427ff9601a",
     "src/png.hpp": "d04bc725eb9b47c6eec4d8057a49d2cd1414888e2e060f53a779539da1733d6a",
-    "src/png.cpp": "b6b62b52f22070ad7ba280f4ca627392b12b43db352e91c191f0dd315e1de3eb",
+    "src/png.cpp": "1a5ac7aeeb93c12f79517ac51c82d8d8568f680f8b064d3ee0d41227bf1134fc",
     "board-compat.hpp": "e6b67a5f6e596ac972a7702495f403ac54ba7c0993d07fa38f229a533965f34c",
     "tests/test_profile.cpp": "0a1d3b5fe41ab5140050b78f3cbf728681328053053d26059d2b3379fb1c24a1",
     "src/ocr_image.hpp": "de66eceef382d19633a3c22505972b66e107b659873aa03a9638e7e602fa810f",

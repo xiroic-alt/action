@@ -1,5 +1,6 @@
 #include "png.hpp"
 #include <cerrno>
+#include <cstring>
 #include <chrono>
 #include <fcntl.h>
 #include <png.h>
@@ -94,7 +95,6 @@ void writeGrayPng(const std::string &path, int w, int h,
     throw std::runtime_error("scan PNG failed");
   }
 }
-} // namespace penchat_scan
 bool readGrayPng(const std::string &path, int &width, int &height,
                  std::vector<std::uint8_t> &pixels) {
   png_image image;
@@ -119,4 +119,5 @@ bool readGrayPng(const std::string &path, int &width, int &height,
   png_image_free(&image);
   return width > 0 && height > 0;
 }
-}
+
+} // namespace penchat_scan
