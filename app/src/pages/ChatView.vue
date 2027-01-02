@@ -212,7 +212,7 @@ export default {
   },
   computed: {
     dark(): boolean { return (this.settings as any).theme === "dark"; },
-    tComposer(): any { return { backgroundColor: this.t.bg, borderTopColor: this.t.border }; },
+    tComposer(): any { return { backgroundColor: this.t.bg }; },
     tInputText(): any { return { color: this.draft ? this.t.ink : this.t.faint, fontSize: this.fs(15) + "px" }; },
     fs(): (base: number) => number {
       return (base: number) => Math.round(base * ((this.settings as any).fontPercent || 100) / 100);
@@ -424,7 +424,7 @@ export default {
 .draftPreview { align-items:center; height:106px; }
 .draftTip { font-size:13px; line-height:18px; }
 .bottomSpacer { height: 70px; background-color: #F7F3EB; }
-.composerBox { padding: 2px 10px 4px 10px; }
+.composerBox { padding: 2px 10px 6px 10px; }
 .composerRow { flex-direction: row; align-items: center; height: 48px; border-radius: 24px; border-width: 1px; padding: 0 6px; }
 .ringWrap { width: 44px; height: 44px; align-items: center; justify-content: center; margin-right: 8px; position: relative; }
 .ringArc { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 22px; border-width: 2px; }
@@ -432,7 +432,7 @@ export default {
 .plusGlyph { font-size: 18px; font-weight: 700; }
 .modelPill { height: 36px; border-radius: 18px; padding: 0 14px; align-items: center; justify-content: center; margin-right: 8px; }
 .modelPillText { font-size: 14px; font-weight: 700; lines: 1; text-overflow: ellipsis; }
-.composerBox { padding: 2px 12px 2px 12px; height: 50px; background-color: #F7F3EB; border-top-width: 1px; border-top-color: #E9E4DA; }
+.composerBox { padding: 2px 12px 2px 12px; height: 50px; background-color: #F7F3EB; }
 .inputRow { flex-direction: row; align-items: center; height: 46px; }
 .cmpBtn { font-size: 15px; font-weight: 700; height: 40px; line-height: 40px; border-radius: 20px; padding: 0 14px; margin-right: 6px; }
 .inputRow { flex-direction: row; align-items: center; }
