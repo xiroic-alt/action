@@ -53,14 +53,21 @@ class PhaseTracker {
         cv::Point2d shift = cv::phaseCorrelate(prev_, win, cv::Mat(), &response);
         prev_ = win.clone();
         float dx = -float(shift.x);
+        float dy = -float(shift.y);
         // 相位相关对亚像素位移敏感；低响应/异常值时保守归零，避免噪声累积。
         if (!std::isfinite(response) || response < 0.10 ||
             !std::isfinite(dx) || std::fabs(dx) > 16.f) {
             dx = 0.f;
         }
+        // 纵向：允许跨行扫描。小幅噪声（<0.4 匹配像素，约 1.3 原始像素）
+        // 归零以避免单行扫描时上下漂移；真实跨行移动远大于该阈值。
+        if (!std::isfinite(response) || response < 0.10 ||
+            !std::isfinite(dy) || std::fabs(dy) > 24.f) {
+            dy = 0.f;
+        }
+        if (std::fabs(dy) < 0.40f) dy = 0.f;
         p.dx = dx;
-        // 水平字行扫描：锁定纵向，避免垂直噪声累积造成重影。
-        p.dy = 0.f;
+        p.dy = dy;
         p.angle_degrees = 0.f;
         p.scale_delta = 0.f;
         ++count_;
