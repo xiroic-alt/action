@@ -15,6 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check that every UI character exists in the pen font
+        run: python3 tools/check_glyphs.py
+
       - uses: pnpm/action-setup@v4
         with:
           version: 11.28.2

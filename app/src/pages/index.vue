@@ -35,42 +35,43 @@
         @updateSettings="updateSettings" @viewArchive="onViewArchive" @openSource="onOpenSource" @scalePlot="onScalePlot"
         @toggleMemory="updateSettings({ memoryEnabled: $event })" />
       <ScanView v-else-if="page === 'scan'" :key="scanViewKey" :theme="settings.theme || 'light'" @close="stopScanAndBack" @done="onScanDone" @append="appendScan" :queued="pendingImages.length" @ocrText="onScanOcrText" />
-      <OnboardingView v-else-if="page === 'onboarding'" @done="finishOnboarding" />
+      <OnboardingView v-else-if="page === 'onboarding'" :theme="settings.theme || 'light'" @done="finishOnboarding" />
     </div>
 
     <!-- 全局弹窗（带缩放淡入动画） -->
     <div v-if="modal" class="modalLayer" :style="{ opacity: modalOpacity }" @click="cancelModal">
-      <div class="modalCard" :style="{ transform: 'scale(' + modalScale + ')' }" @click.stop>
-        <text class="modalTitle">{{ modal.title }}</text>
-        <text v-if="modal.body" class="modalBody">{{ modal.body }}</text>
+      <div class="modalCard" :style="[tSurface, { transform: 'scale(' + modalScale + ')' }]" @click.stop>
+        <text class="modalTitle" :style="tText">{{ modal.title }}</text>
+        <text v-if="modal.body" class="modalBody" :style="tSub">{{ modal.body }}</text>
         <div v-if="modal.inputPlaceholder || modal.hasInput" class="modalInputBox">
-          <RkTextField :value="modal.inputValue" :placeholder="modal.inputPlaceholder || '请输入…'" :inputType="modal.inputType || 'text'" @input="onModalInput" />
+          <RkTextField :value="modal.inputValue" :placeholder="modal.inputPlaceholder || '请输入…'" :inputType="modal.inputType || 'text'" :theme="settings.theme || 'light'" @input="onModalInput" />
           <div class="btnRowModal">
-            <div class="rkBtn" @click="imeEditModal"><text class="rkBtnText">输入法编辑</text></div>
+            <div class="rkBtn" :style="tCard" @click="imeEditModal"><text class="rkBtnText" :style="tText">输入法编辑</text></div>
           </div>
         </div>
         <!-- 选项列表型弹窗 -->
         <scroller v-if="modal.options && modal.options.length" class="optScroller" scrollDirection="vertical">
           <div v-for="(opt, i) in modal.options" :key="i" class="optItem" @click="chooseOption(opt)">
-            <text class="optText">{{ opt.label }}</text>
+            <text class="optText" :style="tText">{{ opt.label }}</text>
           </div>
         </scroller>
         <div class="modalBtns">
-          <div class="rkBtn rkBtnOutline" @click="cancelModal"><text class="rkBtnText">{{ modal.cancelText || '取消' }}</text></div>
-          <div class="rkBtn" v-if="!modal.options || !modal.options.length" @click="confirmModal"><text class="rkBtnText">{{ modal.confirmText || '确定' }}</text></div>
+          <div class="rkBtn" :style="tCard" @click="cancelModal"><text class="rkBtnText" :style="tText">{{ modal.cancelText || '取消' }}</text></div>
+          <div class="rkBtn" :style="primary" v-if="!modal.options || !modal.options.length" @click="confirmModal"><text class="rkBtnText" :style="{ color: t.onAccent }">{{ modal.confirmText || '确定' }}</text></div>
         </div>
       </div>
     </div>
 
     <!-- Toast 浮层 -->
     <div class="toastBox">
-      <div v-for="t in toastList" :key="t.id" class="toastItem"><text class="toastTxt">{{ t.text }}</text></div>
+      <div v-for="t in toastList" :key="t.id" class="toastItem" :style="tSurface"><text class="toastTxt" :style="tText">{{ t.text }}</text></div>
     </div>
   </div>
 </template>
 
 <script lang="ts">
 import { onScanResult, setClipboardText, pickFile, openIme } from "@openfalcon/sdk";
+import { themeMixin } from "../lib/theme";
 import CollageView from "./CollageView.vue";
 import ChatView from "./ChatView.vue";
 import ModelsView from "./ModelsView.vue";
@@ -88,6 +89,7 @@ import RkTextField from "../components/RkTextField.vue";
 export default {
   name: "PenChatRoot",
   components: {CollageView, ChatView, ModelsView, SettingsView, SubPages, ScanView, OnboardingView, RkTextField},
+  mixins: [themeMixin],
   data() {
     return {
       page: "chat", subArg: null as any, viewStack: [] as { page: string; arg?: any }[],
@@ -107,6 +109,7 @@ export default {
     };
   },
   computed: {
+    dark(): boolean { return this.settings.theme === "dark"; },
     activeProvider(): Provider | null {
       const p = this.providers.find((x) => x.id === (this.session?.defaultProviderId || "")) || this.providers[0] || null;
       if (p && this.session?.defaultModelId) {
@@ -422,7 +425,7 @@ export default {
             const idx = this.messages.findIndex((m) => m.id === aiMsg.id);
             if (idx >= 0) {
               const updated: Msg = {
-                ...this.messages[idx], text: (pText || "") + (pText ? "\n\n" : "") + "❌ " + err.message, reasoning: pReason || "", status: "error",
+                ...this.messages[idx], text: (pText || "") + (pText ? "\n\n" : "") + "× " + err.message, reasoning: pReason || "", status: "error",
               };
               this.messages.splice(idx, 1, updated);
               saveMsg(updated);

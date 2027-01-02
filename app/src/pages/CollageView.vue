@@ -2,19 +2,19 @@
   <div class="joinPage" :style="{backgroundColor: dark ? '#151515' : '#F7F3EB'}">
     <div class="joinBar">
       <text class="joinBtn" :style="chip" @click="closeView">{{ result ? '取消拼图' : '返回' }}</text>
-      <text class="joinTitle" :style="ink">{{ result ? '拼图预览' : '待发图片' }}</text>
-      <text class="joinCount" :style="ink">{{ result ? images.length + ' 张  ·  ' + result.width + ' × ' + result.height : (selected + 1) + ' / ' + images.length }}</text>
+      <text class="joinTitle" :style="tText">{{ result ? '拼图预览' : '待发图片' }}</text>
+      <text class="joinCount" :style="tText">{{ result ? images.length + ' 张  ·  ' + result.width + ' × ' + result.height : (selected + 1) + ' / ' + images.length }}</text>
       <template v-if="result">
         <text class="joinBtn" :style="chip" @click="saveAlbum">保存到相册</text>
-        <text class="joinBtn joinPrimary" @click="accept">使用长图</text>
+        <text class="joinBtn" :style="primary" @click="accept">使用长图</text>
       </template>
       <template v-else-if="!working">
         <text v-if="images.length > 1" class="joinBtn" :style="chip" @click="step(-1)">上一张</text>
         <text v-if="images.length > 1" class="joinBtn" :style="chip" @click="step(1)">下一张</text>
         <text v-if="selected > 0" class="joinBtn" :style="chip" @click="move(-1)">前移</text>
         <text v-if="selected + 1 < images.length" class="joinBtn" :style="chip" @click="move(1)">后移</text>
-        <text class="joinBtn joinRemove" @click="remove">移除</text>
-        <text v-if="images.length > 1" class="joinBtn joinPrimary" @click="compose">拼图</text>
+        <text class="joinBtn" :style="danger" @click="remove">移除</text>
+        <text v-if="images.length > 1" class="joinBtn" :style="primary" @click="compose">拼图</text>
       </template>
     </div>
     <div v-if="working" class="joinStage"><text class="joinMessage">正在合成 {{ images.length }} 张扫描图…</text></div>
@@ -29,14 +29,14 @@
 </template>
 <script lang="ts">
 import { joinScans } from '../lib/collage';
+import { themeMixin } from '../lib/theme';
 export default {
   name: 'CollageView',
+  mixins: [themeMixin],
   props: { images: { type:Array, required:true }, start:{type:Number,default:0}, auto:{type:Boolean,default:false}, dark:{type:Boolean,default:false} },
   data() { return { selected: this.start, result: null as null | ReturnType<typeof joinScans>, working:false, error:'', enlarged:false, delay:null as any, saved:false }; },
   computed: {
     shown():string { return this.result ? this.result.uri : this.images[this.selected]; },
-    ink():any { return {color:this.dark?'#F2EFE9':'#201B16'}; },
-    chip():any { return {backgroundColor:this.dark?'#32314C':'#E5E3FB',color:this.dark?'#DAD7FF':'#383699'}; },
   },
   mounted(){ if(this.auto) this.compose(); },
   beforeDestroy(){ clearTimeout(this.delay); this.dropPreview(); },
@@ -91,8 +91,6 @@ export default {
 .joinTitle { font-size:18px; font-weight:700; margin-left:10px; }
 .joinCount { flex:1; font-size:15px; margin-left:12px; }
 .joinBtn { font-size:16px; font-weight:700; line-height:44px; height:44px; border-radius:22px; padding:0 16px; margin-right:6px; }
-.joinPrimary { color:#FFFFFF; background-color:#514CC4; }
-.joinRemove { color:#A1252A; background-color:#FCE4E3; }
 .joinStage { width:936px; height:176px; background-color:#FFFFFF; align-items:center; justify-content:center; border-radius:12px; overflow:hidden; }
 .joinMessage { font-size:18px; color:#353150; }
 .joinCaption { font-size:14px; line-height:32px; height:32px; text-align:center; }

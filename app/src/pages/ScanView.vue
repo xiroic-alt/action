@@ -26,7 +26,7 @@
           <text class="hintSub" :style="tSub">多张拼图：每行扫完点「再扫一张」，最后点「用图」回到聊天页拼图</text>
         </div>
       </div>
-      <div v-else class="resultBox" @click="zoomed = !zoomed">
+      <div v-else class="resultBox" :style="tSurface" @click="zoomed = !zoomed">
         <image :src="fileSrc(imagePath)" :style="zoomed ? {width:'936px',height:'204px'} : {width:'936px',height:'166px'}" resize="contain" />
       </div>
     </div>
@@ -52,6 +52,7 @@
 <script lang="ts">
 
 import { saveScan } from "../lib/collage";
+import { themeMixin } from "../lib/theme";
 import { toast, onScanResult, recognizeImageFile } from "@openfalcon/sdk";
 import { openIme } from "@openfalcon/sdk";
 
@@ -126,6 +127,7 @@ function decodeB64(s: string): Uint8Array {
 export default {
   name: "ScanView",
   components: {},
+  mixins: [themeMixin],
   props: { queued: {type:Number, default:0}, theme: { type: String, default: "light" } },
   data() {
     return {
@@ -139,16 +141,8 @@ export default {
     };
   },
   computed: {
-    chip(): any { return {...this.tAccentBg,...this.tAccent}; },
     title(): string { return this.useOcrMode ? "笔尖文字扫描" : "划扫拼接成图"; },
     dark(): boolean { return this.theme === "dark"; },
-    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
-    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
-    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
-    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
-    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
-    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
-    tAccentBg(): any { return { backgroundColor: this.dark ? "#2A2A4A" : "#E5E3FB" }; },
   },
   mounted() {
     (this as any).scanEpoch = ((globalThis as any).__ofScanEpoch || 0) + 1;

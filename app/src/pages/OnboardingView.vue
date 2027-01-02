@@ -1,31 +1,35 @@
 <template>
-  <div class="obRoot">
+  <div class="obRoot" :style="tBg">
     <div class="obTop">
-      <text class="obStep">{{ idx + 1 }} / 7</text>
-      <text v-if="idx >= 3" class="obSkip" @click="finish">跳过引导</text>
+      <text class="obStep" :style="tAccent">{{ idx + 1 }} / 7</text>
+      <text v-if="idx >= 3" class="obSkip" :style="tSub" @click="finish">跳过引导</text>
     </div>
-    <div class="obCard" :style="{ transform: 'translateX(' + slideX + 'px)' }">
-      <text class="obTitle">{{ page.title }}</text>
-      <text class="obDesc">{{ page.desc }}</text>
+    <div class="obCard" :style="[tSurface, { transform: 'translateX(' + slideX + 'px)' }]">
+      <text class="obTitle" :style="tText">{{ page.title }}</text>
+      <text class="obDesc" :style="tSub">{{ page.desc }}</text>
       <div class="obDemo">
-        <div class="obBubbleA"><text class="obBubbleText">{{ page.demoUser }}</text></div>
-        <div class="obBubbleB"><text class="obBubbleText">{{ page.demoAi }}</text></div>
+        <div class="obBubbleA" :style="primary"><text class="obBubbleText" :style="{ color: t.onAccent }">{{ page.demoUser }}</text></div>
+        <div class="obBubbleB" :style="tCard"><text class="obBubbleText" :style="tText">{{ page.demoAi }}</text></div>
       </div>
     </div>
     <div class="obBtns">
-      <div class="rkBtn" v-if="idx > 0" @click="go(idx - 1)"><text class="rkBtnText">上一页</text></div>
-      <div class="rkBtn rkBtnPrimary" v-if="idx < 6" @click="go(idx + 1)"><text class="rkBtnText rkBtnTextLight">{{ idx < 2 ? '下一页' : '下一步' }}</text></div>
-      <div class="rkBtn rkBtnPrimary" @click="finish"><text class="rkBtnText rkBtnTextLight">开始使用 PenChat</text></div>
+      <div class="rkBtn" :style="tCard" v-if="idx > 0" @click="go(idx - 1)"><text class="rkBtnText" :style="tText">上一页</text></div>
+      <div class="rkBtn" :style="primary" v-if="idx < 6" @click="go(idx + 1)"><text class="rkBtnText" :style="{ color: t.onAccent }">{{ idx < 2 ? '下一页' : '下一步' }}</text></div>
+      <div class="rkBtn" :style="primary" @click="finish"><text class="rkBtnText" :style="{ color: t.onAccent }">开始使用 PenChat</text></div>
     </div>
   </div>
 </template>
 
 <script lang="ts">
+import { themeMixin } from "../lib/theme";
 
 export default {
   name: "OnboardingView",
   components: {},
+  mixins: [themeMixin],
+  props: { theme: { type: String, default: "light" } },
   computed: {
+    dark(): boolean { return this.theme === "dark"; },
     page(): any { return (this.pages as any[])[this.idx] || (this.pages as any[])[0]; },
   },
   data() {

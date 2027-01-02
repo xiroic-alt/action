@@ -11,7 +11,7 @@
       <div v-for="g in groups" :key="g.key" class="groupBox" :style="tSurface">
         <div class="groupHead" :style="tCard" @click="toggleGroup(g.key)">
           <text class="groupTitle" :style="tAccent">{{ g.title }}</text>
-          <text class="groupArrow" :style="tSub">{{ openGroups[g.key] ? '▾' : '▸' }}</text>
+          <text class="groupArrow" :style="tSub">{{ openGroups[g.key] ? '▼' : '›' }}</text>
         </div>
         <div v-if="openGroups[g.key]" class="groupBody">
           <div v-for="row in g.rows" :key="row.key" class="settingRow" @click="onRowClick(row)">
@@ -33,11 +33,11 @@
         <text :style="{ fontSize: previewFont(15) + 'px', color: '#4A443B', marginTop: '6px' }">正文示例：x = (-b ± √(b² - 4ac)) / 2a。调整字体后所有气泡、菜单、代码块同步缩放。</text>
         <text class="bigVal" :style="{ fontSize: previewFont(18) + 'px', color: '#5B57D6', marginTop: '10px' }">当前预览：{{ fontDraft }}%</text>
         <div class="chipRow">
-          <div class="rkChip" v-for="v in [75, 85, 95, 100, 110, 125, 150]" :key="v" :class="{ 'rkChipOn': fontDraft === v }" @click="fontDraft = v"><text class="rkChipText" :class="{ 'rkChipTextOn': fontDraft === v }">{{ v + '%' }}</text></div>
+          <div class="rkChip" v-for="v in [75, 85, 95, 100, 110, 125, 150]" :key="v" :style="fontDraft === v ? primary : tCard" @click="fontDraft = v"><text class="rkChipText" :style="fontDraft === v ? { color: t.onAccent } : tText">{{ v + '%' }}</text></div>
         </div>
         <div class="btnRow">
-          <div class="rkBtn" @click="fontDraft = 100"><text class="rkBtnText">恢复默认</text></div>
-          <div class="rkBtn rkBtnPrimary" @click="saveFont"><text class="rkBtnText rkBtnTextLight">保存</text></div>
+          <div class="rkBtn" :style="tCard" @click="fontDraft = 100"><text class="rkBtnText" :style="tText">恢复默认</text></div>
+          <div class="rkBtn" :style="primary" @click="saveFont"><text class="rkBtnText" :style="{ color: t.onAccent }">保存</text></div>
         </div>
       </div>
     </scroller>
@@ -47,7 +47,7 @@
       <div class="cardBox" :style="tSurface">
         <div class="rowBetween">
           <text class="rowTitle" :style="tText">账户余额</text>
-          <div class="rkBtn" @click="refreshBalances"><text class="rkBtnText">{{ balanceLoading ? '刷新中…' : '刷新' }}</text></div>
+          <div class="rkBtn" :style="tCard" @click="refreshBalances"><text class="rkBtnText" :style="tText">{{ balanceLoading ? '刷新中…' : '刷新' }}</text></div>
         </div>
         <text class="tipText" :style="tSub">查询所有配置了“余额查询厂商”的渠道（不查询的渠道自动跳过）。</text>
         <div v-for="(b, i) in balances" :key="i" class="balItem" :style="tCard">
@@ -66,7 +66,7 @@
         <text class="provSub">原项目作者：ls-jl · 上游仓库：github.com/ls-jl/PenChat</text>
         <text class="provSub">本移植基于 OpenFalcon SDK（MIT License）编写，保留与上游一致的核心交互、模型配置与提示词预设。</text>
         <div class="btnRow">
-          <div class="rkBtn" @click="emit('onboarding')"><text class="rkBtnText">重看 7 页使用引导</text></div>
+          <div class="rkBtn" :style="tCard" @click="emit('onboarding')"><text class="rkBtnText" :style="tText">重看 7 页使用引导</text></div>
         </div>
       </div>
     </scroller>
@@ -78,15 +78,15 @@
         <text class="tipText" :style="tSub">将最近 20 个会话导出为 Markdown 文件到公共目录 /userdisk/Favorite/PenChat/导出/聊天/（不含 API Key）。</text>
         <div class="btnRow">
           <div class="rkBtn rkBtnPrimary" @click="doExportChats"><text class="rkBtnText rkBtnTextLight">导出全部会话(.md)</text></div>
-          <div class="rkBtn" @click="doExportPresets"><text class="rkBtnText">导出预设(.json)</text></div>
+          <div class="rkBtn" :style="tCard" @click="doExportPresets"><text class="rkBtnText" :style="tText">导出预设(.json)</text></div>
         </div>
       </div>
       <div class="cardBox" :style="tSurface">
         <text class="rowTitle" :style="tText">导入聊天 / 预设</text>
         <text class="tipText" :style="tSub">支持从系统文件选择器选择 .md / .txt 导入为会话，或导入 .penchat-presets.json 预设文件。</text>
         <div class="btnRow">
-          <div class="rkBtn" @click="doImportChat"><text class="rkBtnText">导入聊天(.md/.txt)</text></div>
-          <div class="rkBtn" @click="doImportPresets"><text class="rkBtnText">导入预设(.json)</text></div>
+          <div class="rkBtn" :style="tCard" @click="doImportChat"><text class="rkBtnText" :style="tText">导入聊天(.md/.txt)</text></div>
+          <div class="rkBtn" :style="tCard" @click="doImportPresets"><text class="rkBtnText" :style="tText">导入预设(.json)</text></div>
         </div>
         <text class="tipText" :style="tSub">持久化导出目录：{{ settings.persistentExportDir ? '开启（保留导出文件）' : '关闭（普通导出仍保留，便于分享）' }}</text>
       </div>
@@ -96,6 +96,7 @@
 
 <script lang="ts">
 import { toast, openIme, pickFile, setKeepScreenOn } from "@openfalcon/sdk";
+import { themeMixin } from "../lib/theme";
 import { httpGet, getGripHand, setGripHand, getRuntimeInfo } from "@openfalcon/sdk";
 import type { Settings, ChatSession, Provider } from "../lib/types";
 import { loadPresets, savePreset, getDb, saveSession, loadMessages } from "../lib/db";
@@ -105,6 +106,7 @@ import { uid, exportSessionMarkdown } from "../lib/service";
 export default {
   name: "SettingsView",
   components: {},
+  mixins: [themeMixin],
   props: {
     settings: { type: Object, required: true },
     initialSub: { type: String, default: "" },
@@ -122,12 +124,6 @@ export default {
   },
   computed: {
     dark(): boolean { return (this.settings as any)?.theme === "dark"; },
-    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
-    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
-    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
-    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
-    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
-    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
 
     headerTitle(): string {
       if (this.sub === "font") return "字体大小";

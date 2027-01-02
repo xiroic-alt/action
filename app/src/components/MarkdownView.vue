@@ -48,6 +48,7 @@
 import { MdBlock } from "@openfalcon/ui";
 import { parseMarkdown, type MdBlock } from "../lib/markdown";
 import { setClipboardText, toast } from "@openfalcon/sdk";
+import { tokens } from "../lib/theme";
 
 export default {
   name: "MarkdownView",
@@ -57,19 +58,20 @@ export default {
     fs(): number { return this.fontSize as number; },
     wrapStyle(): any { return { marginBottom: "4px" }; },
     dark(): boolean { return this.theme === "dark"; },
-    textColor(): string { return this.dark ? "#F2EFE9" : "#201B16"; },
+    tk(): any { return tokens(this.dark ? "dark" : "light"); },
+    textColor(): string { return this.tk.ink; },
     styleH1(): any { return { fontSize: Math.round(this.fs * 1.3) + "px", fontWeight: "700", color: this.textColor }; },
     styleH2(): any { return { fontSize: Math.round(this.fs * 1.2) + "px", fontWeight: "700", color: this.textColor }; },
     styleH3(): any { return { fontSize: Math.round(this.fs * 1.1) + "px", fontWeight: "700", color: this.textColor }; },
     styleText(): any { return { fontSize: this.fs + "px", color: this.textColor, lineHeight: Math.round(this.fs * 1.45) + "px" }; },
     styleCode(): any { return { fontSize: Math.round(this.fs * 0.85) + "px", color: "#f8fafc", whiteSpace: "pre" }; },
     styleTable(): any { return { fontSize: Math.round(this.fs * 0.88) + "px", color: this.textColor }; },
-    styleMath(): any { return { fontSize: Math.round(this.fs * 0.92) + "px", color: this.dark ? "#fde68a" : "#8A5A00" }; },
-    quoteStyle(): any { return { backgroundColor: this.dark ? "#1c1d24" : "#F0EBE0" }; },
-    headCellStyle(): any { return { backgroundColor: this.dark ? "#2a2c35" : "#E7E1D6", borderColor: this.dark ? "#3a3d48" : "#DDD6C9" }; },
-    cellStyle(): any { return { borderColor: this.dark ? "#2e303a" : "#DDD6C9" }; },
-    mathBoxStyle(): any { return { backgroundColor: this.dark ? "#1b1c26" : "#EFEAE0" }; },
-    hrStyle(): any { return { backgroundColor: this.dark ? "#34363f" : "#E2DACB" }; },
+    styleMath(): any { return { fontSize: Math.round(this.fs * 0.92) + "px", color: this.dark ? "#F5D67B" : "#8A5A00" }; },
+    quoteStyle(): any { return { backgroundColor: this.tk.card }; },
+    headCellStyle(): any { return { backgroundColor: this.tk.card, borderColor: this.tk.border }; },
+    cellStyle(): any { return { borderColor: this.tk.border }; },
+    mathBoxStyle(): any { return { backgroundColor: this.tk.card }; },
+    hrStyle(): any { return { backgroundColor: this.tk.border }; },
   },
   methods: {
     copyCode(code: string) {

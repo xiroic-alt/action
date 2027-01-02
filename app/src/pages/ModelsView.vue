@@ -10,7 +10,7 @@
 
     <!-- Provider 列表（对齐原应用模型管理首页） -->
     <scroller v-if="view === 'providerList'" class="listArea" scrollDirection="vertical">
-      <div v-for="p in providers" :key="p.id" class="provCard" @click="openProvider(p)">
+      <div v-for="p in providers" :key="p.id" class="provCard" :style="tSurface" @click="openProvider(p)">
         <div class="rowBetween">
           <text class="provName" :style="tText">{{ p.name }}</text>
           <text class="provTag">{{ apiLabel(p.api) }}</text>
@@ -26,14 +26,14 @@
     <scroller v-else-if="view === 'providerDetail'" class="listArea" scrollDirection="vertical">
       <text class="secTitle">基本信息</text>
       <div class="formCard" :style="tSurface">
-        <RkTextField :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.name" label="名称" placeholder="渠道名称" @input="pf.name = $event" />
         <text class="lbl" :style="tSub">接口类型</text>
         <div class="chipRow">
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'responses' }" @click="pf.api = 'responses'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'responses' }">Responses</text></div>
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'chat' }" @click="pf.api = 'chat'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'chat' }">Chat Completions</text></div>
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.api === 'anthropic' }" @click="pf.api = 'anthropic'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.api === 'anthropic' }">Anthropic Messages</text></div>
         </div>
-        <RkTextField :value="pf.baseUrl" label="Base URL" placeholder="https://api.example.com/v1" @input="pf.baseUrl = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.baseUrl" label="Base URL" placeholder="https://api.example.com/v1" @input="pf.baseUrl = $event" />
         <div class="keyBox" :style="tCard">
           <div class="rowBetween">
             <text class="keyText" :style="tSub">API Key：{{ keyVisible ? pf.apiKey : maskKey(pf.apiKey) }}</text>
@@ -57,7 +57,7 @@
           <div class="rkBtn rkBtnOutline" @click="manualModelModal"><text class="rkBtnText" :style="tText">手动添加</text></div>
         </div>
         <text v-if="fetchTip" class="tipText">{{ fetchTip }}</text>
-        <div v-if="candidates.length" class="candBox">
+        <div v-if="candidates.length" class="candBox" :style="tCard">
           <text class="lbl" :style="tSub">候选（勾选后点“添加所选”）：</text>
           <div class="btnRow">
             <div class="rkBtn rkBtnPrimary" @click="addPicked"><text class="rkBtnText rkBtnTextLight">{{ '添加所选(' + pickedList.length + ')' }}</text></div>
@@ -65,11 +65,11 @@
             <div class="rkBtn rkBtnFlat" @click="candidates = []"><text class="rkBtnText" :style="tText">清空候选</text></div>
           </div>
           <div v-for="m in candidates" :key="m" class="candRow" @click="togglePick(m)">
-            <text class="candCheck">{{ pickedMap[m] ? '☑' : '☐' }}</text>
+            <text class="candCheck">{{ pickedMap[m] ? '■' : '□' }}</text>
             <text class="candName" :style="tText">{{ m }}</text>
           </div>
         </div>
-        <div v-for="m in draftModels" :key="m.id" class="modelRow">
+        <div v-for="m in draftModels" :key="m.id" class="modelRow" :style="tCard">
           <div class="modelRowMain" @click="openModel(m)">
             <text class="mName" :style="tText">{{ m.displayName || m.name }}</text>
             <text class="mSub" :style="tSub">{{ m.name }} · 窗口 {{ m.contextBudget }} · {{ m.enabled ? '已启用' : '已停用' }}</text>
@@ -115,10 +115,10 @@
     <!-- 模型详情编辑页（对齐原应用模型设置页） -->
     <scroller v-else class="listArea" scrollDirection="vertical">
       <div class="formCard" :style="tSurface">
-        <RkTextField :value="mf.name" label="模型 ID（API 调用名）" @input="mf.name = $event" />
-        <RkTextField :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.name" label="模型 ID（API 调用名）" @input="mf.name = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="mf.displayName" label="显示名称" placeholder="留空则用模型 ID" @input="mf.displayName = $event" />
         <div class="btnRow">
-          <div class="rkBtn" :style="tCard" @click="autofillFacts"><text class="rkBtnText" :style="tText">✦ 能力库自动填充</text></div>
+          <div class="rkBtn" :style="tCard" @click="autofillFacts"><text class="rkBtnText" :style="tText">★ 能力库自动填充</text></div>
           <text v-if="mf.catalogHit" class="tipText">{{ mf.catalogHit }}</text>
         </div>
         <text class="lbl" :style="tSub">最大上下文（tokens，当前 {{ mf.contextBudget }}）</text>
@@ -156,6 +156,7 @@
 
 <script lang="ts">
 import { openIme, toast } from "@openfalcon/sdk";
+import { themeMixin } from "../lib/theme";
 import { listModels } from "../lib/api";
 import { matchModelFacts } from "../lib/catalog";
 import { saveProviderFull, deleteProvider as dbDeleteProvider, saveModelRow, loadProviders } from "../lib/db";
@@ -166,6 +167,7 @@ import RkTextField from "../components/RkTextField.vue";
 export default {
   name: "ModelsView",
   components: {RkTextField},
+  mixins: [themeMixin],
   props: { providers: { type: Array, default: () => [] }, theme: { type: String, default: "light" } },
   data() {
     return {
@@ -197,12 +199,6 @@ export default {
   },
   computed: {
     dark(): boolean { return this.theme === "dark"; },
-    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
-    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
-    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
-    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
-    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
-    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
     headerTitle(): string {
       if (this.view === "providerList") return "模型管理";
       if (this.view === "providerDetail") return this.editingProviderId ? "渠道详情" : "新增渠道";

@@ -7,9 +7,9 @@
 
     <!-- 预设列表与管理 -->
     <scroller v-if="kind === 'presets'" class="listArea" scrollDirection="vertical">
-      <div v-for="p in presets" :key="p.id" class="card" @click="editPreset(p)">
+      <div v-for="p in presets" :key="p.id" class="card" :style="tSurface" @click="editPreset(p)">
         <div class="rowBetween">
-          <text class="itemTitle" :style="tText">{{ p.name }} {{ activePresetId === p.id ? '✓' : '' }}</text>
+          <text class="itemTitle" :style="tText">{{ p.name }} {{ activePresetId === p.id ? '√' : '' }}</text>
           <text class="link" @click.stop="usePreset(p.id)">{{ activePresetId === p.id ? '使用中' : '设为当前' }}</text>
         </div>
         <text class="itemSub" :lines="2">{{ p.promptMode === 'clear' ? '（清空提示词）' : (p.prompt || '（继承默认提示词）') }}</text>
@@ -20,18 +20,18 @@
         </div>
       </div>
       <div class="formPad"><div class="rkBtn rkBtnPrimary" @click="newPreset"><text class="rkBtnText rkBtnTextLight">+ 新建预设</text></div></div>
-      <div v-if="editMode" class="formCard">
+      <div v-if="editMode" class="formCard" :style="tSurface">
         <text class="secLbl" :style="tSub">编辑预设</text>
-        <RkTextField :value="pf.name" label="名称（默认预设不可改名）" @input="pf.name = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.name" label="名称（默认预设不可改名）" @input="pf.name = $event" />
         <text class="secLbl" :style="tSub">提示词模式</text>
         <div class="chipRow">
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.promptMode === 'inherit' }" @click="pf.promptMode = 'inherit'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.promptMode === 'inherit' }">继承默认</text></div>
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.promptMode === 'custom' }" @click="pf.promptMode = 'custom'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.promptMode === 'custom' }">自定义</text></div>
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.promptMode === 'clear' }" @click="pf.promptMode = 'clear'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.promptMode === 'clear' }">清空</text></div>
         </div>
-        <RkTextField :value="pf.prompt" label="提示词内容" :multiline="true" placeholder="输入系统提示词…" @input="pf.prompt = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.prompt" label="提示词内容" :multiline="true" placeholder="输入系统提示词…" @input="pf.prompt = $event" />
         <text class="secLbl" :style="tSub">绑定模型（模型 ID，可选）</text>
-        <RkTextField :value="pf.modelId" placeholder="留空不绑定" @input="pf.modelId = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.modelId" placeholder="留空不绑定" @input="pf.modelId = $event" />
         <div class="chipRow">
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.modelWhen === 'empty' }" @click="pf.modelWhen = 'empty'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.modelWhen === 'empty' }">仅在未选模型时</text></div>
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': pf.modelWhen === 'always' }" @click="pf.modelWhen = 'always'"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.modelWhen === 'always' }">总是覆盖模型</text></div>
@@ -40,14 +40,14 @@
         <div class="chipRow">
           <div class="rkChip" :style="tCard" v-for="e in ['', 'none', 'low', 'medium', 'high', 'max']" :key="e || 'none0'" :class="{ 'rkChipOn': pf.effort === e }" @click="pf.effort = e"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': pf.effort === e }">{{ e || '默认' }}</text></div>
         </div>
-        <RkTextField :value="pf.compressionModelId" label="压缩上下文专用模型（可选）" @input="pf.compressionModelId = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="pf.compressionModelId" label="压缩上下文专用模型（可选）" @input="pf.compressionModelId = $event" />
         <div class="btnRow"><div class="rkBtn rkBtnPrimary" @click="saveCurrentPreset"><text class="rkBtnText rkBtnTextLight">保存预设</text></div></div>
       </div>
     </scroller>
 
     <!-- 归档会话 -->
     <scroller v-else-if="kind === 'archives'" class="listArea" scrollDirection="vertical">
-      <div v-for="s in archived" :key="s.id" class="card">
+      <div v-for="s in archived" :key="s.id" class="card" :style="tSurface">
         <text class="itemTitle" :style="tText">{{ s.title }}</text>
         <text class="itemSub" :style="tSub">{{ s.messageCount }} 条消息</text>
         <div class="btnRow">
@@ -61,7 +61,7 @@
 
     <!-- 只读归档阅读 -->
     <scroller v-else-if="kind === 'archiveChat'" class="listArea" scrollDirection="vertical">
-      <div v-for="m in simpleMsgs" :key="m.id" class="msgCard">
+      <div v-for="m in simpleMsgs" :key="m.id" class="msgCard" :style="tSurface">
         <text class="roleSmall" :style="tAccent">{{ m.role === 'user' ? '用户' : '助手' }}</text>
         <text class="bodyTxt" :style="tSub">{{ m.text }}</text>
       </div>
@@ -72,13 +72,13 @@
       <div class="formCard" :style="tSurface">
         <div class="rowBetween">
           <text class="itemTitle" :style="tText">跨会话记忆</text>
-          <div class="rkSwitch" :class="{ 'rkSwitchOn': settings.memoryEnabled }" @click="emit('toggleMemory', (!settings.memoryEnabled))"><div class="rkSwitchKnob"></div></div>
+          <div class="rkSwitch" :style="tCard" :class="{ 'rkSwitchOn': settings.memoryEnabled }" @click="emit('toggleMemory', (!settings.memoryEnabled))"><div class="rkSwitchKnob"></div></div>
         </div>
         <text class="itemSub" :style="tSub">共 {{ memories.length }} / 64 条。AI 可调用 memory_search 检索、在获得用户明确授权时新增记忆。</text>
-        <RkTextField :value="memInput" label="手动添加一条记忆" placeholder="例如：我喜欢简洁的中文解释" @input="memInput = $event" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="memInput" label="手动添加一条记忆" placeholder="例如：我喜欢简洁的中文解释" @input="memInput = $event" />
         <div class="btnRow"><div class="rkBtn rkBtnPrimary" @click="addMem"><text class="rkBtnText rkBtnTextLight">添加</text></div></div>
       </div>
-      <div v-for="m in memories" :key="m.id" class="card">
+      <div v-for="m in memories" :key="m.id" class="card" :style="tSurface">
         <div class="rowBetween">
           <text class="bodyTxt" :style="tSub">{{ m.content }}</text>
           <text class="miniDel" @click="removeMem(m.id)">删除</text>
@@ -93,8 +93,8 @@
         <div class="chipRow">
           <div class="rkChip" :style="tCard" v-for="p in providers" :key="p.id" :class="{ 'rkChipOn': settings.imageGenProvider === p.id }" @click="patch({ imageGenProvider: p.id })"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': settings.imageGenProvider === p.id }">{{ p.name }}</text></div>
         </div>
-        <RkTextField :value="settings.imageGenModel" label="图片模型 ID" placeholder="如 dall-e-3 / gpt-image-1" @input="patch({ imageGenModel: $event })" />
-        <RkTextField :value="settings.imageGenUrl" label="专用 API 地址（可选，默认用渠道 Base URL）" @input="patch({ imageGenUrl: $event })" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="settings.imageGenModel" label="图片模型 ID" placeholder="如 dall-e-3 / gpt-image-1" @input="patch({ imageGenModel: $event })" />
+        <RkTextField :theme="dark ? 'dark' : 'light'" :value="settings.imageGenUrl" label="专用 API 地址（可选，默认用渠道 Base URL）" @input="patch({ imageGenUrl: $event })" />
         <text class="secLbl" :style="tSub">画幅比例</text>
         <div class="chipRow">
           <div class="rkChip" :style="tCard" :class="{ 'rkChipOn': settings.imageGenSize === '1024x1024' }" @click="patch({ imageGenSize: '1024x1024' })"><text class="rkChipText" :style="tText" :class="{ 'rkChipTextOn': settings.imageGenSize === '1024x1024' }">1:1 方图</text></div>
@@ -114,7 +114,7 @@
 
     <!-- 网页来源列表 -->
     <scroller v-else-if="kind === 'webSources'" class="listArea" scrollDirection="vertical">
-      <div v-for="(s, i) in sourcesList" :key="i" class="card" @click="openSource(s)">
+      <div v-for="(s, i) in sourcesList" :key="i" class="card" :style="tSurface" @click="openSource(s)">
         <text class="itemTitle" :style="tText">{{ s.title || s.url }}</text>
         <text class="itemSub" :style="tSub">{{ s.url }}</text>
       </div>
@@ -180,6 +180,7 @@
 
 <script lang="ts">
 import { toast, pickFile, openIme, httpGet } from "@openfalcon/sdk";
+import { themeMixin } from "../lib/theme";
 import PlotCard from "../components/PlotCard.vue";
 import { loadPresets, savePreset, deletePreset, getDb, loadMessages, saveSession, deleteSessionRow, addMemory, removeMemory, loadMemories } from "../lib/db";
 import { uid, estimateTokens } from "../lib/service";
@@ -190,6 +191,7 @@ import RkTextField from "../components/RkTextField.vue";
 export default {
   name: "SubPages",
   components: {PlotCard, RkTextField},
+  mixins: [themeMixin],
   props: {
     kind: { type: String, required: true },
     arg: { type: Object, default: null },
@@ -213,12 +215,6 @@ export default {
   },
   computed: {
     dark(): boolean { return (this.settings as any)?.theme === "dark"; },
-    tBg(): any { return { backgroundColor: this.dark ? "#121212" : "#F7F3EB" }; },
-    tCard(): any { return { backgroundColor: this.dark ? "#242424" : "#EFEAE0" }; },
-    tSurface(): any { return { backgroundColor: this.dark ? "#1C1C1C" : "#FFFDF9" }; },
-    tText(): any { return { color: this.dark ? "#F2EFE9" : "#201B16" }; },
-    tSub(): any { return { color: this.dark ? "#A8A094" : "#7A7267" }; },
-    tAccent(): any { return { color: this.dark ? "#C9C5FF" : "#3B38A5" }; },
     title(): string {
       const map: Record<string, string> = {
         presets: "会话预设", archives: "归档会话", archiveChat: "只读会话查看", memory: "跨会话记忆",
