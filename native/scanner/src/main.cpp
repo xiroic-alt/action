@@ -267,6 +267,11 @@ class Worker {
   std::atomic<int64_t> firstSelectedUs_{0}, firstBatchUs_{0};
   std::atomic<unsigned> warnings_{0};
   int64_t lightRequestedUs_ = 0;
+  // 测试模式：扫描结果直接导出摄像头原始帧（640x480），不做拼接。
+  bool directMode_ = true;
+  std::vector<std::uint8_t> directY_;
+  int directW_ = 0, directH_ = 0;
+  unsigned directInk_ = 0;
   int64_t ownerDeadline_ = 0, nextOwner_ = 0;
   int64_t nextRaster_ = 0;
   int64_t nextPreview_ = 0, lastFrame_ = 0, pressTime_ = 0, firstFrame_ = 0,
@@ -702,6 +707,7 @@ class Worker {
     if(exportTask_.valid())return;
     if (!finished_ || !result_)return;
     auto b = result_->bounds();
+    if (directMode_ && directW_ > 0) { b.width = directW_; b.height = directH_; }
     if (b.width < 1 || b.height < 1 || b.width > 1024 * 1024)
       throw std::runtime_error(
           "scan has no usable image or row exceeds export limit");
@@ -786,7 +792,10 @@ class Worker {
         const auto originalStart=clockUs();
         const auto readRow=[&](int y,uint8_t *pixels) {
           const auto started=clockUs();
-          if(exportCancel_ || result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok)
+          if(exportCancel_)throw std::runtime_error("scan image preparation cancelled or unavailable");
+          if (directMode_ && directW_ > 0 && size_t(y) < directY_.size() / size_t(directW_)) {
+            memcpy(pixels, directY_.data() + size_t(y) * directW_, directW_);
+          } else if (result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok)
             throw std::runtime_error("scan image preparation cancelled or unavailable");
           rowUs+=clockUs()-started;
         };
@@ -1072,6 +1081,21 @@ public:
   }
   void frame(const FrameView &source) {
     validateFrame(source);
+    if (directMode_ && capturing_ && source.width > 0 && source.height > 0) {
+      unsigned ink = 0;
+      for (int y = 0; y < source.height; y += 4)
+        for (int x = 0; x < source.width; x += 4)
+          if (source.y[size_t(y) * source.stride + x] < 200) ++ink;
+      if (ink >= directInk_) {
+        directInk_ = ink;
+        directW_ = source.width;
+        directH_ = source.height;
+        directY_.resize(size_t(directW_) * size_t(directH_));
+        for (int y = 0; y < directH_; ++y)
+          memcpy(directY_.data() + size_t(y) * directW_,
+                 source.y + size_t(y) * source.stride, directW_);
+      }
+    }
     const auto sequence=source.sequence;
     const auto timestamp=source.timestamp;
     lastFrame_ = clockUs();
