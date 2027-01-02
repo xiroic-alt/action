@@ -12,6 +12,7 @@ struct PreviewFrame {
   uint64_t generation = 0, scan = 0;
   unsigned width = 0, height = 0;
   int canvasWidth = 0, canvasHeight = 0;
+  bool finalFrame = false;
   std::vector<uint8_t> pixels;
 };
 
@@ -21,11 +22,13 @@ class PreviewWorker {
   struct Task {
     uint64_t epoch;
     std::function<std::unique_ptr<PreviewFrame>()> read;
+    uint64_t revision;
   };
   std::mutex mutex_;
   std::condition_variable cv_;
   bool stopped_ = false, busy_ = false;
   uint64_t epoch_ = 0;
+  uint64_t completedRevision_ = 0;
   std::unique_ptr<Task> pending_;
   std::unique_ptr<PreviewFrame> latest_;
   std::thread thread_;
@@ -41,6 +44,7 @@ class PreviewWorker {
         busy_ = true;
       }
       const auto epoch = task->epoch;
+      const auto taskRevision = task->revision;
       std::unique_ptr<PreviewFrame> frame;
       try {
         frame = task->read();
@@ -50,8 +54,10 @@ class PreviewWorker {
       task.reset(); // Drop the result reference before reporting reader idle.
       {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!stopped_ && epoch == epoch_ && frame)
+        if (!stopped_ && epoch == epoch_ && frame) {
+          completedRevision_ = taskRevision;
           latest_ = std::move(frame);
+        }
         busy_ = false;
         cv_.notify_all();
       }
@@ -69,12 +75,14 @@ public:
     }
     thread_.join();
   }
-  bool request(std::function<std::unique_ptr<PreviewFrame>()> read,
-               bool final = false) {
+  bool request(std::function<std::unique_ptr<PreviewFrame>()> read, bool final = false,
+               uint64_t revision = 0) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (stopped_ || (!final && (busy_ || pending_)))
       return false;
-    pending_.reset(new Task{epoch_, std::move(read)});
+    if (!final && revision && revision == completedRevision_)
+      return false;
+    pending_.reset(new Task{epoch_, std::move(read), revision});
     cv_.notify_all();
     return true;
   }
@@ -85,6 +93,7 @@ public:
   void cancelAndWait() {
     std::unique_lock<std::mutex> lock(mutex_);
     ++epoch_;
+    completedRevision_ = 0;
     pending_.reset();
     latest_.reset();
     cv_.wait(lock, [this] { return !busy_; });

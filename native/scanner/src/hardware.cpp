@@ -8,6 +8,9 @@
 #include "start_policy.hpp"
 #include "file_read.hpp"
 #include "hardware_ops.hpp"
+#include "sensor_controls.hpp"
+#include "isp_geometry.hpp"
+#include "paper_region.hpp"
 #include "app_identity.hpp"
 #include <algorithm>
 #include <chrono>
@@ -48,17 +51,38 @@ std::string discoveredKey(unsigned code) {
   }
   closedir(dir);require(!selected.empty(),"scan key unavailable");return selected;
 }
-Json savedVideo(const std::string &path,const char *card=nullptr) {
+Json rectJson(const v4l2_rect &r) {
+  return {{"left",r.left},{"top",r.top},{"width",r.width},{"height",r.height}};
+}
+v4l2_rect savedRect(const Json &j) {
+  for(const auto key:{"left","top","width","height"})
+    require(j.at(key).is_number_integer() && j.at(key).get<int64_t>()>=0 &&
+        j.at(key).get<int64_t>()<=INT32_MAX,"invalid saved ISP rectangle");
+  v4l2_rect r{j.at("left").get<int>(),j.at("top").get<int>(),
+      j.at("width").get<unsigned>(),j.at("height").get<unsigned>()};
+  require(validIspRect(r),"invalid saved ISP geometry");return r;
+}
+Json savedVideo(const std::string &path,const char *card=nullptr,bool saveCrop=false) {
   int fd=::open(path.c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);if(fd<0)return Json();
   v4l2_format f{};f.type=V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;v4l2_capability cap{};
   bool valid=(!card || (io(fd,VIDIOC_QUERYCAP,&cap)==0 &&
     std::string(reinterpret_cast<char *>(cap.card))==card &&
     std::string(reinterpret_cast<char *>(cap.driver)).find("rkisp")==0)) && io(fd,VIDIOC_G_FMT,&f)==0;
-  ::close(fd);if(!valid || f.fmt.pix_mp.width<2 || f.fmt.pix_mp.height<2)return Json();
+  if(!valid || f.fmt.pix_mp.width<2 || f.fmt.pix_mp.height<2){::close(fd);return Json();}
   const auto &v=f.fmt.pix_mp;
-  return {{"node",path},{"width",v.width},{"height",v.height},{"pixel_format",v.pixelformat},
+  Json saved{{"node",path},{"width",v.width},{"height",v.height},{"pixel_format",v.pixelformat},
     {"planes",v.num_planes},{"field",v.field},{"colorspace",v.colorspace},
     {"quantization",v.quantization},{"ycbcr_enc",v.ycbcr_enc},{"xfer_func",v.xfer_func}};
+  try {
+    if(saveCrop) {
+      auto videoIo=[&](unsigned long request,void *value){return io(fd,request,value);};
+      const auto bounds=ispRect(videoIo,V4L2_SEL_TGT_CROP_BOUNDS);
+      const auto crop=ispRect(videoIo,V4L2_SEL_TGT_CROP);
+      require(insideIspRect(crop,bounds),"system ISP crop outside source bounds");
+      saved["isp_crop"]=rectJson(crop);saved["isp_bounds"]=rectJson(bounds);
+    }
+  } catch (...) {::close(fd);throw;}
+  ::close(fd);return saved;
 }
 } // namespace
 int acquireScanProcessLock(unsigned waitMs) {
@@ -88,18 +112,45 @@ bool validScanProcessLock(int fd) {
          flock(fd, LOCK_EX | LOCK_NB) == 0;
 }
 CaptureProfile detectedScanProfile() {
-  return scanProfile(read("/proc/device-tree/model"),
-                     read("/sys/class/video4linux/v4l-subdev2/name")+read("/usr/configs/sensor_cfg.ini"));
+  const auto model=read("/proc/device-tree/model");
+  auto profile=scanProfile(model,read("/sys/class/video4linux/v4l-subdev2/name")+
+                                read("/usr/configs/sensor_cfg.ini"));
+  if(profile.supported())return profile;
+  // ISP topology may put the DPHY at subdev2 and the sensor at a later node.
+  // Only a registry-matched board/sensor pair may become a capture profile.
+  auto directory=opendir("/sys/class/video4linux");
+  if(!directory)return {};
+  std::unique_ptr<DIR,decltype(&closedir)> owner(directory,closedir);
+  while(auto entry=readdir(directory)) {
+    const std::string name=entry->d_name;
+    if(name.find("v4l-subdev")!=0)continue;
+    const auto found=scanProfile(model,read("/sys/class/video4linux/"+name+"/name"));
+    if(!found.supported())continue;
+    if(profile.supported())throw std::runtime_error("ambiguous scan board or sensor");
+    // The verified node in the profile must identify this same sensor.
+    require(found.sensorNode=="/dev/"+name,"scan sensor topology mismatch");
+    profile=found;
+  }
+  return profile;
 }
 std::unique_ptr<const ResolvedDeviceProfile> resolveScanProfile(const Json &lease) {
   auto profile=configured(detectedScanProfile());
   validateProfile(profile);
   require(lease.value("profile",std::string())==profile.id,"scan lease profile mismatch");
+  if(profile.capture.framing==CaptureFraming::NativeOneToOne)
+    require(lease.value("isp_native_geometry",false),"scan ISP geometry journal missing");
+  if (profile.capture.initialExposure)
+    require(lease.contains("sensor_controls") &&
+        lease.at("sensor_controls").at("node")==profile.sensorNode &&
+        lease.at("sensor_controls").at("exposure").is_number_integer() &&
+        lease.at("sensor_controls").at("analogue_gain").is_number_integer(),
+        "scan sensor control snapshot missing");
   if (profile.light==ScanLight::ConfiguredGpio)
     require(profile.gpio==lease.at("gpio_number").get<unsigned>(),"scan light configuration changed");
   if (profile.boardIo.keyDiscovery==KeyDiscovery::NameAndCode)
     profile.keyNode=discoveredKey(profile.keyCode);
   std::vector<std::string> nodes;
+  std::vector<IspSourceCrop> sourceCrops;
   if (profile.platform==PlatformKind::Rockchip) {
     if (profile.capture.nodes==NodePolicy::RkIspPaths) {
       for (const auto &entry:lease.at("video_formats")) {
@@ -107,11 +158,22 @@ std::unique_ptr<const ResolvedDeviceProfile> resolveScanProfile(const Json &leas
         require(std::any_of(profile.capture.candidates.begin(),profile.capture.candidates.end(),
           [&](const std::pair<std::string,std::string> &candidate){return node==candidate.first;}),
           "unexpected scan ISP node");
+        if(profile.capture.framing==CaptureFraming::NativeOneToOne)
+          require(insideIspRect(savedRect(entry.at("isp_crop")),savedRect(entry.at("isp_bounds"))),
+              "scan ISP geometry snapshot missing or invalid");
+        if(profile.regionSource==OpticalRegionSource::SystemMainCrop) {
+          const auto candidate=std::find_if(profile.capture.candidates.begin(),profile.capture.candidates.end(),
+              [&](const std::pair<std::string,std::string> &p){return p.first==node;});
+          const auto b=savedRect(entry.at("isp_bounds")),r=savedRect(entry.at("isp_crop"));
+          sourceCrops.push_back({candidate->second,{b.left,b.top,int(b.width),int(b.height)},
+              {r.left,r.top,int(r.width),int(r.height)}});
+        }
         nodes.push_back(node);
       }
     } else nodes.push_back(profile.videoNode);
     require(!nodes.empty(),"scan capture nodes missing");
   }
+  profile=resolvePaperRegion(std::move(profile),sourceCrops);
   return std::unique_ptr<const ResolvedDeviceProfile>(new ResolvedDeviceProfile(std::move(profile),std::move(nodes)));
 }
 Json scanLeaseSnapshot() {
@@ -179,11 +241,24 @@ void snapshotReservedScanFormats(Json &lease) {
           "scan ISP identity changed during handoff");
   auto formats=Json::array();
   for(const auto &candidate:profile.capture.candidates) {
-    auto saved=savedVideo(candidate.first,candidate.second.c_str());
+    auto saved=savedVideo(candidate.first,candidate.second.c_str(),
+        profile.capture.framing==CaptureFraming::NativeOneToOne);
     if(!saved.is_null())formats.push_back(std::move(saved));
   }
   require(!formats.empty(),"scan ISP capture unavailable");
   lease["video_formats"]=std::move(formats);
+  if(profile.capture.framing==CaptureFraming::NativeOneToOne)lease["isp_native_geometry"]=true;
+  if (profile.capture.initialExposure) {
+    int fd=::open(profile.sensorNode.c_str(),O_RDWR|O_CLOEXEC);
+    require(fd>=0,"scan sensor controls unavailable");
+    try {
+      auto sensorIo=[&](unsigned long request,void *value){return io(fd,request,value);};
+      const int exposure=sensorControl(sensorIo,V4L2_CID_EXPOSURE);
+      const int gain=sensorControl(sensorIo,V4L2_CID_ANALOGUE_GAIN);
+      lease["sensor_controls"]={{"node",profile.sensorNode},{"exposure",exposure},{"analogue_gain",gain}};
+    } catch (...) {::close(fd);throw;}
+    ::close(fd);
+  }
 }
 void setScanLight(const CaptureProfile &profile, const std::string &gpioExportMarker, bool on) {
   // GPIO ownership differs by board. Never export Y07 driver-owned pins.
@@ -221,7 +296,7 @@ void setScanLight(const CaptureProfile &profile, const std::string &gpioExportMa
   }
   require(write(value,on?profile.ledOnValue.c_str():profile.ledOffValue.c_str()), "cannot switch scan light");
 }
-void restoreScanLease(const Json &j) noexcept {
+bool restoreScanLease(const Json &j) noexcept {
   bool held = false;
   try {
     for (auto &p : j.value("guardians", Json::array())) {
@@ -240,12 +315,12 @@ void restoreScanLease(const Json &j) noexcept {
   // A normally exited worker may already have restored the guardian. Do not
   // disturb the replacement CaptureFrame or a newly started system OCR scan.
   if (!held)
-    return;
+    return true;
   CaptureProfile profile;
-  try {profile=scanProfileById(j.value("profile",std::string()));} catch (...) {return;}
-  if (!profile.supported()) return;
+  try {profile=scanProfileById(j.value("profile",std::string()));} catch (...) {return false;}
+  if (!profile.supported()) return false;
   if (profile.light==ScanLight::ConfiguredGpio) {
-    try {profile.gpio=j.at("gpio_number").get<unsigned>();} catch (...) {return;}
+    try {profile.gpio=j.at("gpio_number").get<unsigned>();} catch (...) {return false;}
   }
   try {
     if(profile.boardIo.gpioOwnership!=GpioOwnership::TrackExport)
@@ -270,9 +345,13 @@ void restoreScanLease(const Json &j) noexcept {
       if(fd>=0){::write(fd,value.data(),value.size());::close(fd);}
     }
   }catch(...){}
+  bool geometryRestored=true;
+  const bool strictGeometry=profile.capture.framing==CaptureFraming::NativeOneToOne;
   try {
     auto formats=j.value("video_formats",Json::array());
     if(j.contains("video_format"))formats.push_back(j["video_format"]);
+    if(strictGeometry && j.value("isp_native_geometry",false))
+      require(!formats.empty(),"system ISP geometry journal empty");
     for (const auto &saved:formats) {
       v4l2_format format{};
       format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
@@ -282,10 +361,53 @@ void restoreScanLease(const Json &j) noexcept {
       f.field = saved.at("field"); f.colorspace = saved.at("colorspace");
       f.quantization = saved.at("quantization"); f.ycbcr_enc = saved.at("ycbcr_enc");
       f.xfer_func = saved.at("xfer_func");
-      int video = ::open(saved.value("node",profile.videoNode).c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
-      if (video >= 0) { io(video, VIDIOC_S_FMT, &format); ::close(video); }
+      const auto node=saved.value("node",profile.videoNode);
+      if(strictGeometry)require(std::any_of(profile.capture.candidates.begin(),profile.capture.candidates.end(),
+          [&](const std::pair<std::string,std::string> &p){return node==p.first;}),"unexpected ISP restore node");
+      int video = ::open(node.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+      if(video<0){if(strictGeometry)geometryRestored=false;continue;}
+      try {
+        const bool formatted=io(video,VIDIOC_S_FMT,&format)==0;
+        if(strictGeometry) {
+          require(formatted && f.width==saved.at("width") && f.height==saved.at("height") &&
+              f.pixelformat==saved.at("pixel_format"),"system ISP format restore failed");
+          auto videoIo=[&](unsigned long request,void *value){return io(video,request,value);};
+          require(sameIspRect(ispRect(videoIo,V4L2_SEL_TGT_CROP_BOUNDS),savedRect(saved.at("isp_bounds"))),
+              "ISP source bounds changed during restore");
+          setIspCrop(videoIo,savedRect(saved.at("isp_crop")));
+          v4l2_format current{};current.type=V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+          require(io(video,VIDIOC_G_FMT,&current)==0 &&
+              current.fmt.pix_mp.width==saved.at("width") &&
+              current.fmt.pix_mp.height==saved.at("height") &&
+              current.fmt.pix_mp.pixelformat==saved.at("pixel_format") &&
+              current.fmt.pix_mp.num_planes==saved.at("planes"),"system ISP output changed during crop restore");
+        }
+      } catch (...) {if(strictGeometry)geometryRestored=false;}
+      ::close(video);
     }
   } catch (...) {
+    if(strictGeometry)geometryRestored=false;
+  }
+  try {
+    if (profile.capture.initialExposure && j.contains("sensor_controls")) {
+      const auto &saved=j.at("sensor_controls");
+      const auto leaf=profile.sensorNode.substr(profile.sensorNode.find_last_of('/')+1);
+      require(saved.at("node")==profile.sensorNode &&
+          read("/sys/class/video4linux/"+leaf+"/name").find(profile.sensor)!=std::string::npos,
+          "scan sensor restore identity changed");
+      int fd=::open(profile.sensorNode.c_str(),O_RDWR|O_CLOEXEC);
+      if(fd<0 && strictGeometry)geometryRestored=false;
+      if (fd>=0) {
+        try {
+          auto sensorIo=[&](unsigned long request,void *value){return io(fd,request,value);};
+          setSensorControl(sensorIo,V4L2_CID_EXPOSURE,saved.at("exposure").get<int>());
+          setSensorControl(sensorIo,V4L2_CID_ANALOGUE_GAIN,saved.at("analogue_gain").get<int>());
+        } catch (...) {::close(fd);throw;}
+        ::close(fd);
+      }
+    }
+  } catch (...) {
+    if(strictGeometry)geometryRestored=false;
   }
   try {
     if(profile.boardIo.gpioOwnership!=GpioOwnership::Retain && j.contains("gpio_number")) {
@@ -301,13 +423,16 @@ void restoreScanLease(const Json &j) noexcept {
       if(owned)::unlink(marker.c_str());
     }
   }catch(...){}
+  if(!geometryRestored)return false; // Lights are restored; retain the paused owner and recovery lease.
   try {
     for (auto &p : j.value("guardians", Json::array()))
       if (!p.value("paused", false) && same(p) &&
           match(p["pid"], "guardian_run", "/usr/bin/runCapFrame"))
-        kill(p["pid"].get<int>(), SIGCONT);
+        if(kill(p["pid"].get<int>(), SIGCONT)<0)return false;
   } catch (...) {
+    return false;
   }
+  return true;
 }
 bool scanLeaseRestored(const Json &snapshot) noexcept {
   try {

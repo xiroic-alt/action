@@ -1,6 +1,7 @@
 #include "board_config.hpp"
 #include <pen_stream/dark_paper.hpp>
 #include "start_policy.hpp"
+#include "optical_config.hpp"
 #include <cassert>
 #include <iostream>
 using namespace penchat_scan;
@@ -24,7 +25,7 @@ int main() {
   assert(y02Variant.capture.nodes==NodePolicy::RkIspPaths && y02Variant.capture.candidates.size()==1);
   assert(y02Variant.capture.candidates.front()==std::make_pair(std::string("/dev/video23"),std::string("rkisp_selfpath")));
   assert(y02Variant.optics.calibration==CalibrationKind::Neutral && y02Variant.optics.version!=y02.optics.version);
-  assert(y02Variant.inference.runtime==RuntimeKind::PrivateRknn && y02Variant.inference.compatibility==RuntimeCompatibility::None);
+  assert(y02Variant.inference.runtime==RuntimeKind::ImageOnly && y02Variant.inference.compatibility==RuntimeCompatibility::None);
   assert(y02Variant.light==ScanLight::ConfiguredGpio && y02Variant.boardIo.gpioOwnership==GpioOwnership::TrackExport);
   assert(sensorRegion(y02).width==640&&sensorRegion(y02).height==480);
   assert(sensorRegion(orange).width==496&&sensorRegion(orange).height==360);
@@ -65,9 +66,20 @@ int main() {
     assert(!DarkPaperTone::estimate(bright).enabled());
   }
   assert(y07.id=="y07-sc2356"&&y07.width==752&&y07.height==440);
+  assert(y07.optics.linearEdgeLight && !y02.optics.linearEdgeLight &&
+         !y02Variant.optics.linearEdgeLight && !s6.optics.linearEdgeLight);
+  assert(y07.optics.checkInitialExposure && !y02.optics.checkInitialExposure &&
+         y02Variant.optics.checkInitialExposure && s6.optics.checkInitialExposure);
+  assert(y02.optics.uprightPaper && y07.optics.uprightPaper);
+  assert(y02.optics.brightenPaper && !y07.optics.brightenPaper && !y02Variant.optics.brightenPaper);
+  assert(s6.optics.uprightPaper && orange.optics.uprightPaper && y02Variant.optics.uprightPaper);
+  assert(y02.optics.calibration==CalibrationKind::Neutral);
+  assert(y07.optics.calibration==CalibrationKind::ConstantFile && y07.optics.metadata=="y07-sc2356.json");
+  const auto upright=opticalConfig(y02,"");
+  assert(upright.uprightPaper && upright.brightenPaper && !upright.fullField() && upright.calibration->gain.front()==1.f);
   assert(y07.light==ScanLight::LedClass&&!y07.ledBrightness.empty());
   assert(y07.ledOnValue=="1"); // Vendor white-light mode, never LED_FULL (255).
-  assert(y07.inference.privateLibrary=="librknnrt-rk3562.so");
+  assert(y07.inference.privateLibrary.empty());
   assert(y02.inference.privateLibrary==y07.inference.privateLibrary &&
          orange.inference.privateLibrary==y07.inference.privateLibrary);
   assert(y02.light==ScanLight::Gpio&&!y02.gatesExposure());
@@ -81,6 +93,56 @@ int main() {
   assert(!scanProfile("Rockchip RK3562 Y02-10 LP4 Board", "m00_f_sc2356 5-0030").supported());
   assert(!scanProfile("unknown", "sc2356").supported());
   assert(!scanProfile("Rockchip RK3562 Y02 LP4 V10 Board", "").supported());
+  const auto cherry=scanProfile("Rockchip RK3566 Youdao CHERRY Board", "m00_b_sc031gs 2-0030");
+  assert(cherry.supported()&&cherry.id=="cherry-sc031gs"&&cherry.width==640&&cherry.height==480);
+  assert(cherry.handoff.localImageOcr&&!orange.handoff.localImageOcr&&!y02.handoff.localImageOcr&&!y07.handoff.localImageOcr&&!s6.handoff.localImageOcr);
+  assert(cherry.handoff.nativeOcrKeys&&cherry.inference.model.empty());
+  assert(cherry.sensorNode=="/dev/v4l-subdev3"&&cherry.videoNode=="/dev/video1");
+  assert(cherry.capture.startup==StartupPolicy::StandardFirst&&!cherry.gatesExposure());
+  assert(cherry.capture.initialExposure==22&&cherry.capture.initialAnalogueGain==30);
+  assert(cherry.optics.normalizeDimPaper&&!cherry.optics.liftDarkPaper);
+  assert(cherry.optics.wholePaper&&cherry.optics.motionAwareSelection);
+  assert(!cherry.optics.refineImagePoses);
+  assert(cherry.optics.metricPaperMotion&&cherry.optics.fastRleExport);
+  assert(cherry.regionSource==OpticalRegionSource::SystemMainCrop);
+  assert(cherry.capture.framing==CaptureFraming::NativeOneToOne&&durableScanLease(cherry));
+  for (const auto &p:{orange,y02,y02Variant,y07,s6})
+    assert(!p.capture.initialExposure&&!p.capture.initialAnalogueGain&&
+        p.capture.framing==CaptureFraming::PreserveSystem&&!p.optics.normalizeDimPaper&&
+        !p.optics.wholePaper&&!p.optics.refineImagePoses&&
+        p.optics.fastRleExport == (p.id == y07.id || p.id == orange.id || p.id == y02Variant.id));
+  for(const auto &p:{orange,y02,y02Variant,y07,scanProfileById("melon-ov7251"),cherry,s6}) {
+    assert(p.inference.runtime==RuntimeKind::ImageOnly && p.inference.model.empty());
+    assert(p.optics.motionAwareSelection && p.optics.hybridMotion && p.optics.metricPaperMotion);
+    for(const auto &name:requiredScanResources(p))assert(name.find("rknn")==std::string::npos);
+  }
+  assert(requiredScanResources(s6).empty());
+  const auto pag = opticalConfig(s6, "");
+  assert(pag.width == 160 && pag.height == 192 && pag.rotation == pen::stream::Rotation::None);
+  assert(pag.liftDarkPaper && !pag.normalizeDimPaper && !pag.brightenPaper);
+  auto mixed = s6;
+  mixed.inference.runtime = RuntimeKind::SystemRknn;
+  mixed.inference.model = "wrong";
+  bool mixedRejected = false;
+  try { validateProfile(mixed); } catch (...) { mixedRejected = true; }
+  assert(mixedRejected);
+  auto invalidFraming=s6;invalidFraming.capture.framing=CaptureFraming::NativeOneToOne;
+  bool framingRejected=false;try{validateProfile(invalidFraming);}catch(...){framingRejected=true;}assert(framingRejected);
+  auto badExposure=cherry;badExposure.capture.initialAnalogueGain=0;
+  bool exposureRejected=false;try{validateProfile(badExposure);}catch(...){exposureRejected=true;}assert(exposureRejected);
+  assert(cherry.optics.calibration==CalibrationKind::Neutral&&cherry.light==ScanLight::ConfiguredGpio);
+  assert(cherry.optics.rotation==OpticalRotation::None);
+  const auto cherryOptics=opticalConfig(cherry, "");
+  assert(cherryOptics.rotation==pen::stream::Rotation::None&&cherryOptics.width==640&&cherryOptics.height==480);
+  assert(cherryOptics.normalizeDimPaper&&!cherryOptics.liftDarkPaper);
+  assert(cherryOptics.motionAwareSelection);
+  assert(!cherryOptics.refineImagePoses);
+  assert(cherryOptics.metricPaperMotion && cherryOptics.hybridMotion);
+  assert(cherryOptics.calibration->rotation==cherryOptics.rotation);
+  assert(sensorRegion(cherry).left==0&&sensorRegion(cherry).top==0&&sensorRegion(cherry).width==640&&sensorRegion(cherry).height==480);
+  assert(!scanProfile("Rockchip RK3566 Youdao CHERRY Board","sc031gsx").supported());
+  assert(!scanProfile("Rockchip RK3566 Other Board","sc031gs").supported());
+  assert(!scanProfile("Cvitek Cherry Board","sc031gs").supported());
   auto melon=scanProfile("Rockchip RK3562 MELON LP4 V10 Board","m00_b_ov7251 5-0060");
   assert(melon.id=="melon-ov7251" && melon.width==640 && melon.height==480);
   assert(melon.capture.startup==StartupPolicy::StandardFirst && !melon.gatesExposure() && melon.videoNode=="/dev/video12");
@@ -97,7 +159,7 @@ int main() {
   custom.inference.compatibility=RuntimeCompatibility::None;
   custom.optics.version="test-neutral";
   validateProfile(custom);
-  assert(sensorRegion(custom).width==672 && requiredScanResources(custom).size()==2);
+  assert(sensorRegion(custom).width==672 && requiredScanResources(custom).empty());
   for (int fault=0;fault<4;++fault) {
     auto invalid=custom;
     if (fault==0) invalid.inference.runtime=RuntimeKind::Cvi;

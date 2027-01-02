@@ -144,6 +144,12 @@ int main(int argc, char **argv) {
                 penchat_scan::readOptionalFile("/sys/class/video4linux/v4l-subdev2/name")+
                 penchat_scan::readOptionalFile("/usr/configs/sensor_cfg.ini"));
             if (!p.supported() || actual.id!=p.id) throw std::runtime_error("replay_device_profile_mismatch");
+            if (p.platform==penchat_scan::PlatformKind::Rockchip) {
+                if (std::string(argv[4])=="current")
+                    throw std::runtime_error("image_only_profile_has_no_inference_replay");
+                p.inference.model=p.id=="cherry-sc031gs"?"pintu_32_rk3566.rknn":"pintu_32.rknn";
+                if (p.id=="y02-sc035gs") p.inference.compatibility=penchat_scan::RuntimeCompatibility::Y02Dma091;
+            }
             if (std::string(argv[4])=="private" && p.platform==penchat_scan::PlatformKind::Rockchip) {
                 p.inference.runtime=penchat_scan::RuntimeKind::PrivateRknn;
                 p.inference.privateLibrary="librknnrt-rk3562.so";
@@ -162,6 +168,7 @@ int main(int argc, char **argv) {
             std::string model=argv[2];const auto slash=model.rfind('/');
             if (slash==std::string::npos) throw std::runtime_error("absolute_replay_model_required");
             p.inference.model=model.substr(slash+1);
+            if (p.id=="y02-sc035gs") p.inference.compatibility=penchat_scan::RuntimeCompatibility::Y02Dma091;
             const std::string runtime=argc>3?argv[3]:"librknnrt.so";
             if (runtime=="librknnrt.so") p.inference.runtime=penchat_scan::RuntimeKind::SystemRknn;
             else if (runtime=="librknnrt-rk3562.so") {

@@ -2,6 +2,8 @@
 #include "memory_policy.hpp"
 #include "runtime_io.hpp"
 #include "optical_config.hpp"
+#include "paper_region.hpp"
+#include "ocr_image.hpp"
 #include "platform_inference.hpp"
 #include "png.hpp"
 #include "preview.hpp"
@@ -16,8 +18,6 @@
 #include <condition_variable>
 #include <csignal>
 #include <deque>
-#include <dirent.h>
-#include <atomic>
 #include <fcntl.h>
 #include <fstream>
 #include <future>
@@ -205,6 +205,7 @@ public:
   size_t managedBytes() const noexcept override {
     return backend_->managedBytes();
   }
+  InferenceTiming timing() const noexcept override { return backend_->timing(); }
   void infer(const NetworkBatch &b, Heads &h) override {
     started_();
     backend_->infer(b, h);
@@ -218,14 +219,12 @@ class Worker {
   PreviewSlot *slot_;
   std::string resources_, directory_, session_, state_ = "disarmed";
   uint64_t generation_ = 0, request_ = 0, scan_ = 0;
+  std::string textRequest_,scanTextRequest_;
+  bool textOcr_ = false;
   bool ocrKeys_ = false, penInputEnabled_ = true, overlayPaused_ = false, overlayObserving_ = false;
   uint64_t observedKeyEdges_=0, modelPrepareRequests_=0;
   unsigned ocrSequence_ = 0;
   bool mock_ = false, armed_ = false, capturing_ = false, finished_ = false;
-  std::string replayDir_;
-  std::thread replayThread_;
-  bool replayStarted_ = false;
-  std::atomic<bool> replayStop_{false};
 #ifdef SCANNER_TEST_SOURCE
   std::atomic<int> mockMemory_{0};
 #endif
@@ -269,8 +268,8 @@ class Worker {
   std::atomic<unsigned> warnings_{0};
   int64_t lightRequestedUs_ = 0;
   int64_t ownerDeadline_ = 0, nextOwner_ = 0;
+  int64_t nextRaster_ = 0;
   int64_t nextPreview_ = 0, lastFrame_ = 0, pressTime_ = 0, firstFrame_ = 0,
-          lastExposureAdjustUs_ = 0,
           drainDeadline_ = 0, sourceCutoffUs_ = 0;
   std::future<Json> exportTask_;
   std::atomic<bool> exportCancel_{false};
@@ -283,6 +282,7 @@ class Worker {
   std::deque<Event> events_;
   std::unique_ptr<ScanPlatform> hardware_=makeScanPlatform();
   bool engineSealed_ = false, reclaimed_ = false;
+  int64_t finishedUs_=0;
   uint64_t discardedBacklog_ = 0;
   Light light_;
   PaperExposure exposure_;
@@ -299,8 +299,26 @@ class Worker {
     const auto queued = m.rawQueued + m.selectedQueued;
     return {{"received", c.received},        {"filtered", c.filtered},
             {"selected", c.selected},        {"committed", c.committed},
-            {"pending", c.pending},          {"unlocated", c.unlocated},
-            {"batches", c.inferenceBatches}, {"dropped_raw", droppedRaw_},
+            {"startup_candidates",c.startupCandidates},
+            {"blank_frames",c.blankFrames},{"static_frames",c.staticFrames},
+            {"endpoint_candidates",c.tailFrames},{"pending", c.pending},          {"unlocated", c.unlocated},
+            {"unlocated_start",c.unlocatedStart},{"unlocated_end",c.unlocatedEnd},
+            {"possible_paper_exit",c.possiblePaperExit},{"suspect_seams",c.suspectSeams},
+            {"batches", c.inferenceBatches}, {"pose_refined_frames", c.poseRefined}, {"dropped_raw", droppedRaw_},
+            {"image_windows",c.imageWindows},{"model_windows",c.assistedWindows},
+            {"segment_breaks",c.segmentBreaks},{"estimated_gaps",c.estimatedGaps},{"texture_steps",c.textureSteps},{"texture_spans",c.textureSpans},
+            {"rule_steps",c.ruleSteps},{"missing_links",c.missingLinks},
+            {"first_missing_sequence",c.firstMissingSequence},{"last_missing_sequence",c.lastMissingSequence},
+            {"wide_recovered",c.wideRecovered},{"model_missing_link",c.missingLinkWindows},
+            {"model_conflict",c.conflictingWindows},{"model_sparse",c.sparseWindows},
+            {"last_window",c.lastWindow},{"image_only",c.lastImageOnly},
+            {"observation_us",c.observationUs},{"pending_at_seal",c.pendingAtSeal},
+            {"pose_features_us",c.poseFeaturesUs},{"pose_matching_us",c.poseMatchingUs},
+            {"pose_solving_us",c.poseSolvingUs},{"pose_precision_us",c.posePrecisionUs},
+            {"pose_prepare_us",c.posePrepareUs},{"pose_prepared_frames",c.posePreparedFrames},
+            {"inference_us",c.inferenceUs},{"model_input_us",c.modelInputUs},
+            {"model_run_us",c.modelRunUs},{"model_output_us",c.modelOutputUs},
+            {"paint_us",c.paintUs},{"preview_reads",c.previewReads},{"preview_us",c.previewUs},
             {"cache_sync_operations", io.operations}, {"cache_sync_slices", io.slices},
             {"cache_sync_max_call_us", io.maxSliceUs},
             {"recovered_gaps", recoveredGaps_},
@@ -343,10 +361,17 @@ class Worker {
     data["scanId"] = scan_;
     data["session"] = session_;
     data["profile"] = profile_.id;
+    if(textOcr_)data["text_request"]=scan_?scanTextRequest_:textRequest_;
     data["sensor_width"] = profile_.width;
     data["sensor_height"] = profile_.height;
     const auto region=sensorRegion(profile_);
-    data["sensor_region"] = {region.left,region.top,region.width,region.height};
+    data["sensor_region"] = {config_.fullField() ? 0 : region.left,config_.fullField() ? 0 : region.top,
+                              config_.width,config_.height};
+    if (config_.fullField()) {
+      data["registration_region"]={0,0,config_.width,config_.height};
+      data["motion_sizes"]={{80,60},{160,120}};
+      data["overlap"]="first_valid";
+    }
     data["processing_width"] = config_.width;
     data["processing_height"] = config_.height;
     data["sensor_rotation"] = rotationName(config_.rotation);
@@ -354,16 +379,47 @@ class Worker {
     data["pen_input_enabled"] = penInputEnabled_;
     data["overlay_paused"] = overlayPaused_;data["overlay_observing"]=overlayObserving_;data["observed_key_edges"]=observedKeyEdges_;data["model_prepare_requests"]=modelPrepareRequests_;
     data["capture_strategy"] = startupName(profile_.capture.startup);
-    data["runtime_path"] = mock_ ? "host_simulation" : scanRuntimePath(profile_,resources_);
-    data["runtime_migration"] = profile_.inference.runtime==RuntimeKind::SystemRknn ? "pending_validation" :
-        profile_.inference.runtime==RuntimeKind::PrivateRknn ? "pinned_private" : "platform_runtime";
+    data["capture_framing"] = profile_.capture.framing==CaptureFraming::NativeOneToOne ?
+        "native_one_to_one" : "preserve_system";
+    data["paper_region_source"] = profile_.regionSource==OpticalRegionSource::SystemMainCrop ?
+        "system_main_crop" : "fixed";
+    data["selection_mode"] = profile_.optics.motionAwareSelection ? "motion_aware" : "legacy";
+    data["pose_refinement"] = profile_.optics.refineImagePoses ? "image_assisted" : "disabled";
+    data["paper_motion"] = imageOnly() ? "image_only" : profile_.optics.hybridMotion ? "hybrid" : profile_.optics.metricPaperMotion ? "window_metric" : "model";
+    if(profile_.calibratedPaperRegion.width>0) {
+      const auto &r=profile_.calibratedPaperRegion;
+      data["calibrated_paper_region"]={r.left,r.top,r.width,r.height};
+    }
+    data["paper_correction"] = profile_.optics.normalizeDimPaper ? "dim_white" :
+        profile_.optics.liftDarkPaper ? "dark_paper" : "legacy";
+    if (profile_.capture.initialExposure)
+      data["sensor_initial_controls"]={{"exposure",profile_.capture.initialExposure},
+          {"analogue_gain",profile_.capture.initialAnalogueGain}};
+    data["runtime_path"] = mock_ && !imageOnly() ? "host_simulation" : scanRuntimePath(profile_,resources_);
+    data["runtime_migration"] = imageOnly() ? "no_model" : "platform_runtime";
     const auto model = engine_->modelPreparation();
-    data["model_ready"] = model.state == ModelState::Ready;
+    data["engine_ready"] = model.state == ModelState::Ready;
+    data["model_ready"] = !imageOnly() && model.state == ModelState::Ready;
     data["model_prepared_us"] = model.elapsedUs;
     if (!sendPacket(fd_, data))
       throw ControlDisconnected();
   }
-  void calibration() { config_=opticalConfig(profile_,resources_,mock_); }
+  bool imageOnly() const {
+#ifdef SCANNER_TEST_SOURCE
+    if (mock_ && !std::getenv("PENCHAT_TEST_SCAN_IMAGE_ONLY")) return false;
+#endif
+    return profile_.inference.runtime == RuntimeKind::ImageOnly;
+  }
+  void calibration() {
+    config_ = opticalConfig(profile_, resources_, mock_ && !imageOnly());
+#ifdef SCANNER_TEST_SOURCE
+    // Keep the legacy injected-inference fixtures independent of the CPU tests.
+    if (mock_ && !imageOnly() && !config_.wholePaper) {
+      config_.motionAwareSelection = config_.metricPaperMotion = config_.hybridMotion = false;
+      config_.linearEdgeLight = config_.uprightPaper = config_.brightenPaper = false;
+    }
+#endif
+  }
   void removeExport() {
     for (const char *key : {"path", "previewPath"})
       if (exported_.contains(key)) {
@@ -417,12 +473,16 @@ class Worker {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     hardware_->close();
+    if(!hardware_->reservedLease().empty())
+      throw std::runtime_error("scan ISP restore failed; recovery lease retained");
     lease_ = Json();
   }
   void begin(int64_t pressedUs = 0) {
     if (!armed_ || scan_ || requireRelease_)
       return;
+    scanTextRequest_=textRequest_;
     mkdir(directory_.c_str(), 0700);
+    nextRaster_ = 0;
     engineSealed_ = false;
     reclaimed_ = false;
     memoryAtStop_ = Json::object();
@@ -438,8 +498,6 @@ class Worker {
           }
           if (e.kind == Event::Kind::Error) {
             ++warnings_;
-            // 纸面过曝（高光饱和）时亮度估计找不到纸面背景。逐步降低传感器
-            // 曝光，避免白纸/反光区域把文字冲成白色；每 150ms 最多调整一次。
             return;
           }
           if (e.kind == Event::Kind::StopRequested ||
@@ -520,6 +578,11 @@ class Worker {
       return;
     }
     if (down) {
+      if(textOcr_&&finished_&&!capturing_) {
+        // A new user stroke is an explicit retry after an incomplete OCR scan.
+        // Retain that result until this real edge, never discard it on a timer.
+        release();state_="ready";requireRelease_=false;begin(eventUs);return;
+      }
       if (retryEmpty(eventUs))
         return;
       // Finish deciding whether there is an image before discarding anything.
@@ -559,17 +622,24 @@ class Worker {
     emit("processing", {{"counts", counts()}});
   }
   void requestPreview(bool final = false) {
+    if (textOcr_) return; // Keyboard consumes only the completed recognition raster.
     auto r = scan_ ? engine_->preview(scan_) : ResultHandle{};
     if (!r)
       return;
+    const auto revision=r->counts().committed;
+    if(!final&&!revision)return;
     const auto generation = generation_, scan = scan_;
-    preview_.request([r, generation, scan] {
+    // Only the live progress thumbnail competes with registration on
+    // the single-core capture path. Never scale down the review raster.
+    const int factor = !final && profile_.platform == PlatformKind::Cvi ? 2 : 1;
+    preview_.request([r, generation, scan, final, factor] {
       auto b = r->bounds();
       if (b.width < 1 || b.height < 1)
         return std::unique_ptr<PreviewFrame>{};
-      double scale = std::min(1., std::min(double(PreviewWidth) / b.width,
-                                           double(PreviewHeight) / b.height));
+      double scale = std::min(1., std::min(double(PreviewWidth / factor) / b.width,
+                                           double(PreviewHeight / factor) / b.height));
       std::unique_ptr<PreviewFrame> frame(new PreviewFrame);
+      frame->finalFrame = final;
       frame->generation = generation;
       frame->scan = scan;
       frame->width = std::max(1, int(b.width * scale));
@@ -582,13 +652,13 @@ class Worker {
                           mask.data(), frame->pixels.size()) != Code::Ok)
         return std::unique_ptr<PreviewFrame>{};
       return frame;
-    }, final);
+    }, final, revision);
   }
   void publishPreview() {
-    if (clockUs() - lastPublishedUs_ < 100000)
+    if (!finished_ && clockUs() - lastPublishedUs_ < 100000)
       return;
     auto frame = preview_.take();
-    if (!frame || frame->generation != generation_ || frame->scan != scan_)
+    if (!frame || frame->generation != generation_ || frame->scan != scan_ || (finished_ && !frame->finalFrame))
       return;
     slot_->sequence.fetch_add(1, std::memory_order_acq_rel);
     slot_->width = frame->width;
@@ -599,7 +669,7 @@ class Worker {
     slot_->sequence.fetch_add(1, std::memory_order_release);
     lastPublishedUs_ = clockUs();
     emit("preview", {{"counts", counts()}, {"width", frame->canvasWidth},
-                      {"height", frame->canvasHeight}});
+                      {"height", frame->canvasHeight}, {"final_preview", frame->finalFrame}});
   }
   void cancelExport() {
     exportCancel_=true;
@@ -623,11 +693,6 @@ class Worker {
     }
     exportReplies_={};
   }
-static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int x, int y) {
-    std::vector<uint8_t> row(b.width), mask(b.width);
-    if (result->readRow(y, row.data(), mask.data(), b.width) != Code::Ok) return 255;
-    return x >= 0 && x < b.width ? row[x] : 255;
-}
   void exportResult(bool review = false, bool eager = false) {
     if (!exported_.empty()) {
       if(!eager)emit(review?"review_ready":"exported", {{"image", exported_},{"prepare_us",exportElapsedUs_},{"cached",true}});
@@ -643,15 +708,10 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
     mkdir(directory_.c_str(), 0700);
     const auto stem = directory_ + "/scan_" + std::to_string(getpid()) + "_" +
                       std::to_string(generation_) + "_" + std::to_string(scan_);
-    // 竖幅工作帧(CounterClockwise90)导出时精确转置回横向：
-    // 画布 (cx,cy) -> 横向 (x=cy, y=cx) 的逆时针转置，保持全部像素不裁切。
-    const bool rotateExport = (config_.rotation == Rotation::CounterClockwise90);
-    const int outW = rotateExport ? b.height : b.width;
-    const int outH = rotateExport ? b.width : b.height;
     Json image = {{"path", stem + ".png"},
                  {"previewPath", stem + ".preview.png"},
-                 {"width", outW},
-                 {"height", outH},
+                 {"width", b.width},
+                 {"height", b.height},
                  {"source", "scan"}};
     auto c = counts();
     image["metadata"] = {
@@ -663,7 +723,7 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
         {"calibration", config_.calibration->version},
         {"profile", profile_.id}, {"sensor_width", profile_.width},
         {"sensor_height", profile_.height},
-        {"sensor_region", {sensorRegion(profile_).left,sensorRegion(profile_).top,
+        {"sensor_region", {config_.fullField()?0:sensorRegion(profile_).left,config_.fullField()?0:sensorRegion(profile_).top,
             config_.width,config_.height}},
         {"sensor_rotation", rotationName(config_.rotation)},
         {"timing",
@@ -674,96 +734,77 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
           {"firstBatchUs", firstBatchUs_.load()},
           {"maxCaptureLoopUs", maxCaptureLoopUs_},
           {"captureEndedUs", sourceCutoffUs_},
-          {"releaseObservedUs", releaseObservedUs_}}}};
+          {"releaseObservedUs", releaseObservedUs_},{"finishedUs",finishedUs_}}}};
+    const auto geometry = result_->geometryDiagnostic();
+    if (geometry.failure != GeometryDiagnostic::Failure::None)
+      image["metadata"]["geometry_failure"] = {
+          {"kind", geometry.failure == GeometryDiagnostic::Failure::InvalidTransform ?
+              "invalid_transform" : "image_mismatch"},
+          {"frame_index", geometry.frameIndex}, {"sequence", geometry.sequence},
+          {"correlation", geometry.correlation}, {"pose", geometry.pose},
+          {"reference", geometry.reference}};
     const auto result=result_;
+    const bool textImage=textOcr_;
     if (profile_.optics.liftDarkPaper) image["metadata"]["paper_exposure"] = exposure_.info(lightRequestedUs_);
     exportCancel_=false;exportStartedUs_=clockUs();
-    const auto encoding=profile_.platform==PlatformKind::Cvi?PngEncoding::Fast:PngEncoding::Standard;
-    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding,rotateExport,outW,outH]() mutable {
+    const auto encoding=profile_.optics.fastRleExport ? PngEncoding::FastRle :
+        profile_.platform==PlatformKind::Cvi ? PngEncoding::Fast : PngEncoding::Standard;
+    exportTask_=std::async(std::launch::async,[this,result,image,b,encoding,textImage]() mutable {
       try {
-        std::vector<uint8_t> mask(b.width);
-        std::vector<uint8_t> transposed;
-        if (rotateExport) {
-          // 按行读竖幅画布并把每列散射到横向输出，只占一份输出缓冲
-          transposed.assign(size_t(outW) * outH, 255);
-          std::vector<uint8_t> row(b.width);
-          for (int cy = 0; cy < b.height; ++cy) {
-            if (exportCancel_ || result->readRow(cy, row.data(), mask.data(), b.width) != Code::Ok)
-              throw std::runtime_error("scan image preparation cancelled or unavailable");
-            const int xOut = outW - 1 - cy;
-            for (int cx = 0; cx < b.width; ++cx)
-              transposed[size_t(cx) * outW + xOut] = row[cx];
-          }
+#ifdef SCANNER_TEST_SOURCE
+        if(mock_)if(const char *delay=getenv("PENCHAT_TEST_SCAN_EXPORT_MS")) {
+          const auto end=clockUs()+std::max(0,std::min(2000,atoi(delay)))*1000;
+          while(!exportCancel_&&clockUs()<end)std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        const double scale=std::min(1.,std::min(double(PreviewWidth)/outW,double(PreviewHeight)/outH));
-        const int w=std::max(1,int(outW*scale)),h=std::max(1,int(outH*scale));
+#endif
+        if(textImage) {
+          const auto started=clockUs();
+          const auto memory=pen::stream::systemMemory();
+          const size_t reserve=std::max(size_t(32)*1024*1024,memory.total/20);
+          if(!memory.valid||memory.available<=reserve)throw std::runtime_error("OCR image memory unavailable");
+          const auto headroom=(memory.available-reserve)/2;
+          // Mask row, one source row, area sums and the recognition raster.
+          if(headroom<=size_t(b.width))throw std::runtime_error("OCR image memory low");
+          std::vector<uint8_t> mask(b.width);
+          auto raster=ocrImage(b.width,b.height,headroom-b.width,[&](int y,uint8_t *row) {
+            if(exportCancel_||result->readRow(y,row,mask.data(),b.width)!=Code::Ok)
+              throw std::runtime_error("scan image preparation cancelled or unavailable");
+          });
+          const auto resized=clockUs();PngTiming pngTiming;
+          writeGrayPng(image["path"],raster.width,raster.height,[&](int y,uint8_t *row) {
+            if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
+            memcpy(row,raster.pixels.data()+size_t(y)*raster.width,raster.width);
+          },&pngTiming,PngEncoding::Fast);
+          image["previewPath"]=image.at("path");image["width"]=raster.width;image["height"]=raster.height;
+          image["_prepare_timing"]={{"ocr_resize_us",resized-started},{"ocr_png_rows_us",pngTiming.rowsUs},{"ocr_sync_us",pngTiming.syncUs}};
+          return image;
+        }
+        std::vector<uint8_t> mask(b.width);
+        const double scale=std::min(1.,std::min(double(PreviewWidth)/b.width,double(PreviewHeight)/b.height));
+        const int w=std::max(1,int(b.width*scale)),h=std::max(1,int(b.height*scale));
         PngTiming originalTiming,previewTiming;int64_t rowUs=0;
         const auto originalStart=clockUs();
         const auto readRow=[&](int y,uint8_t *pixels) {
           const auto started=clockUs();
-          if(exportCancel_) throw std::runtime_error("scan image preparation cancelled or unavailable");
-          if (rotateExport) {
-            memcpy(pixels, transposed.data() + size_t(y) * outW, outW);
-          } else if (result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok) {
+          if(exportCancel_ || result->readRow(y,pixels,mask.data(),b.width)!=Code::Ok)
             throw std::runtime_error("scan image preparation cancelled or unavailable");
-          }
           rowUs+=clockUs()-started;
-        };
-        // 过曝低对比页面（白纸反光）会让亮度估计失效，文字发虚。
-        // 在导出时按直方图做一次自适应对比度拉伸：只有背景明显过曝且
-        // 中间调与背景区分度很低时才生效，正常扫描不受影响。
-        std::vector<uint8_t> full;
-        bool haveFull = false;
-        if (size_t(outW) * size_t(outH) <= 16u * 1024u * 1024u) {
-          full.resize(size_t(outW) * size_t(outH));
-          for (int y = 0; y < outH; ++y)
-            readRow(y, full.data() + size_t(y) * outW);
-          haveFull = true;
-          std::array<uint32_t, 256> hist{};
-          for (uint8_t v : full) ++hist[v];
-          auto pct = [&](double p) {
-            uint64_t target = uint64_t(double(full.size()) * p);
-            uint64_t acc = 0;
-            for (int i = 0; i < 256; ++i) { acc += hist[i]; if (acc >= target) return i; }
-            return 255;
-          };
-          const int p5 = pct(0.05), p10 = pct(0.10), p50 = pct(0.50);
-          if (p50 > 150 && p50 - p10 < 45) {
-            const int lo = std::max(0, p5 - 8), hi = p50;
-            if (hi - lo > 8) {
-              for (uint8_t &v : full) {
-                int x = int((int(v) - lo) * 255 / (hi - lo));
-                v = uint8_t(std::max(0, std::min(255, x)));
-              }
-            }
-          }
-        }
-        const auto writeRow = [&](int y, uint8_t *pixels) {
-          if (haveFull) memcpy(pixels, full.data() + size_t(y) * outW, outW);
-          else readRow(y, pixels);
         };
         bool triedStandard=false;
         try {
-          writeGrayPng(image["path"],outW,outH,writeRow,&originalTiming,encoding);
+          writeGrayPng(image["path"],b.width,b.height,readRow,&originalTiming,encoding);
         } catch (const PngSizeLimit &) {
           if(encoding==PngEncoding::Standard || exportCancel_)throw;
+          // Do not reject a scan that previously fit the size limit.
           triedStandard=true;
-          writeGrayPng(image["path"],outW,outH,writeRow,&originalTiming);
+          writeGrayPng(image["path"],b.width,b.height,readRow,&originalTiming);
         }
         const auto originalDone=clockUs();
         if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
         const auto previewStart=clockUs();
-        // 预览图从已转置的横向缓冲按最近邻缩放，保持与原图同方向
-        std::vector<uint8_t> preview(size_t(w)*h);
-        for (int y=0;y<h;++y) {
-          const int sy=std::min(outH-1,int((y+0.5)*outH/h));
-          for (int x=0;x<w;++x) {
-            const int sx=std::min(outW-1,int((x+0.5)*outW/w));
-            preview[size_t(y)*w+x]=haveFull ? full[size_t(sy)*outW+sx]
-                                           : (rotateExport ? transposed[size_t(sy)*outW+sx]
-                                                           : readPreviewPixel(result,b,sx,sy));
-          }
-        }
+        std::vector<uint8_t> preview(size_t(w)*h),valid(preview.size());
+        if (result->readPreview(w,h,preview.data(),valid.data(),preview.size())!=Code::Ok)
+          throw std::runtime_error("scan preview unavailable");
         const auto previewReadUs=clockUs()-previewStart;
         writeGrayPng(image["previewPath"],w,h,[&](int y,uint8_t *row) {
           if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
@@ -771,6 +812,8 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
         },&previewTiming,encoding);
         if(exportCancel_)throw std::runtime_error("scan image preparation cancelled");
         image["_prepare_timing"]={{"row_us",rowUs},{"original_us",originalDone-originalStart},
+          {"original_encoding",triedStandard || encoding==PngEncoding::Standard ? "standard" :
+              encoding==PngEncoding::FastRle ? "fast_rle" : "fast"},
           {"original_png_rows_us",originalTiming.rowsUs},{"original_sync_us",originalTiming.syncUs},{"standard_retry",triedStandard},
           {"preview_read_us",previewReadUs},{"preview_png_rows_us",previewTiming.rowsUs},
           {"preview_sync_us",previewTiming.syncUs}};
@@ -784,78 +827,20 @@ static uint8_t readPreviewPixel(const ResultHandle &result, const Bounds &b, int
     });
   }
 
-  // ---- 自动回放测试模式：不依赖摄像头和人工划扫 ----
-  static bool loadPgm(const std::string &path, int &w, int &h, std::vector<uint8_t> &data) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::string magic; f >> magic;
-    if (magic != "P5") return false;
-    auto nextToken = [&](std::string &tok) -> bool {
-      for (;;) {
-        if (!(f >> tok)) return false;
-        if (!tok.empty() && tok[0] == '#') { std::string rest; std::getline(f, rest); continue; }
-        return true;
-      }
-    };
-    std::string t;
-    if (!nextToken(t)) return false; w = std::atoi(t.c_str());
-    if (!nextToken(t)) return false; h = std::atoi(t.c_str());
-    if (!nextToken(t)) return false; int maxv = std::atoi(t.c_str());
-    if (w < 2 || h < 2 || maxv <= 0 || maxv > 255) return false;
-    char sep = 0; f.get(sep);
-    data.resize(size_t(w) * h);
-    f.read(reinterpret_cast<char *>(data.data()), std::streamsize(data.size()));
-    return f.gcount() == std::streamsize(data.size());
-  }
-  void replayLoop() {
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    if (replayStop_) return;
-    std::vector<std::string> files;
-    DIR *d = opendir(replayDir_.c_str());
-    if (d) {
-      while (auto *e = readdir(d)) {
-        std::string n = e->d_name;
-        if (n.size() > 4 && n.rfind("frame_", 0) == 0 && n.substr(n.size() - 4) == ".pgm")
-          files.push_back(n);
-      }
-      closedir(d);
-    }
-    std::sort(files.begin(), files.end());
-    if (files.empty()) return;
-    keyEvent(true);
-    for (int i = 0; i < 200 && !capturing_ && !replayStop_; ++i)
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    uint64_t seq = 0;
-    for (const auto &name : files) {
-      if (replayStop_) break;
-      int w = 0, h = 0;
-      std::vector<uint8_t> pixels;
-      if (!loadPgm(replayDir_ + "/" + name, w, h, pixels)) continue;
-      if (w != profile_.width || h != profile_.height) continue;
-      frame({pixels.data(), pixels.size(), w, h, w, seq++, clockUs()});
-      std::this_thread::sleep_for(std::chrono::milliseconds(33));
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
-    keyEvent(false);
-  }
 public:
   Worker(int fd, PreviewSlot *slot, std::string resources,
-         std::string directory, bool mock, const CaptureProfile &profile,
-         std::string replay = std::string())
+         std::string directory, bool mock, const CaptureProfile &profile)
       : fd_(fd), slot_(slot), resources_(std::move(resources)),
-        directory_(std::move(directory)), mock_(mock || !replay.empty()), profile_(profile),
-        light_(mock || !replay.empty(), [this](bool on){hardware_->light(on);}) {
-    replayDir_ = std::move(replay);
-    if (!replayDir_.empty()) mock_ = true;
+        directory_(std::move(directory)), mock_(mock), profile_(profile), light_(mock,[this](bool on){hardware_->light(on);}) {
     if (!profile_.supported())
       throw std::runtime_error("unsupported scan board or pen sensor");
     if(profile_.handoff.mediaHandoff)hardware_->beforeRestore([this]{yieldMedia();});
     std::unique_ptr<Inference> backend;
 #ifdef SCANNER_TEST_SOURCE
-    if (mock_)
+    if (mock_ && !imageOnly())
       backend = std::make_unique<TestInference>();
 #endif
-    if (!backend) backend=makePlatformInference(profile_,resources_);
+    if (!backend && !imageOnly()) backend=makePlatformInference(profile_,resources_);
     Limits limits;
     limits.maxSessions = 1;
     limits.idleModelMs = 0;
@@ -867,16 +852,18 @@ public:
       return systemMemory();
     };
 #endif
-    backend = std::make_unique<ObservedInference>(std::move(backend), [this] {
-      int64_t zero = 0;
-      firstBatchUs_.compare_exchange_strong(zero, clockUs());
-    });
-    engine_ = std::make_unique<Engine>(std::move(backend), limits);
+    if (imageOnly()) {
+      engine_ = std::make_unique<Engine>(Engine::ImageOnly{}, limits);
+    } else {
+      backend = std::make_unique<ObservedInference>(std::move(backend), [this] {
+        int64_t zero = 0;
+        firstBatchUs_.compare_exchange_strong(zero, clockUs());
+      });
+      engine_ = std::make_unique<Engine>(std::move(backend), limits);
+    }
     calibration();
   }
   ~Worker() {
-    replayStop_ = true;
-    if (replayThread_.joinable()) replayThread_.join();
     try {
       disarm();
     } catch (...) {
@@ -900,7 +887,7 @@ public:
       throw std::runtime_error("key-only OCR is not supported on this profile");
     if (type == "ocr_keys" && generation > generation_ && armed_) {
       light_.off();
-      if (!mock_) hardware_->cameraToOcr();
+      if (!mock_) {hardware_->cameraToOcr();hardware_->observeKeysOnly(!overlayPaused_||overlayObserving_);}
       armed_ = false; keyDown_ = false;
       { DrainDeadline deadline; release(true); }
       lease_ = Json(); generation_ = generation;
@@ -912,8 +899,29 @@ public:
     if (type == "arm" || type == "ocr_keys") {
       if (generation <= generation_)
         return;
+      if(type=="arm"&&armed_&&!ocrKeys_&&profile_.handoff.localImageOcr&&
+         engine_->modelPreparation().state==ModelState::Ready) {
+        const bool text=j.value("text_ocr",false);
+        const auto textRequest=text?j.value("text_request",std::string()):std::string();
+        if(text&&(textRequest.empty()||textRequest.size()>256))throw std::runtime_error("invalid image OCR request");
+        // Raw/image-OCR field transitions use the same verified capture path.
+        // Keep its key grab, sensor lease and healthy model; do not expose a
+        // gap in which the stock home handler could receive a pen press.
+        light_.off();if(scan_)release(true);
+        if(!mock_){bool down=false;while(hardware_->keyEvent(down)){keyDown_=down;++observedKeyEdges_;}}
+        generation_=generation;session_=j.at("session").get<std::string>();request_=j.value("requestId",uint64_t(0));
+        textOcr_=text;textRequest_=textRequest;
+        penInputEnabled_=j.value("pen_input_enabled",true);overlayPaused_=j.value("paused",false);
+        overlayObserving_=overlayPaused_&&j.value("observe_only",false);
+        if(!mock_)hardware_->observeKeysOnly(overlayObserving_);
+        requireRelease_=keyDown_;state_="ready";emit("ready");return;
+      }
       disarm();
       ocrKeys_ = type == "ocr_keys";
+      textOcr_ = j.value("text_ocr",false);
+      textRequest_=textOcr_?j.value("text_request",std::string()):std::string();
+      if(textOcr_&&(textRequest_.empty()||textRequest_.size()>256))throw std::runtime_error("invalid image OCR request");
+      if(textOcr_&&!mock_&&!profile_.handoff.localImageOcr)throw std::runtime_error("image OCR capture is not supported on this profile");
       generation_ = generation;
       penInputEnabled_ = j.value("pen_input_enabled", true);overlayPaused_=j.value("paused",false);overlayObserving_=overlayPaused_&&j.value("observe_only",false);
       session_ = j.at("session").get<std::string>();
@@ -923,7 +931,7 @@ public:
         if ((++modelPrepareRequests_,engine_->prepareModel()) != Code::Ok)
           throw std::runtime_error("model preparation unavailable");
         state_ = "warming";
-        emit("preparing", {{"phase", "model_warmup"}});
+        emit("preparing", {{"phase", imageOnly() ? "image_motion_init" : "model_warmup"}});
       } else {
         state_ = "waiting_owner";
         ownerDeadline_ = clockUs() + 5000000;
@@ -953,21 +961,38 @@ public:
           return;
         }
       }
+      if(!mock_ && profile_.regionSource==OpticalRegionSource::SystemMainCrop) {
+        const auto resolved=hardware_->resolvedProfile();
+        if(!resolved)throw std::runtime_error("resolved paper profile missing");
+        profile_=*resolved;calibration();
+      }
       if(overlayObserving_)hardware_->observeKeysOnly(true);
       if (ocrKeys_) {
-        hardware_->cameraToOcr(); lease_ = Json();
+        hardware_->cameraToOcr();hardware_->observeKeysOnly(!overlayPaused_||overlayObserving_); lease_ = Json();
         state_ = "ocr_keys"; emit("released", {{"ocr_keys", true}}); return;
       }
       if ((++modelPrepareRequests_,engine_->prepareModel()) != Code::Ok)
         throw std::runtime_error("model preparation unavailable");
       state_ = "warming";
-      emit("preparing", {{"phase", "model_warmup"}});
+      emit("preparing", {{"phase", imageOnly() ? "image_motion_init" : "model_warmup"}});
+    } else if(type=="text_context"&&textOcr_) {
+      const auto request=j.value("text_request",std::string());
+      if(request.empty()||request.size()>256)throw std::runtime_error("invalid image OCR request");
+      // Field replacement cancels only the previous scan. Keep the capture
+      // lease/model, and bind every later event to the new editor request.
+      light_.off();
+      if(scan_)release(true);
+      if(!mock_&&armed_) {
+        bool down=false;while(hardware_->keyEvent(down)){keyDown_=down;++observedKeyEdges_;}
+      }
+      textRequest_=request;if(armed_)state_="ready";requireRelease_=keyDown_;
+      emit("text_context");
     } else if (type == "disarm" || type == "cancel") {
       disarm();
       emit("released");
     } else if(type=="overlay_pause") {
       overlayPaused_=j.value("paused",false);overlayObserving_=overlayPaused_&&j.value("observe_only",false);requireRelease_=keyDown_;
-      if(!mock_)hardware_->observeKeysOnly(overlayObserving_||ocrKeys_);
+      if(!mock_)hardware_->observeKeysOnly(overlayObserving_||(ocrKeys_&&!overlayPaused_));
       if(overlayPaused_) {
         light_.off();
         if(capturing_)drain(clockUs());
@@ -1009,7 +1034,7 @@ public:
     } else if (mock_ && type == "test.press") {
       if (state_=="ocr_keys") {
         const bool down=j.value("pressed",false);
-        if (down!=keyDown_) { keyDown_=down;++observedKeyEdges_;if(down)++ocrSequence_; if(!overlayPaused_)emit("ocr_key",{{"down",down},{"sequence",ocrSequence_}}); }
+        if (down!=keyDown_) { keyDown_=down;requireRelease_=down;++observedKeyEdges_;if(down)++ocrSequence_; if(!overlayPaused_)emit("ocr_key",{{"down",down},{"sequence",ocrSequence_}}); }
       } else keyEvent(j.value("pressed", false));
     } else if (mock_ && type == "test.frame" && capturing_) {
       const bool dark = j.value("darkPaper", false);
@@ -1018,6 +1043,22 @@ public:
         for (int x = 20; x < profile_.width - 20; ++x)
           if ((x + y) % 11 < 3)
             pixels[size_t(y) * profile_.width + x] = dark ? 6 : 30;
+      if (imageOnly()) {
+        // Deterministic paper in upright coordinates for the real CPU backend.
+        const bool turn = config_.rotation == Rotation::CounterClockwise90;
+        const unsigned extent = turn ? config_.height : config_.width;
+        const unsigned offset = j.value("sequence", 0u) * extent / 10;
+        const bool gap = turn && std::getenv("PENCHAT_TEST_SCAN_PAPER_GAP");
+        for (int y = 0; y < profile_.height; ++y)
+          for (int x = 0; x < profile_.width; ++x) {
+            const unsigned u = (turn ? y : x) + offset;
+            const unsigned v = turn ? profile_.width - 1 - x : y;
+            unsigned key = (u / 16) * 2654435761u + (v / 16) * 2246822519u;
+            key = (key ^ (key >> 13)) * 3266489917u;
+            const bool white = gap && u >= extent * 8 / 10 && u < extent * 17 / 10;
+            pixels[size_t(y) * profile_.width + x] = (white || (key >> 30)) ? (dark ? 37 : 202) : (dark ? 6 : 34);
+          }
+      }
       if (j.value("paperGlare",false)) {
         const auto region=sensorRegion(profile_);
         for (int y=region.top;y<region.top+region.height/10;++y)
@@ -1083,7 +1124,7 @@ public:
     lastRawTimestamp_ = timestamp;
     framesSinceGap_ = std::min(16u, framesSinceGap_ + 1);
     const bool wasDraining = draining_;
-    const auto paper=paperFrame(source,profile_);
+    const auto paper=config_.fullField() ? source : paperFrame(source,profile_);
     if (profile_.optics.liftDarkPaper) {
       const auto applied = light_.onAt();
       if (applied >= lightRequestedUs_) exposure_.onAt = applied;
@@ -1133,11 +1174,6 @@ public:
           armed_ = true;
           state_ = "ready";
           emit("ready", {{"model_prepared_us", model.elapsedUs}});
-          if (!replayDir_.empty() && !replayStarted_) {
-            replayStarted_ = true;
-            replayStop_ = false;
-            replayThread_ = std::thread([this] { replayLoop(); });
-          }
         } else {
           hardware_->start();
           if(overlayObserving_)hardware_->observeKeysOnly(true);
@@ -1172,7 +1208,7 @@ public:
       bool down = false;
       while (hardware_->keyEvent(down)) {
         if (down) ++ocrSequence_;
-        keyDown_=down;++observedKeyEdges_;
+        keyDown_=down;requireRelease_=down;++observedKeyEdges_;
         if(!overlayPaused_)emit("ocr_key", {{"down", down}, {"sequence", ocrSequence_}});
       }
     }
@@ -1185,7 +1221,17 @@ public:
       // the release event. The callback checks again after each CVI read.
       bool readAny = false;
       pollCaptureBatch(keys,
-          [this](const auto& consume) { return hardware_->readFrame(consume); },
+          [this, &readAny](const auto& consume) {
+            if (profile_.platform == PlatformKind::Cvi &&
+                drainSealedStandby(profile_.handoff.blockingStandbyRead, scan_ != 0,
+                                   engineSealed_, capturing_, draining_, finished_)) {
+              // Keep the CVI queue moving, but don't map standby pixels
+              // that cannot belong to this or a subsequent stroke.
+              readAny = hardware_->readFrame(FrameConsumer{});
+              return readAny;
+            }
+            return hardware_->readFrame(consume);
+          },
           [this, &readAny](const FrameView &source) {
             readAny = true; frame(source);
           },
@@ -1251,18 +1297,25 @@ public:
               {"lastSourceFrameUs", lastRawTimestamp_}};
         if (profile_.optics.liftDarkPaper)
           resultInfo["paper_exposure"] = exposure_.info(lightRequestedUs_);
+        finishedUs_=clockUs();resultInfo["finishedUs"]=finishedUs_;
         emit("finished",std::move(resultInfo));
         // Derived row-PNGs stay private/temporary until explicit confirmation.
         // Start only after all accepted work is sealed; never read the canvas
         // in the capture loop or delay the finished notification on file IO.
-        if(b.width>0&&b.height>0)try {exportResult(false,true);}catch(...) {}
+        if(!textOcr_&&b.width>0&&b.height>0)try {exportResult(false,true);}catch(...) {}
         if (retryWhenEmpty_ && keyDown_)
           retryEmpty();
       }
     }
     if (scan_ && !finished_ && clockUs() >= nextPreview_) {
       nextPreview_ = clockUs() + 100000;
-      requestPreview();
+      // The same CPU also drains the image queue. Keep progress live
+      // but coalesce intermediate rasters once the tip is released.
+      // Finished above always requests the final revision immediately.
+      if (!engineSealed_ || clockUs() >= nextRaster_) {
+        requestPreview();
+        nextRaster_ = clockUs() + (profile_.platform == PlatformKind::Cvi ? 500000 : 320000);
+      }
       emit("progress", {{"counts", counts()}, {"phase", state_}});
     }
     publishPreview();
@@ -1298,7 +1351,7 @@ public:
 int main(int argc, char **argv) {
   configureScannerAllocator();
   int fd = -1, preview = -1, processLock = -1;
-  std::string resources, directory, replay;
+  std::string resources, directory;
   bool mock = false;
 #ifdef SCANNER_TEST_SOURCE
   std::string mockProfile="orange";
@@ -1306,7 +1359,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
 #ifdef SCANNER_TEST_SOURCE
-    if (a == "--simulate" || a == "--simulate-y02" || a == "--simulate-melon" || a == "--simulate-y07" || a == "--simulate-s6") {
+    if (a == "--simulate" || a == "--simulate-y02" || a == "--simulate-y02-1" || a == "--simulate-melon" || a == "--simulate-y07" || a == "--simulate-s6" || a == "--simulate-cherry") {
       mock = true;
       mockProfile=a=="--simulate"?"orange":a.substr(std::string("--simulate-").size());
       continue;
@@ -1325,8 +1378,6 @@ int main(int argc, char **argv) {
       resources = v;
     else if (a == "--data-dir")
       directory = v;
-    else if (a == "--replay")
-      replay = v;
     else
       return 2;
   }
@@ -1357,12 +1408,17 @@ int main(int argc, char **argv) {
 #ifdef SCANNER_TEST_SOURCE
     if (mock)
       profile = mockProfile=="y02" ? scanProfile("Rockchip RK3562 Y02 LP4 V10 Board", "sc035gs")
+              : mockProfile=="y02-1" ? scanProfileById("y02-1-sc2356")
               : mockProfile=="melon" ? scanProfile("Rockchip RK3562 MELON LP4 V10 Board", "ov7251")
+              : mockProfile=="cherry" ? scanProfile("Rockchip RK3566 Youdao CHERRY Board", "sc031gs")
               : mockProfile=="y07" ? scanProfile("Rockchip RK3562 Y07 LP4 V10 Board", "sc2356")
               : mockProfile=="s6" ? scanProfile("Cvitek Cv1826 for Youdao Plum V0 version", "PIXART_PAG7920_MIPI_240P_100FPS_10BIT")
               : scanProfile("Rockchip RK3562 ORANGE LP4 V10 Board", "sc2356");
+    if(mock && profile.regionSource==OpticalRegionSource::SystemMainCrop)
+      // Explicit host fixture; production always resolves the actual saved ISP crop.
+      profile=resolvePaperRegion(profile,{{"rkisp_mainpath",{0,0,640,480},{56,64,584,336}}});
 #endif
-    Worker worker(fd, slot, resources, directory, mock, profile, replay);
+    Worker worker(fd, slot, resources, directory, mock, profile);
     while (running) {
       pollfd p{fd, POLLIN, 0};
       poll(&p, 1, worker.idle() ? -1 : 5);

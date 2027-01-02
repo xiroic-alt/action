@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <unistd.h>
 #include <vector>
+#include <zlib.h>
 namespace penchat_scan {
 namespace {
 struct Output {
@@ -51,10 +52,12 @@ void writeGrayPng(const std::string &path, int w, int h,
   bool okay = false;
   if (png && info && !setjmp(png_jmpbuf(png))) {
     png_set_write_fn(png, &out, output, nullptr);
-    if (encoding == PngEncoding::Fast) {
+    if (encoding != PngEncoding::Standard) {
       // Choose one cheap predictor instead of scoring every filter per row.
       png_set_filter(png, PNG_FILTER_TYPE_BASE, PNG_FILTER_SUB);
       png_set_compression_level(png, 1);
+      if (encoding == PngEncoding::FastRle)
+        png_set_compression_strategy(png, Z_RLE);
     }
     png_set_IHDR(png, info, w, h, 8, PNG_COLOR_TYPE_GRAY, PNG_INTERLACE_NONE,
                  PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);

@@ -18,6 +18,7 @@ void Hardware::open(const Json &lease) {
 }
 void Hardware::reserve(const Json &lease) {
   close();
+  require(lease_.empty(),"previous scan ISP lease was not restored");
   lease_ = lease;
   try {
     const bool deferredFormats=lease_.contains("video_formats")&&lease_.at("video_formats").empty();
@@ -145,12 +146,6 @@ bool Hardware::keyEvent(bool &down, int64_t *timestamp) {
 void Hardware::exposure(bool enabled) {
   require(bool(capture_),"scan capture unavailable");capture_->exposure(enabled);
 }
-void Hardware::setExposure(int value) {
-  if (capture_) capture_->setExposure(value);
-}
-int Hardware::getExposure() {
-  return capture_ ? capture_->getExposure() : -1;
-}
 bool Hardware::readFrame(const FrameConsumer &consume) {
   require(bool(capture_),"scan capture unavailable");return capture_->read(consume);
 }
@@ -183,6 +178,8 @@ void Hardware::observeKeysOnly(bool observing) {
 }
 void Hardware::close() noexcept {
   bool safeRestore=true;
+  const bool retainOnFailure=restorePending_ ||
+      (resolved_ && profile().capture.framing==CaptureFraming::NativeOneToOne);
   if(!lease_.empty()&&resolved_&&profile().handoff.mediaHandoff&&beforeRestore_)try{beforeRestore_();}catch(...){safeRestore=false;}
   capture_.reset();
   if (key_ >= 0) {
@@ -190,12 +187,14 @@ void Hardware::close() noexcept {
     ::close(key_);
   }
   key_ = -1;grabbed_=false;
+  bool restored=lease_.empty();
   if (!lease_.empty()) {
     // Parent retained the lease and will restore after its display is quiescent
     // if the child no longer has a working control channel.
-    if(safeRestore)restoreScanLease(lease_);
+    if(safeRestore)restored=restoreScanLease(lease_);
   }
-  lease_ = Json();
+  if(restored || !retainOnFailure)lease_ = Json();
+  restorePending_=!restored && retainOnFailure;
   resolved_.reset();
   pressed_ = waitRelease_ = keyMonotonic_ = false;
 }

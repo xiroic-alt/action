@@ -5,7 +5,7 @@
 #include <string>
 namespace penchat_scan {
 struct PngTiming { uint64_t rowsUs=0, finishUs=0, syncUs=0; };
-enum class PngEncoding { Standard, Fast };
+enum class PngEncoding { Standard, Fast, FastRle };
 class PngSizeLimit : public std::runtime_error {
 public:
   PngSizeLimit() : std::runtime_error("scan PNG exceeds 16 MiB") {}

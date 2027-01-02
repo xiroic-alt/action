@@ -39,6 +39,23 @@ struct Config {
     // Diagnostic only: bypass selection to exercise exact window boundaries.
     bool diagnosticAcceptAll = false;
     bool liftDarkPaper = false;
+    bool normalizeDimPaper = false;
+    bool motionAwareSelection = false;
+    bool refineImagePoses = false;
+    bool metricPaperMotion = false;
+    bool hybridMotion = false;
+    bool wholePaper = false;
+    // Quarter-turned sensor with square pixels and an independently
+    // calibrated Y plane. Register in paper units and keep existing overlap.
+    bool uprightPaper = false;
+    bool brightenPaper = false;
+    bool linearEdgeLight = false;
+    bool checkInitialExposure = false;
+    bool enhancePrint = false;
+    bool fullField() const { return wholePaper || networkWidth != 0; }
+    // Auxiliary network input only. The tracker, quality checks and canvas
+    // use the entire Y plane. An empty region keeps legacy profiles unchanged.
+    int networkX = 0, networkY = 0, networkWidth = 0, networkHeight = 0;
 };
 struct SystemMemory {
     std::size_t total = 0, available = 0;
@@ -54,7 +71,24 @@ struct Limits {
 };
 struct Counts {
     std::uint64_t received = 0, filtered = 0, selected = 0, committed = 0;
+    std::uint64_t unlocatedStart = 0, unlocatedEnd = 0;
+    bool possiblePaperExit = false;
+    std::uint64_t suspectSeams = 0;
     std::uint64_t unlocated = 0, pending = 0, inferenceBatches = 0;
+    std::uint64_t startupCandidates = 0;
+    std::uint64_t blankFrames = 0, staticFrames = 0, tailFrames = 0;
+    std::uint64_t imageWindows = 0, assistedWindows = 0, observationUs = 0;
+    std::uint64_t lastWindow = 0, pendingAtSeal = 0;
+    bool lastImageOnly = false;
+    std::uint64_t poseRefined = 0;
+    std::uint64_t textureSteps = 0, textureSpans = 0;
+    std::uint64_t estimatedGaps = 0, segmentBreaks = 0;
+    std::uint64_t ruleSteps = 0, missingLinks = 0, firstMissingSequence = 0, lastMissingSequence = 0;
+    std::uint64_t wideRecovered = 0, missingLinkWindows = 0, conflictingWindows = 0, sparseWindows = 0;
+    std::uint64_t poseFeaturesUs = 0, poseMatchingUs = 0, poseSolvingUs = 0, posePrecisionUs = 0;
+    std::uint64_t posePrepareUs = 0, posePreparedFrames = 0;
+    std::uint64_t inferenceUs = 0, modelInputUs = 0, modelRunUs = 0, modelOutputUs = 0;
+    std::uint64_t paintUs = 0, previewReads = 0, previewUs = 0;
 };
 struct Event {
     enum class Kind { Filtered, Selected, Submitted, StopRequested, Preview, Finished, Error } kind;
@@ -102,6 +136,13 @@ struct RawFrameView {
     std::uint64_t sequence = 0;
     std::int64_t timestamp = 0;
 };
+struct GeometryDiagnostic {
+    enum class Failure { None, InvalidTransform, ImageMismatch };
+    Failure failure = Failure::None;
+    std::uint64_t frameIndex = 0, sequence = 0;
+    double correlation = -2;
+    std::array<double, 9> pose{}, reference{};
+};
 class Result {
   public:
     ~Result();
@@ -110,6 +151,7 @@ class Result {
     Counts counts() const;
     Bounds bounds() const;
     std::string reason() const;
+    GeometryDiagnostic geometryDiagnostic() const;
     // Caller supplies width bytes each. Invalid pixels are white, mask is zero.
     Code readRow(int relativeY, std::uint8_t *gray, std::uint8_t *mask, std::size_t capacity) const;
     // Keeps accepted but unpainted source frames alive. Valid until Result release.
@@ -132,6 +174,9 @@ struct NetworkBatch {
     unsigned validCount = 0;
 };
 using Heads = std::array<std::vector<float>, 9>;
+struct InferenceTiming {
+    std::uint64_t inputUs = 0, runUs = 0, outputUs = 0;
+};
 class Inference {
   public:
     virtual ~Inference() = default;
@@ -139,6 +184,9 @@ class Inference {
     virtual void infer(const NetworkBatch &, Heads &) = 0;
     virtual void close() noexcept = 0;
     virtual std::size_t managedBytes() const noexcept = 0;
+    // Queried only by the backend owner after infer(). Unknown backends report
+    // no split; Engine still measures their complete inference wall time.
+    virtual InferenceTiming timing() const noexcept { return {}; }
 };
 // Dynamically loads only public RKNN ABI; no vendor stitch library or GPU.
 std::unique_ptr<Inference> makeRknn32(std::string modelPath,
@@ -147,6 +195,9 @@ std::unique_ptr<Inference> makeRknn32(std::string modelPath,
 std::unique_ptr<Inference> makeCvi32(std::string modelPath, std::string runtimePath);
 class Engine {
   public:
+    // An explicit CPU backend. A missing vendor backend is still an error.
+    struct ImageOnly {};
+    explicit Engine(ImageOnly, Limits = {});
     explicit Engine(std::unique_ptr<Inference>, Limits = {});
     ~Engine();
     // Asynchronous, on the backend owner thread. Call before opening capture.

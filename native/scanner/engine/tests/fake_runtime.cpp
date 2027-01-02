@@ -5,6 +5,11 @@
 static std::vector<float> values[9];
 static const unsigned bins[9] = {384, 384, 512, 512, 512, 512, 512, 512, 1};
 static int expectedValid = 0;
+static unsigned channelBlock = 16;
+static int nativeFault = 0;
+extern "C" void mock_native_input(unsigned block,int fault) {
+    channelBlock=block;nativeFault=fault;
+}
 extern "C" void mock_expect_valid(int n) {
     expectedValid = n;
 }
@@ -40,6 +45,21 @@ extern "C" int rknn_query(rknn_context, rknn_query_cmd command, void *info, uint
         std::memset(info, 0, size);
         return 0;
     }
+    if(command==RKNN_QUERY_NATIVE_INPUT_ATTR) {
+        if(nativeFault==1)return -5;
+        auto *a=static_cast<rknn_tensor_attr *>(info);std::memset(a,0,size);
+        a->n_dims=5;a->dims[0]=32;a->dims[1]=16/channelBlock;
+        a->dims[2]=144;a->dims[3]=80;a->dims[4]=channelBlock;
+        a->fmt=RKNN_TENSOR_NC1HWC2;a->type=RKNN_TENSOR_INT8;
+        a->zp=-12;a->scale=0.017723115161061287f;
+        a->n_elems=a->size=a->size_with_stride=32*144*80*16;a->w_stride=80;
+        if(nativeFault==2)a->dims[4]=4;
+        if(nativeFault==3)a->w_stride=96;
+        if(nativeFault==4)a->scale*=2;
+        if(nativeFault==5)a->dims[3]=79;
+        if(nativeFault==6)a->fmt=RKNN_TENSOR_NCHW;
+        return 0;
+    }
     return -5;
 }
 extern "C" int rknn_inputs_set(rknn_context, uint32_t n, rknn_input inputs[]) {
@@ -63,7 +83,8 @@ extern "C" int rknn_inputs_set(rknn_context, uint32_t n, rknn_input inputs[]) {
                     if (value > 127)
                         value = 127;
                 }
-                if (p[(t * 144 * 80 + i) * 16 + c] != value)
+                const auto at=((t*(16/channelBlock)+c/channelBlock)*144*80+i)*channelBlock+c%channelBlock;
+                if (p[at] != value)
                     return -52;
             }
     return 0;

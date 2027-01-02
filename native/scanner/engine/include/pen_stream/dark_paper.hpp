@@ -45,18 +45,39 @@ struct DarkPaperTone {
     return tone;
   }
 
+  static DarkPaperTone estimateDimWhite(const PaperHistogram &hist) {
+    DarkPaperTone tone;
+    tone.paper=hist.percentile(80);
+    // A white sheet captured conservatively can be much darker than the
+    // legacy paper mask. Keep unlit/flat/clipped inputs out, retain the black
+    // point and bound amplification; highlights use the same roll-off below.
+    if(hist.count<128 || tone.paper<8 || tone.paper>=220 ||
+        tone.paper-hist.percentile(10)<10)return tone;
+    tone.target=std::min(220,4*tone.paper);
+    return tone;
+  }
+
   void stabilize(const DarkPaperTone &previous) {
+    stabilizeWithin(previous,std::min(160,240-paper));
+  }
+
+  void stabilizeDimWhite(const DarkPaperTone &previous) {
+    stabilizeWithin(previous,220);
+  }
+
+  void stabilizeWithin(const DarkPaperTone &previous,int ceiling) {
     // Only average neighboring estimates of similar brightness. A bright,
     // clipped or unlit frame breaks the sequence instead of inheriting gain.
     if (!enabled() || !previous.enabled() ||
         std::abs(paper - previous.paper) > std::max(2, paper / 10)) return;
     const int priorTarget = (paper * previous.target + previous.paper / 2) / previous.paper;
-    target = std::min({160, 240 - paper, 4 * paper, (3 * target + priorTarget + 2) / 4});
+    target = std::min({ceiling, 4 * paper, (3 * target + priorTarget + 2) / 4});
   }
 
-  void apply(const uint8_t *source, uint8_t *output, size_t size) const {
+  std::array<uint8_t,256> lookupTable() const {
     std::array<uint8_t, 256> table;
     for (int i = 0; i < int(table.size()); ++i) {
+      if(!enabled()){table[i]=uint8_t(i);continue;}
       // Keep the black point fixed and compress the highlights above the
       // estimated paper level instead of flattening them at the white limit.
       const int value = i <= paper
@@ -64,6 +85,11 @@ struct DarkPaperTone {
         : target + ((i - paper) * (250 - target) + (255 - paper) / 2) / (255 - paper);
       table[i] = uint8_t(value);
     }
+    return table;
+  }
+
+  void apply(const uint8_t *source, uint8_t *output, size_t size) const {
+    const auto table=lookupTable();
     for (size_t i = 0; i < size; ++i)
       output[i] = table[source[i]];
   }

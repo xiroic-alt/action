@@ -11,6 +11,10 @@ int main(int argc, char **argv) {
         if (!l)
             throw std::runtime_error(dlerror());
         auto expect = reinterpret_cast<void (*)(int)>(dlsym(l, "mock_expect_valid"));
+        auto native = reinterpret_cast<void (*)(unsigned,int)>(dlsym(l, "mock_native_input"));
+        if(!expect||!native)throw std::runtime_error("missing mock controls");
+        for(unsigned block:{8u,16u}) {
+        native(block,0);
         auto adapter = pen::stream::makeRknn32("contract-test-only", argv[1]);
         adapter->open();
         if (adapter->managedBytes() != 32 * 144 * 80 * 16)
@@ -26,8 +30,15 @@ int main(int argc, char **argv) {
             adapter->infer(batch, heads);
         }
         adapter->close();
+        }
+        for(int fault=1;fault<=6;++fault) {
+            native(8,fault);bool rejected=false;
+            try {auto adapter=pen::stream::makeRknn32("contract-test-only",argv[1]);adapter->open();}
+            catch(const std::exception &){rejected=true;}
+            if(!rejected)throw std::runtime_error("unsafe native layout accepted");
+        }
         dlclose(l);
-        std::cout << "RKNN32_PACK_PADDING_AND_NINE_HEADS_OK\n";
+        std::cout << "RKNN32_NATIVE_C8_C16_PACK_PADDING_NINE_HEADS_AND_UNSAFE_LAYOUT_REJECTION_OK\n";
         return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << "\n";

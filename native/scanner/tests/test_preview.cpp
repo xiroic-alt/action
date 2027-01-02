@@ -37,11 +37,11 @@ int main() {
     cv.notify_all();
     cv.wait(lock, [&] { return released; });
     return frame(1);
-  }), "first reader accepted");
+  }),
+          "first reader accepted");
   {
     std::unique_lock<std::mutex> lock(mutex);
-    require(cv.wait_for(lock, std::chrono::seconds(3), [&] { return started; }),
-            "reader starts");
+    require(cv.wait_for(lock, std::chrono::seconds(3), [&] { return started; }), "reader starts");
   }
   // A blocked canvas reader cannot block the capture-side poll/request calls.
   require(!worker.take(), "no unfinished image");
@@ -57,7 +57,10 @@ int main() {
   require(worker.request([hold = std::move(pending)] { return frame(3); }, true),
           "new pending final");
   std::atomic<bool> cancelled{false};
-  std::thread cancel([&] { worker.cancelAndWait(); cancelled = true; });
+  std::thread cancel([&] {
+    worker.cancelAndWait();
+    cancelled = true;
+  });
   wait([&] { return dropped.expired(); });
   require(!cancelled, "cancellation waits for the active result reference");
   {
@@ -69,8 +72,62 @@ int main() {
   require(inFlight.expired() && !worker.take(), "cancel excludes stale output");
   require(worker.request([] { return frame(4); }), "reader remains reusable");
   std::unique_ptr<PreviewFrame> output;
-  wait([&] { output = worker.take(); return bool(output); });
+  wait([&] {
+    output = worker.take();
+    return bool(output);
+  });
   require(output->generation == 4 && output->pixels == std::vector<uint8_t>{4},
           "only current generation published");
+  worker.cancelAndWait();
+  std::atomic<unsigned> reads{0};
+  auto versioned = [&] {
+    ++reads;
+    return frame(5);
+  };
+  require(worker.request(versioned, false, 10), "first revision requested");
+  output.reset();
+  wait([&] {
+    output = worker.take();
+    return bool(output);
+  });
+  for (int i = 0; i < 100; ++i)
+    require(!worker.request(versioned, false, 10),
+            "unchanged committed canvas does not read again");
+  require(reads == 1, "one hundred timer ticks retain one canvas read");
+  require(worker.request(versioned, true, 10), "final snapshot bypasses revision deduplication");
+  output.reset();
+  wait([&] {
+    output = worker.take();
+    return bool(output);
+  });
+  require(reads == 2, "final revision still refreshes");
+  worker.cancelAndWait();
+  require(worker.request(versioned, false, 10), "new epoch may reuse the same revision");
+  output.reset();
+  wait([&] {
+    output = worker.take();
+    return bool(output);
+  });
+  worker.cancelAndWait();
+  std::atomic<bool> failed{false};
+  require(worker.request(
+              [&] {
+                failed = true;
+                return std::unique_ptr<PreviewFrame>{};
+              },
+              false, 20),
+          "failing read requested");
+  wait([&] { return failed.load(); });
+  bool retried = false;
+  wait([&] {
+    retried = worker.request(versioned, false, 20);
+    return retried;
+  });
+  output.reset();
+  wait([&] {
+    output = worker.take();
+    return bool(output);
+  });
+  require(reads == 4, "failed reads do not suppress retry");
   worker.cancelAndWait();
 }

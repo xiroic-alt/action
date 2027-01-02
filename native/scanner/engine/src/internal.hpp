@@ -5,6 +5,7 @@
 #include <atomic>
 #include <deque>
 #include <condition_variable>
+#include <climits>
 #include <thread>
 #include <limits>
 #include <map>
@@ -132,9 +133,36 @@ class Pages {
         return n_;
     }
 };
+// The tracker always works on an upright 80-column grid. Only the
+// sampling transform, aperture and illumination depend on the optics.
+struct PaperSpace {
+    bool full, rotated, upright;
+    PaperSpace(bool field, Rotation rotation, bool paper)
+        : full(field), rotated(rotation == Rotation::CounterClockwise90),
+          upright(!field && (paper || rotated)) {}
+    explicit PaperSpace(const Config &c) : PaperSpace(c.fullField(), c.rotation, c.uprightPaper) {}
+    bool contact() const { return upright && !rotated; }
+    int rows() const { return full ? 60 : 144; }
+};
+struct PaperLinks;
+class ImageMotion;
 struct Frame {
+    std::shared_ptr<const PaperLinks> links;
     std::shared_ptr<Budget> budget;
-    Pages storage, model;
+    Pages storage, model, paperFeatures;
+    cv::Rect modelField;
+    Rotation rotation = Rotation::None;
+    cv::Point2d grainStep{};
+    cv::Point coarseShift;
+    bool hasCoarseShift = false;
+    bool wholePaper = false;
+    bool fullField() const { return wholePaper || !modelField.empty(); }
+    int thumbnailHeight() const { return fullField() ? 60 : 144; }
+    cv::Mat raw() { return cv::Mat(height, width, CV_8UC1, y()); }
+    cv::Mat thumbnail() { return cv::Mat(thumbnailHeight(), 80, CV_8UC1, match()); }
+    cv::Mat detail();
+    unsigned paperFeatureCount = 0;
+    bool paperFeaturesReady = false;
     int width = 0, height = 0;
     std::uint64_t sequence = 0, index = std::uint64_t(-1);
     std::int64_t timestamp = 0;
@@ -154,12 +182,27 @@ struct Frame {
 using FramePtr = std::shared_ptr<Frame>;
 std::pair<std::size_t, std::size_t> rss(std::size_t *swap = nullptr);
 void resizeCamera(const cv::Mat &, cv::Mat &, int, int);
+void resizeCameraTone(const cv::Mat &, cv::Mat &, int, int,const std::uint8_t *lookup);
 cv::Mat rotateY(const cv::Mat &, Rotation);
 // Independently specified pixel-center mapping; raw sensor -> model work coords.
 cv::Matx33d rawToWork(int width, int height, Rotation, int workWidth = 160, int workHeight = 288);
+void contactBlur(const cv::Mat &, cv::Mat &);
+void contactScores(const cv::Mat &image, const cv::Mat &patch, cv::Mat &scores, int step = 4);
+bool emptyPaperEndpoint(const cv::Mat &raw);
+bool darkUnprintedEdge(const cv::Mat &raw);
 struct Selection {
-    cv::Mat previous;
+    cv::Mat previous, contactSample;
+    bool motionEligible_ = false, motionTail_ = false;
+    uint64_t lastSelectedSequence_ = 0;
+    double recentTravel_ = 0;
     bool accept(const cv::Mat &upright);
+    bool acceptMotion(const cv::Mat &upright, penchat_scan::DarkPaperTone *tone = nullptr,
+                      const penchat_scan::DarkPaperTone *last = nullptr, Frame *field = nullptr,
+                      const cv::Mat &reduced = {}, const ImageMotion *motion = nullptr,
+                      Frame *frame = nullptr, bool contact = false);
+    bool duplicate = false;
+    bool motionEligible() const { return motionEligible_; }
+    bool motionTail() const { return motionTail_; }
     static double texture(const cv::Mat &small);
 };
 struct Pose {
@@ -171,26 +214,56 @@ class WindowGeometry {
     std::uint64_t previousStart_ = 0, next_ = 0;
     bool hasPrevious_ = false;
     int carryX_ = 0, carryY_ = 0, carryScale_ = 0;
-    // 抑制直线划扫时 dy 的固定偏差累积（仅对 MELON 窄幅/横扫生效）
 
   public:
     std::vector<Pose> consume(std::uint64_t start, const std::vector<y07::DecodedFrame> &,
                               unsigned valid, bool last);
     std::vector<Pose> flush();
+    std::vector<Pose> pending() const;
     static cv::Matx33d construct(const y07::DecodedFrame &, float x, float y, float scale);
 };
 // Validate before painting: a plausible finite homography can still fold or
 // misalign a lifted/turning tail over already committed text. Only small model
 // images are retained; no source-frame ownership or model output is changed.
+bool refineImageTransform(const std::uint8_t *, const std::uint8_t *, const cv::Matx33d &,
+                          cv::Matx33d &, const std::shared_ptr<Budget> &, Pages &);
 class GeometryQuality {
-    static constexpr unsigned History = 8, Pixels = 80 * 144;
+    static constexpr unsigned History = 8;
+    int rows_ = 144;
     Pages images_;
     std::array<cv::Matx33d, History> poses_;
     unsigned used_ = 0, next_ = 0;
+    GeometryDiagnostic diagnostic_;
+    Pages refinementScratch_;
+    cv::Point2d paperOffset_{};
+    cv::Matx33d lastModel_ = cv::Matx33d::eye();
+    bool hasModel_ = false, checkTranslation_ = false;
+    const char *validate(const cv::Matx33d &, const std::uint8_t *, double ruleTravel = 0);
 
   public:
-    const char *accept(const cv::Matx33d &, const std::uint8_t *, const std::shared_ptr<Budget> &);
-    void clear() { images_.clear(); used_ = next_ = 0; }
+    void verifyTranslation(bool enabled) { checkTranslation_ = enabled; }
+    void fullField(bool full) {
+        int rows = full ? 60 : 144;
+        if (rows_ != rows && images_.size())
+            throw std::logic_error("geometry_history_shape");
+        rows_ = rows;
+    }
+    const char *accept(const cv::Matx33d &, const std::uint8_t *, const std::shared_ptr<Budget> &,
+                       double ruleTravel = 0);
+    cv::Matx33d alignRule(const cv::Matx33d &, const uint8_t *, double travel);
+    GeometryDiagnostic diagnostic() const { return diagnostic_; }
+    cv::Matx33d refine(const cv::Matx33d &, const std::uint8_t *, const std::shared_ptr<Budget> &, bool &);
+    void rememberModel(const cv::Matx33d &model) { lastModel_ = model; hasModel_ = true; }
+    void finish() { refinementScratch_.clear(); }
+    void clear() { images_.clear(); finish(); used_ = next_ = 0; hasModel_ = false; paperOffset_ = {}; }
+};
+// Coarse illumination in sensor coordinates. Included in the per-result
+// budget, independent of scan length. The final bin is split at the rim.
+using PaperLightGrid = std::array<std::array<float, 25>, 16>;
+struct PaperLightHistory {
+    PaperLightGrid white{};
+    float falloff = 0, level = 0;
+    bool active = false;
 };
 class MemoryCanvas {
     static constexpr int T = 128, N = T * T;
@@ -214,6 +287,23 @@ class MemoryCanvas {
     std::map<std::pair<int, int>, std::unique_ptr<Tile>> tiles_;
     std::uint64_t clock_ = 0;
     Bounds bounds_{};
+    PaperLightHistory paperHistory_;
+    uint64_t suspectSeams_ = 0;
+    std::array<std::array<float, 8>, 8> shadeHistory_{};
+    struct Border {
+        int start = INT_MAX, safe = INT_MAX, inset = INT_MAX;
+        uint8_t low = 255, high = 0, count = 0;
+    };
+    struct Column {
+        Border top, bottom;
+    };
+    Pages edges_;
+    bool visible(int x, int y) const {
+        if (!edges_.size())
+            return true;
+        const auto &c = reinterpret_cast<const Column *>(edges_.bytes())[x - bounds_.x];
+        return y >= c.top.inset && -y >= c.bottom.inset;
+    }
     alignas(float) std::array<std::uint8_t, N * 7 + T * sizeof(std::uint32_t)> scratch_{};
     bool compress(Tile &);
     bool room(std::size_t);
@@ -225,14 +315,23 @@ class MemoryCanvas {
   public:
     explicit MemoryCanvas(std::shared_ptr<Budget> b) : budget_(std::move(b)) {}
     bool draw(const cv::Mat &gray, const cv::Matx33d &rawToCanvas, const cv::Matx33d &rawToSmall,
-              bool first);
+              bool first, const penchat_scan::DarkPaperTone *underlayTone = nullptr,
+              bool preserveOverlap = false, bool brightenPaper = false, bool linearEdgeLight = false,
+              bool nativeUnderlay = false, bool compensateShade = false, bool enhancePrint = false);
+    uint64_t suspectSeams() const { return suspectSeams_; }
+    void resetLighting() { paperHistory_ = {}; shadeHistory_ = {}; }
     Bounds bounds() const {
         return bounds_;
     }
     void clear() {
         tiles_.clear();
+        suspectSeams_ = 0;
         bounds_ = {};
+        paperHistory_ = {};
+        shadeHistory_ = {};
+        edges_.clear();
     }
+    void finishEdges() noexcept;
     void compact() noexcept;
     Code preview(int, int, std::uint8_t *, std::uint8_t *, std::size_t);
     Code row(int, std::uint8_t *, std::uint8_t *, std::size_t);

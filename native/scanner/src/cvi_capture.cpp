@@ -129,7 +129,7 @@ public:
           throw std::runtime_error("CVI sensor configuration ABI is not verified");
       }
       static int levels[64];for(auto &v:levels)v=2;auto log=reinterpret_cast<int **>(dlsym(sys_,"log_levels"));if(log)*log=levels;
-      // SYS and the ION anchor remain process-scoped with the resident NN model.
+      // SYS and the ION anchor remain process-scoped across capture leases.
       // VB is different: stock CaptureFrame rebuilds its shared backing on each
       // handoff. Never keep VB's old local initialized flag or pool indexes.
       static const bool initialized=[this] {
@@ -229,11 +229,15 @@ public:
       if(f.w!=320||f.h!=240||f.format!=18||f.stride[0]<f.w||f.stride[0]>16384||
          f.length[0]<std::uint64_t(f.stride[0])*f.h||f.length[0]>8*1024*1024||!f.physical[0])
         throw std::runtime_error("CVI full-field scan frame mismatch");
-      mapped=map_(f.physical[0],f.length[0]);if(!mapped||mapped==MAP_FAILED)throw std::runtime_error("CVI scan frame mapping failed");
-      const FrameView frame{static_cast<const std::uint8_t *>(mapped),f.length[0],
-        int(f.w),int(f.h),int(f.stride[0]),f.time,std::int64_t(f.pts)};
-      validateFrame(frame);consume(frame);
-      unmap_(mapped,f.length[0]);mapped=nullptr;
+      // No consumer means the worker has already closed the capture
+      // window. Still validate the descriptor and release exactly once.
+      if (consume) {
+        mapped=map_(f.physical[0],f.length[0]);if(!mapped||mapped==MAP_FAILED)throw std::runtime_error("CVI scan frame mapping failed");
+        const FrameView frame{static_cast<const std::uint8_t *>(mapped),f.length[0],
+          int(f.w),int(f.h),int(f.stride[0]),f.time,std::int64_t(f.pts)};
+        validateFrame(frame);consume(frame);
+        unmap_(mapped,f.length[0]);mapped=nullptr;
+      }
     }catch(...){if(mapped&&mapped!=MAP_FAILED)unmap_(mapped,info.frame.length[0]);release_(0,0,&info);throw;}
     const int released=release_(0,0,&info);
     if(released)check(released,"frame_release");

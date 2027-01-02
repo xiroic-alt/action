@@ -49,6 +49,14 @@ The CVI adapter uses independently declared public runtime ABI contracts from:
 https://raw.githubusercontent.com/sophgo/tpu-mlir/v1.8/third_party/CV18xx/include/cviruntime.h
 The matching header's original notice is: Copyright (C) Cvitek Co., Ltd.
 2019-2020. All rights reserved. The upstream header and runtime binary are not
-redistributed in this source tree. The S6 loads its existing device runtime;
-PenChat's Apache-2.0 license grants no additional rights to that runtime or the
-converted model. CV1826 model/provenance hashes are in cvi-dependencies.lock.json.
+redistributed in this source tree. This adapter is for legacy replay and
+host tests only. The S6 scanner uses CPU registration and the existing device
+media libraries. CV1826 replay provenance remains in cvi-dependencies.lock.json.
+
+The CPU-only AKAZE nonlinear scale space and MLDB descriptor subset is used
+verbatim from OpenCV 3.4.3 modules/features2d/src/kaze (Pablo F. Alcantarilla,
+Jesus Nuevo and OpenCV contributors). Source/headers and upstream LICENSE
+are SHA-256 pinned in akaze.lock.json. The maintained integration shim disables
+OpenCL/instrumentation only; core/imgproc remain the existing target libraries.
+No other matching or stitching engine, Feature2D plugin, FLANN runtime, or model
+is imported. The OpenCV BSD license is also shipped as OpenCV-NOTICE.

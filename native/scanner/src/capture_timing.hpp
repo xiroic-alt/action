@@ -16,6 +16,12 @@ inline std::int64_t scanKeyTimestamp(std::int64_t seconds, std::int64_t micros,
 inline bool afterReleasedFrame(std::int64_t frame, std::int64_t cutoff, bool draining, bool gatesExposure) {
   return draining && !gatesExposure && frame > cutoff;
 }
+// A sealed stroke still owns the sensor while its accepted frames drain.
+// Never bypass a frame carrying an in-flight release boundary.
+inline bool drainSealedStandby(bool blocking, bool active, bool sealed,
+                               bool capturing, bool draining, bool finished) {
+  return blocking && active && sealed && !capturing && !draining && !finished;
+}
 // A capture read can block. Re-read keys inside its callback BEFORE admitting
 // that returned frame, as well as between reads; a batch is not an input lease.
 template<class Keys, class Read, class Consume, class Continue>

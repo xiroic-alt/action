@@ -9,7 +9,7 @@ Json scanLeaseSnapshot();
 void snapshotReservedScanFormats(Json &lease);
 int acquireScanProcessLock(unsigned waitMs = 0);
 bool validScanProcessLock(int fd);
-void restoreScanLease(const Json &snapshot) noexcept;
+bool restoreScanLease(const Json &snapshot) noexcept;
 bool scanLeaseRestored(const Json &snapshot) noexcept;
 std::unique_ptr<const ResolvedDeviceProfile> resolveScanProfile(const Json &lease);
 void setScanLight(const CaptureProfile &, const std::string &exportMarker, bool on);
@@ -21,6 +21,7 @@ class Hardware final : public ScanPlatform {
   std::function<void()> beforeRestore_;
   int key_ = -1;
   bool pressed_ = false, waitRelease_ = false, keyMonotonic_ = false, grabbed_ = false;
+  bool restorePending_ = false;
   Json lease_;
   const CaptureProfile &profile() const { return resolved_->profile; }
   void openCamera();
@@ -31,6 +32,7 @@ public:
   void beforeRestore(std::function<void()> hook) override { beforeRestore_=std::move(hook); }
   void reserve(const Json &lease) override;
   const Json &reservedLease() const override { return lease_; }
+  const CaptureProfile *resolvedProfile() const override { return resolved_?&resolved_->profile:nullptr; }
   void start() override;
   void close() noexcept override;
   void cameraToOcr() override;
@@ -42,7 +44,5 @@ public:
   }
   void light(bool) override;
   void exposure(bool) override;
-  void setExposure(int) override;
-  int getExposure() override;
 };
 } // namespace penchat_scan

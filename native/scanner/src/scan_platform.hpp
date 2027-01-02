@@ -17,13 +17,12 @@ public:
   virtual ~ScanPlatform()=default;
   virtual void reserve(const Json &lease)=0;
   virtual const Json &reservedLease() const=0;
+  virtual const CaptureProfile *resolvedProfile() const=0;
   virtual void start()=0;
   virtual bool readFrame(const FrameConsumer &)=0;
   virtual bool keyEvent(bool &, std::int64_t *timestamp=nullptr)=0;
   virtual void light(bool)=0;
   virtual void exposure(bool)=0;
-  virtual void setExposure(int) {}
-  virtual int getExposure() { return -1; }
   virtual void cameraToOcr()=0;
   virtual void observeKeysOnly(bool)=0;
   virtual void beforeRestore(std::function<void()>)=0;

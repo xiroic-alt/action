@@ -1,11 +1,12 @@
 #include "bounded.hpp"
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
-#if defined(__aarch64__)
+#if defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
 
@@ -51,12 +52,22 @@ inline void apply(const uint8_t *gray, uint8_t *output, std::size_t n, const flo
     }
 }
 
-#if defined(__aarch64__)
+#if defined(__ARM_NEON)
 // Exactly the same mask and sample order as brightness(), using CPU NEON to
 // evaluate local ranges. Median selection and all floating-point gains agree.
 inline float brightness_neon(const uint8_t *gray, int width, int height, const float *gain,
-                             std::vector<float> &scratch) {
+                             std::vector<float> &scratch, bool neutral = false) {
     scratch.clear();
+    std::array<unsigned, 256> hist{};
+    unsigned count = 0;
+    auto keepValue = [&](int pixel, int i) {
+        if (neutral) {
+            ++hist[pixel];
+            ++count;
+        } else {
+            scratch.push_back(pixel * gain[i]);
+        }
+    };
     for (int y = 0; y < height; ++y) {
         const auto *top = gray + std::max(0, y - 1) * width, *row = gray + y * width,
                    *bottom = gray + std::min(height - 1, y + 1) * width;
@@ -72,11 +83,16 @@ inline float brightness_neon(const uint8_t *gray, int width, int height, const f
                     hi = std::max(hi, v);
                 }
             if (hi - lo < 12)
-                scratch.push_back(value * gain[y * width + x]);
+                keepValue(value, y * width + x);
         };
         scalar(0);
         int x = 1;
-        for (; x + 16 < width; x += 16) {
+        // Reuse the last vector on a narrow neutral field. Mask out
+        // overlapping lanes so the median keeps the exact same ranks.
+        const int end = neutral && width >= 18 ? width - 1 : width - 16;
+        for (; x < end; x += 16) {
+            const int skip = std::max(0, x + 17 - width);
+            x -= skip;
             auto lo = vld1q_u8(row + x), hi = lo;
             for (const auto *p : {top, row, bottom})
                 for (int dx = -1; dx <= 1; ++dx) {
@@ -88,14 +104,37 @@ inline float brightness_neon(const uint8_t *gray, int width, int height, const f
             auto mask = vandq_u8(
                 vcltq_u8(vsubq_u8(hi, lo), vdupq_n_u8(12)),
                 vandq_u8(vcgtq_u8(values, vdupq_n_u8(135)), vcltq_u8(values, vdupq_n_u8(250))));
+            if (neutral) {
+                // Count only valid samples. Bucket zero is outside the
+                // paper range and can absorb every rejected lane.
+                uint8_t kept[16];
+                vst1q_u8(kept, vandq_u8(values, mask));
+                for (int k = skip; k < 16; ++k)
+                    ++hist[kept[k]];
+                count += 16 - skip;
+                continue;
+            }
             uint8_t keep[16];
             vst1q_u8(keep, mask);
             for (int k = 0; k < 16; ++k)
                 if (keep[k])
-                    scratch.push_back(row[x + k] * gain[y * width + x + k]);
+                    keepValue(row[x + k], y * width + x + k);
         }
         for (; x < width; ++x)
             scalar(x);
+    }
+    // With a verified unit flat field the median is an exact pair of
+    // byte ranks. Avoid materializing and partitioning a float per pixel.
+    count -= hist[0];
+    if (count) {
+        unsigned sum = 0, lower = 0;
+        for (unsigned i = 136; i < 250; ++i) {
+            sum += hist[i];
+            if (!lower && sum > (count - 1) / 2)
+                lower = i;
+            if (sum > count / 2)
+                return bounded(440.f / (lower + i), .9f, 1.1f);
+        }
     }
     if (scratch.empty())
         throw std::runtime_error("insufficient_paper_background");
@@ -132,7 +171,7 @@ inline void apply_neon(const uint8_t *gray, uint8_t *output, std::size_t n, cons
 }
 #else
 inline float brightness_neon(const uint8_t *g, int w, int h, const float *f,
-                             std::vector<float> &s) {
+                             std::vector<float> &s, bool = false) {
     return brightness(g, w, h, f, s);
 }
 inline void apply_neon(const uint8_t *g, uint8_t *o, std::size_t n, const float *f, float s) {

@@ -19,21 +19,66 @@ static std::array<std::uint8_t, 80 * 144> texture(const cv::Matx33d &h, double g
     }
     return pixels;
 }
+static void ruleAmbiguity() {
+    GeometryQuality guard;
+    guard.verifyTranslation(true);
+    guard.fullField(true);
+    auto budget = std::make_shared<Budget>(Limits{});
+    const auto identity = cv::Matx33d::eye();
+    const cv::Matx33d jump(1, 0, 0, 0, 1, 36, 0, 0, 1);
+    cv::Mat lines(60, 80, CV_8U, cv::Scalar(200));
+    for (int x : {13, 26, 57})
+        lines.colRange(x, x + 3).setTo(18);
+    need(!guard.accept(identity, lines.data, budget), "rule anchor");
+    need(guard.accept(jump, lines.data, budget), "vertical rules alone supported row jump");
+    need(!guard.accept(identity, lines.data, budget), "bad jump poisoned reference");
+    guard.clear();
+    const auto prior = texture(identity), moved = texture(jump);
+    need(!guard.accept(identity, prior.data(), budget) && !guard.accept(jump, moved.data(), budget),
+         "supported vertical displacement rejected");
+}
+
 static void quality() {
+    ruleAmbiguity();
     auto budget = std::make_shared<Budget>(Limits{});
     GeometryQuality guard;
     const auto identity = cv::Matx33d::eye();
+    guard.verifyTranslation(true);
+    auto wrong = identity;
+    wrong(0,2) = 20;
+    auto noise = texture(identity);
+    cv::RNG rng(27);
+    for (auto &v : noise) v = rng.uniform(0,256);
+    need(!guard.accept(identity, noise.data(), budget), "first translation reference");
+    need(guard.accept(wrong, noise.data(), budget), "false pure translation accepted");
+    auto shifted = texture(wrong);
+    auto original = texture(identity);
+    guard.clear();
+    need(!guard.accept(identity, original.data(), budget), "genuine translation reference");
+    need(!guard.accept(wrong, shifted.data(), budget), "supported translation rejected");
+    guard.clear();
+    guard.verifyTranslation(false);
     auto pixels = texture(identity);
     need(!guard.accept(identity, pixels.data(), budget), "first frame accepted");
     need(budget->other <= 96 * 1024, "thumbnail history bounded, no full-frame copies");
     need(guard.accept(turn(35), pixels.data(), budget), "incorrect tilted tail rejected before painting");
+    auto diagnostic = guard.diagnostic();
+    need(diagnostic.failure == GeometryDiagnostic::Failure::ImageMismatch && diagnostic.correlation < .2,
+         "image mismatch is distinguished from invalid transform");
+    need(diagnostic.reference[0] == 1 && diagnostic.pose[0] == turn(35)(0, 0), "exact failed poses retained");
     need(!guard.accept(identity, pixels.data(), budget), "rejected pose does not poison history");
+    need(guard.diagnostic().failure == GeometryDiagnostic::Failure::None, "successful validation clears failure identity");
     guard.clear(); need(!budget->other, "quiescent clear releases history pages");
     // Stable, genuinely rotated images must not be rejected by an absolute
     // angle cutoff. Cross +/-180 as well as a large, gradual hand turn.
-    for (int degree = 0; degree <= 220; degree += 2) {
-        auto h = turn(degree); auto p = texture(h, .85, 15);
-        need(!guard.accept(h, p.data(), budget), "image-supported rotation retained");
+    for (bool refinement : {false, true}) {
+        guard.clear();
+        for (int degree = 0; degree <= 220; degree += 2) {
+            auto h = turn(degree); auto p = texture(h, .85, 15); bool changed = false;
+            const auto work = refinement ? guard.refine(h, p.data(), budget, changed) : h;
+            need(!guard.accept(work, p.data(), budget), "image-supported rotation retained");
+            if (refinement) guard.rememberModel(h);
+        }
     }
     guard.clear();
     need(!guard.accept(identity, pixels.data(), budget), "fresh reference");
@@ -48,7 +93,11 @@ static void quality() {
                    cv::Matx33d(1, 0, 0, 0, .01, 0, 0, 0, 1),
                    cv::Matx33d(1, 0, 0, 0, 1, 0, -.006, 0, 1),
                    cv::Matx33d(1, 0, 0, 0, 1, 0, -.01, 0, 1)})
+    {
         need(guard.accept(h, blank.data(), budget), "fold/horizon/severe stretch rejected even without texture");
+        need(guard.diagnostic().failure == GeometryDiagnostic::Failure::InvalidTransform &&
+             guard.diagnostic().correlation == -2, "invalid transform has no invented image score");
+    }
     guard.clear();
     for (unsigned i = 0; i < 40; ++i) {
         auto h = identity; h(0, 2) = i * 1000;
@@ -75,10 +124,11 @@ class Tail final : public Inference {
     }
 };
 static void pipeline() {
-    for (unsigned total : {31u, 32u, 33u, 56u, 57u, 80u}) {
+    for (bool refinement : {false, true}) for (unsigned total : {31u, 32u, 33u, 56u, 57u, 80u}) {
         const unsigned bad = total - 2;
         Engine engine(std::make_unique<Tail>(bad));
         Config c; c.width = 160; c.height = 288; c.rotation = Rotation::None; c.diagnosticAcceptAll = true;
+        c.refineImagePoses = refinement;
         auto calibration = std::make_shared<Calibration>(); calibration->version = "synthetic-tail";
         calibration->sensorWidth = c.width; calibration->sensorHeight = c.height;
         calibration->rotation = c.rotation; calibration->gain.fill(1); c.calibration = calibration;
@@ -97,6 +147,9 @@ static void pipeline() {
         }
         engine.endScan(scan.scan); auto result = engine.wait(scan.scan); const auto counts = result->counts();
         need(result->status() == Status::Segmented && result->reason() == "geometry_unstable", "partial is explicit");
+        const auto diagnostic = result->geometryDiagnostic();
+        need(diagnostic.failure == GeometryDiagnostic::Failure::ImageMismatch && diagnostic.frameIndex == bad &&
+             diagnostic.sequence == bad && diagnostic.correlation < .2, "first rejected frame and score survive result publication");
         need(counts.committed == bad && counts.unlocated + bad == accepted && !counts.pending && stops == 1,
              "accepted originals retained, no silent drop or double commit");
         const auto late = engine.pushFrame(scan.scan, source.data, c.width, c.height, source.step, total, total);

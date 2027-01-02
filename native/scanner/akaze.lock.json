@@ -1,0 +1,61 @@
+{
+  "project": "OpenCV",
+  "version": "3.4.3",
+  "archive_sha256": "4eef85759d5450b183459ff216b4c0fa43e87a4f6aa92c8af649f89336f002ec",
+  "raw_prefix": "https://raw.githubusercontent.com/opencv/opencv/3.4.3/",
+  "files": {
+    "LICENSE": {
+      "sha256": "fea311907cb6271b05ff5843b238e0f2edb6f204a3432975211030d20704b321",
+      "bytes": 2234
+    },
+    "modules/features2d/src/kaze/AKAZEConfig.h": {
+      "sha256": "605e8e766fd9124f5b8d96512afad0a46555474eb3dfb45a5c9a11737fb3f058",
+      "bytes": 2294
+    },
+    "modules/features2d/src/kaze/AKAZEFeatures.cpp": {
+      "sha256": "a7085446b3ff6bca99ec4cb7a5a12e2110b4263fded5e082781071bc53b3095f",
+      "bytes": 74482
+    },
+    "modules/features2d/src/kaze/AKAZEFeatures.h": {
+      "sha256": "7db9e441b068b0e6ce789fbeeb03db70de2a978003650cd58f0e4b9ed435b7ff",
+      "bytes": 3819
+    },
+    "modules/features2d/src/kaze/fed.cpp": {
+      "sha256": "77248679859ea1102b3ff3245075149d107a6aef9f97edd9c1b22ec72f255317",
+      "bytes": 6369
+    },
+    "modules/features2d/src/kaze/fed.h": {
+      "sha256": "1b8657654f6903c2b07061f39b9e22ce7718301023a603c2eec9355821c00663",
+      "bytes": 1185
+    },
+    "modules/features2d/src/kaze/nldiffusion_functions.cpp": {
+      "sha256": "f57ee8f8fd1ad8ded3089542f2cbdf1e0e932063a0952e3ee880dea71e4d848f",
+      "bytes": 18387
+    },
+    "modules/features2d/src/kaze/nldiffusion_functions.h": {
+      "sha256": "9f555ba9c0923bba9bdbe6da5446a76865399a838b2ff951f1c27e0cad0e7f66",
+      "bytes": 1743
+    },
+    "modules/features2d/src/kaze/utils.h": {
+      "sha256": "42ea164a367ff705d7c3415bc69e6919cce622eed7e557ea29426233e457ee07",
+      "bytes": 917
+    },
+    "modules/features2d/include/opencv2/features2d.hpp": {
+      "sha256": "cb2510279e96a5457529df5fdd26bfb52523b41f18de0d05c51c168490b310e6",
+      "bytes": 64204
+    },
+    "modules/flann/include/opencv2/flann/miniflann.hpp": {
+      "sha256": "19e61df5ef5ca1cbaba6d1ab9c4aa1df2453d4c559ae72e95cb350f4386dbd6f",
+      "bytes": 6022
+    },
+    "modules/flann/include/opencv2/flann/defines.h": {
+      "sha256": "aee38a6d390ae1e7da8a5740f9080e11a22d03635ab05cc3278e9ac8ce98ddcb",
+      "bytes": 4395
+    },
+    "modules/flann/include/opencv2/flann/config.h": {
+      "sha256": "d6583c5195fcb406277321a69977f350e4196db0a5be61cb84a0f57359ccd825",
+      "bytes": 1789
+    }
+  },
+  "scope": "CPU-only AKAZE/MLDB feature extraction, core/imgproc remain the existing pinned libraries; no public Feature2D wrapper, matching or stitching engine is imported."
+}

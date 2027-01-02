@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C++17 objects with the production board CRT; never use a diagnostic _start."""
+"""C++17 objects with paired GCC10 library headers/runtime and the board CRT."""
 import os, pathlib, sys
 research = pathlib.Path(os.environ.get('PENCHAT_SCAN_CROSS_ROOT',
     '/home/ls-jl/Documents/ChatGPT/词典笔扫描拼接/.deps/arm-cross'))
@@ -11,9 +11,10 @@ args = sys.argv[1:]
 if '-c' in args or '-E' in args or not any(v.endswith(('.o', '.a')) for v in args):
     compiler = research/'root/usr/bin/aarch64-linux-gnu-g++-12'
     os.environ['LD_LIBRARY_PATH'] = str(research/'root/usr/lib/x86_64-linux-gnu')
-    cpp = research/'root/usr/aarch64-linux-gnu/include/c++/12'
+    stdlib = pathlib.Path(__file__).resolve().parents[1]/'.deps/scanner-stdlib'
+    cpp = stdlib/'usr/include/c++/10'
     sysroot = legacy/'aarch64-linux-gnu/libc'
-    includes = [cpp, cpp/'aarch64-linux-gnu', cpp/'backward',
+    includes = [cpp, stdlib/'usr/include/aarch64-linux-gnu/c++/10', cpp/'backward',
         research/'root/usr/lib/gcc-cross/aarch64-linux-gnu/12/include', sysroot/'usr/include']
     flags = ['-nostdinc', '-nostdinc++', '--sysroot='+str(sysroot)]
     for path in includes: flags += ['-isystem',str(path)]

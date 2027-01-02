@@ -1,0 +1,29 @@
+{
+  "source": "Debian gcc-10 10.2.1-6, ARM64",
+  "source_url": "https://deb.debian.org/debian/pool/main/g/gcc-10/",
+  "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+  "archives": [
+    {
+      "filename": "libstdc++-10-dev_10.2.1-6_arm64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/g/gcc-10/libstdc++-10-dev_10.2.1-6_arm64.deb",
+      "sha256": "cee7ca63613b50a8a51cc670db385c7e6d1181b72c94148fc8b7992e4570782d",
+      "bytes": 1703864
+    },
+    {
+      "filename": "libstdc++6_10.2.1-6_arm64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/g/gcc-10/libstdc++6_10.2.1-6_arm64.deb",
+      "sha256": "7869aa540cc46e9f3d4267d5bde2af0e5b429a820c1d6f1a4cfccfe788c31890",
+      "bytes": 450672
+    }
+  ],
+  "runtime": {
+    "path": "usr/lib/aarch64-linux-gnu/libstdc++.so.6.0.28",
+    "sha256": "20a9317b0b33288ad1f004bfaf768c86168b2404f3f89bfb023046ed4b677cd6"
+  },
+  "headers": [
+    "usr/include/c++/10",
+    "usr/include/aarch64-linux-gnu/c++/10",
+    "usr/include/c++/10/backward"
+  ],
+  "glibc_max": "2.18"
+}

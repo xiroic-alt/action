@@ -158,6 +158,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/build-lvgl.sh rk3562
+          python3 scripts/prepare-scanner-features.py
           bash scripts/build-scanner.sh rk3562
           python3 scripts/stage-fonts.py
           python3 scripts/stage-emoji.py

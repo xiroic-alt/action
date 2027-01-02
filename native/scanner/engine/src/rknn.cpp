@@ -2,6 +2,7 @@
 #include "pen_stream/stream.hpp"
 #include "rknn_api.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <dlfcn.h>
 #include <stdexcept>
@@ -13,6 +14,8 @@ class Rknn32 final : public Inference {
     rknn_context context_ = 0;
     std::vector<std::int8_t> features_;
     std::int8_t lut_[3][256]{};
+    unsigned channelBlock_ = 0;
+    InferenceTiming timing_;
     decltype(&rknn_init) init_ = nullptr;
     decltype(&rknn_query) query_ = nullptr;
     decltype(&rknn_inputs_set) inputs_ = nullptr;
@@ -76,6 +79,22 @@ class Rknn32 final : public Inference {
             if (query_(context_, RKNN_QUERY_INPUT_DYNAMIC_RANGE, &range, sizeof(range)) == 0 &&
                 range.shape_number)
                 throw std::runtime_error("rknn_dynamic_model_rejected");
+            // pass_through bypasses type AND layout conversion. Logical NHWC
+            // attributes alone do not describe the native buffer: RK NPUs can
+            // use NC1HWC2 with either C2=8 or C2=16 for this same fixed32 graph.
+            rknn_tensor_attr native{};
+            check(query_(context_, RKNN_QUERY_NATIVE_INPUT_ATTR, &native, sizeof(native)));
+            constexpr unsigned bytes=32*144*80*16;
+            const auto block=native.dims[4];
+            if(native.n_dims!=5||native.fmt!=RKNN_TENSOR_NC1HWC2||
+               native.dims[0]!=32||native.dims[2]!=144||native.dims[3]!=80||
+               (block!=8&&block!=16)||native.dims[1]!=16/block||
+               native.type!=RKNN_TENSOR_INT8||native.zp!=a.zp||native.scale!=a.scale||
+               native.n_elems!=bytes||native.size!=bytes||
+               (native.size_with_stride&&native.size_with_stride!=bytes)||
+               (native.w_stride&&native.w_stride!=80)||(native.h_stride&&native.h_stride!=144))
+                throw std::runtime_error("rknn_native_input_layout_rejected");
+            channelBlock_=block;
             features_.resize(32 * 144 * 80 * 16);
         } catch (...) {
             close();
@@ -85,6 +104,8 @@ class Rknn32 final : public Inference {
     void infer(const NetworkBatch &batch, Heads &heads) override {
         if (!context_ || batch.validCount == 0 || batch.validCount > 32)
             throw std::runtime_error("rknn_invalid_batch");
+        timing_ = {};
+        const auto started = std::chrono::steady_clock::now();
         std::fill(features_.begin(), features_.end(), std::int8_t(-12));
         constexpr unsigned pixels = 144 * 80;
         constexpr std::uint8_t pad[3] = {124, 116, 104};
@@ -94,7 +115,9 @@ class Rknn32 final : public Inference {
             auto *out = features_.data() + t * pixels * 16;
             for (unsigned i = 0; i < pixels; ++i)
                 for (unsigned c = 0; c < 3; ++c)
-                    out[i * 16 + c] = lut_[c][t < batch.validCount ? batch.gray[t][i] : pad[c]];
+                    // RGB lies in the first native channel block; the other
+                    // channels/blocks remain quantized zero from the fill.
+                    out[i * channelBlock_ + c] = lut_[c][t < batch.validCount ? batch.gray[t][i] : pad[c]];
         }
         rknn_input input{};
         input.buf = features_.data();
@@ -103,7 +126,9 @@ class Rknn32 final : public Inference {
         input.fmt = RKNN_TENSOR_NHWC;
         input.pass_through = 1;
         check(inputs_(context_, 1, &input));
+        const auto inputDone = std::chrono::steady_clock::now();
         check(run_(context_, nullptr));
+        const auto runDone = std::chrono::steady_clock::now();
         rknn_output output[9]{};
         for (unsigned h = 0; h < 9; ++h) {
             output[h].index = h;
@@ -123,7 +148,12 @@ class Rknn32 final : public Inference {
             throw;
         }
         check(release_(context_, 9, output));
+        const auto done = std::chrono::steady_clock::now();
+        timing_.inputUs=std::chrono::duration_cast<std::chrono::microseconds>(inputDone-started).count();
+        timing_.runUs=std::chrono::duration_cast<std::chrono::microseconds>(runDone-inputDone).count();
+        timing_.outputUs=std::chrono::duration_cast<std::chrono::microseconds>(done-runDone).count();
     }
+    InferenceTiming timing() const noexcept override { return timing_; }
     std::size_t managedBytes() const noexcept override {
         return features_.capacity();
     }
@@ -131,6 +161,7 @@ class Rknn32 final : public Inference {
         if (context_ && destroy_)
             destroy_(context_);
         context_ = 0;
+        channelBlock_ = 0;
         std::vector<std::int8_t>().swap(features_);
         if (library_)
             dlclose(library_);

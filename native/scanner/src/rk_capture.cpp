@@ -1,6 +1,8 @@
 #include "scan_platform.hpp"
 #include "hardware_ops.hpp"
 #include "start_policy.hpp"
+#include "sensor_controls.hpp"
+#include "isp_geometry.hpp"
 #include <chrono>
 #include <thread>
 #include <fcntl.h>
@@ -18,7 +20,8 @@ class RkCapture final : public CaptureStream {
   std::vector<Buffer> buffers_;
   void open(const ResolvedDeviceProfile &resolved) {
     // Revalidate identity before changing the capture format or sensor controls.
-    auto sensorName = hardware_detail::read("/sys/class/video4linux/v4l-subdev2/name");
+    const auto leaf=profile_.sensorNode.substr(profile_.sensorNode.find_last_of('/')+1);
+    auto sensorName = hardware_detail::read("/sys/class/video4linux/"+leaf+"/name");
     require(sensorName.find(profile_.sensor) != std::string::npos,
             "unsupported pen sensor");
     v4l2_format f{};
@@ -35,6 +38,11 @@ class RkCapture final : public CaptureStream {
       ::close(video_);video_=-1;
     }
     require(video_>=0,"unsupported pen NV12 profile");
+    if(profile_.capture.framing==CaptureFraming::NativeOneToOne) {
+      auto videoIo=[&](unsigned long request,void *value){return io(video_,request,value);};
+      configureNativeIsp(videoIo,unsigned(profile_.width),unsigned(profile_.height));
+      require(io(video_,VIDIOC_G_FMT,&f)==0,"cannot verify native ISP format");
+    }
     stride_ = f.fmt.pix_mp.plane_fmt[0].bytesperline;
     require(stride_ >= profile_.width, "invalid pen stride");
     v4l2_requestbuffers r{};
@@ -63,6 +71,11 @@ class RkCapture final : public CaptureStream {
     }
     sensor_ = ::open(profile_.sensorNode.c_str(), O_RDWR | O_CLOEXEC);
     require(sensor_ >= 0, "pen sensor unavailable");
+    if (profile_.capture.initialExposure) {
+      auto sensorIo=[&](unsigned long request,void *value){return io(sensor_,request,value);};
+      setSensorControl(sensorIo,V4L2_CID_EXPOSURE,profile_.capture.initialExposure);
+      setSensorControl(sensorIo,V4L2_CID_ANALOGUE_GAIN,profile_.capture.initialAnalogueGain);
+    }
     startRkCapture(profile_.capture.startup,[&](StreamControl control) {
       int one=1;
       if (control==StreamControl::StreamOn) {
@@ -117,17 +130,6 @@ public:
     if (!profile_.gatesExposure()) return;
     int value=enabled?1:0;
     require(sensor_>=0 && io(sensor_,0x400456ca,&value)==0,"cannot change pen exposure");
-  }
-  void setExposure(int value) override {
-    if (sensor_ < 0) return;
-    v4l2_control c{}; c.id = V4L2_CID_EXPOSURE; c.value = value;
-    (void)io(sensor_, VIDIOC_S_CTRL, &c);
-  }
-  int getExposure() override {
-    if (sensor_ < 0) return -1;
-    v4l2_control c{}; c.id = V4L2_CID_EXPOSURE;
-    if (io(sensor_, VIDIOC_G_CTRL, &c) != 0) return -1;
-    return c.value;
   }
   bool read(const FrameConsumer &consume) override {
     v4l2_buffer b{};
